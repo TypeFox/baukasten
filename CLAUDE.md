@@ -269,6 +269,24 @@ The related helpers and types — `createSelectColumn`, `useDataTable`,
 `SortingState`, `PaginationState`, `RowSelectionState`, `ColumnResizeMode`,
 `Row` — are exported from the same entry.
 
+### Agent (`baukasten-ui/agent`)
+
+Components and state logic with no UI attached, for agent-driven UIs (chat
+transcripts, tool calls, approvals, diffs, prompt editing, MCP server status).
+Lives in `packages/baukasten/src/agent/`. Nothing in it names a wire protocol;
+the adapters that map one onto its types live in their own subpaths:
+
+- `baukasten-ui/agent` — components, `transcriptReducer`/`useTranscript`, and the shared types
+- `baukasten-ui/agent/mcp` — Model Context Protocol adapter
+- `baukasten-ui/agent/acp` — Agent Client Protocol adapter
+- `baukasten-ui/agent/testing` — `createMockAgent` for stories, tests and demos
+
+`src/agent/acp/conformance.test.ts` checks the hand-written ACP types against
+`@agentclientprotocol/sdk` (a devDependency only). `npm test` typechecks it first
+via `npm run check:protocol`, because vitest transpiles without typechecking.
+When the SDK adds a session update or content block, that check fails until the
+new variant has an entry saying whether it is mapped, routed or ignored.
+
 ## Key Technical Details
 
 ### Build System
@@ -280,12 +298,18 @@ The related helpers and types — `createSelectColumn`, `useDataTable`,
 
 ### Package Exports
 
-Main package (`baukasten-ui`) provides four entry points:
+Main package (`baukasten-ui`) provides eight entry points:
 
 - `baukasten-ui` (`.`) — All components and types (re-exports core + extra; **not** DataTable)
 - `baukasten-ui/core` (`./core`) — Fundamental primitives (Button, Input, Icon, Typography, etc.)
 - `baukasten-ui/extra` (`./extra`) — Higher-level compositions (Tabs, Menu, Tree, etc.)
 - `baukasten-ui/data-table` (`./data-table`) — DataTable and its helpers/types
+- `baukasten-ui/agent`, `/agent/mcp`, `/agent/acp`, `/agent/testing` — see [Agent](#agent-baukasten-uiagent)
+
+Each entry ships ESM (`.mjs`) and CommonJS (`.cjs`) with `.d.ts`/`.d.cts`
+declarations. After a build, `npm run check:package-types` fails if any `exports`
+target is missing from `dist`. Adding an entry means adding it to both
+`vite.config.ts` and `exports`.
 
 Design tokens and style utilities come from `baukasten-ui/core`, which re-exports all of `src/styles`. There is no separate `./styles` subpath — one was declared for a long time but never built, so it never resolved.
 

@@ -19,24 +19,84 @@
     "types": "./dist/index.d.ts",
     "exports": {
         ".": {
-            "types": "./dist/index.d.ts",
-            "import": "./dist/index.mjs",
-            "require": "./dist/index.cjs"
+            "import": {
+                "types": "./dist/index.d.ts",
+                "default": "./dist/index.mjs"
+            },
+            "require": {
+                "types": "./dist/index.d.cts",
+                "default": "./dist/index.cjs"
+            }
         },
         "./core": {
-            "types": "./dist/core.d.ts",
-            "import": "./dist/core.mjs",
-            "require": "./dist/core.cjs"
+            "import": {
+                "types": "./dist/core.d.ts",
+                "default": "./dist/core.mjs"
+            },
+            "require": {
+                "types": "./dist/core.d.cts",
+                "default": "./dist/core.cjs"
+            }
         },
         "./extra": {
-            "types": "./dist/extra.d.ts",
-            "import": "./dist/extra.mjs",
-            "require": "./dist/extra.cjs"
+            "import": {
+                "types": "./dist/extra.d.ts",
+                "default": "./dist/extra.mjs"
+            },
+            "require": {
+                "types": "./dist/extra.d.cts",
+                "default": "./dist/extra.cjs"
+            }
         },
         "./data-table": {
-            "types": "./dist/data-table.d.ts",
-            "import": "./dist/data-table.mjs",
-            "require": "./dist/data-table.cjs"
+            "import": {
+                "types": "./dist/data-table.d.ts",
+                "default": "./dist/data-table.mjs"
+            },
+            "require": {
+                "types": "./dist/data-table.d.cts",
+                "default": "./dist/data-table.cjs"
+            }
+        },
+        "./agent": {
+            "import": {
+                "types": "./dist/agent.d.ts",
+                "default": "./dist/agent.mjs"
+            },
+            "require": {
+                "types": "./dist/agent.d.cts",
+                "default": "./dist/agent.cjs"
+            }
+        },
+        "./agent/mcp": {
+            "import": {
+                "types": "./dist/agent-mcp.d.ts",
+                "default": "./dist/agent-mcp.mjs"
+            },
+            "require": {
+                "types": "./dist/agent-mcp.d.cts",
+                "default": "./dist/agent-mcp.cjs"
+            }
+        },
+        "./agent/acp": {
+            "import": {
+                "types": "./dist/agent-acp.d.ts",
+                "default": "./dist/agent-acp.mjs"
+            },
+            "require": {
+                "types": "./dist/agent-acp.d.cts",
+                "default": "./dist/agent-acp.cjs"
+            }
+        },
+        "./agent/testing": {
+            "import": {
+                "types": "./dist/agent-testing.d.ts",
+                "default": "./dist/agent-testing.mjs"
+            },
+            "require": {
+                "types": "./dist/agent-testing.d.cts",
+                "default": "./dist/agent-testing.cjs"
+            }
         },
         "./dist/baukasten-base.css": "./dist/baukasten-base.css",
         "./dist/baukasten-vscode.css": "./dist/baukasten-vscode.css",
@@ -50,15 +110,19 @@
     "sideEffects": false,
     "scripts": {
         "dev": "vite",
-        "build": "tsc --project tsconfig.build.json && vite build && npm run build:css",
+        "build": "tsc --project tsconfig.build.json && vite build && npm run build:css && npm run build:cjs-types",
         "prepare:next": "npm --workspaces-update false --no-git-tag-version version \"$(semver $npm_package_version)-next.$(git rev-parse --short HEAD)\"",
         "build:css": "npx tsx scripts/generate-css.ts",
+        "build:cjs-types": "npx tsx scripts/emit-cjs-types.ts",
+        "check:package-types": "npx tsx scripts/check-package-types.ts",
+        "//check:protocol": "Type-level assertions are invisible to vitest, which transpiles rather than typechecks — so the conformance file needs a typecheck of its own or it passes vacuously. Its own config rather than the root one because `tsconfig.json` includes the stories, which have pre-existing errors and so cannot gate anything.",
+        "check:protocol": "tsc --noEmit -p tsconfig.conformance.json",
         "preview": "vite preview",
         "watch": "vite build --watch --mode development",
         "storybook": "storybook dev -p 6006",
         "build-storybook": "storybook build",
         "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
-        "test": "vitest run",
+        "test": "npm run check:protocol && vitest run",
         "test:ui": "vitest --ui",
         "test:watch": "vitest --watch",
         "test:coverage": "vitest --coverage"
@@ -75,17 +139,19 @@
     },
     "dependencies": {
         "@floating-ui/react": "^0.27.20",
+        "@tanstack/react-virtual": "^3.14.28",
         "@vscode/codicons": "^0.0.45",
         "clsx": "^2.1.1"
     },
     "devDependencies": {
+        "@agentclientprotocol/sdk": "^1.4.0",
         "@eslint/js": "^10.0.1",
         "@microsoft/api-extractor": "^7.60.2",
         "@storybook/addon-docs": "^10.6.9",
         "@storybook/addon-links": "^10.6.9",
         "@storybook/react-vite": "^10.6.9",
         "@tanstack/react-table": "^8.21.3",
-        "@tanstack/react-virtual": "^3.14.28",
+        "@testing-library/dom": "^10.4.0",
         "@testing-library/jest-dom": "^8.0.0",
         "@testing-library/react": "^16.3.3",
         "@testing-library/user-event": "^14.6.13",
