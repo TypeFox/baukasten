@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { commandTrigger } from '../../triggers';
 import { promptCommand } from '../../prompt';
 import type { CommandSource, PromptValue } from '../../types';
+import { CommandArgs } from './CommandArgs';
 import { PromptEditor } from './PromptEditor';
 
 /**
@@ -240,5 +241,36 @@ describe('completion is optional at every level', () => {
         // A source that cannot answer is not the user's problem: the field
         // still takes what they type.
         await waitFor(() => expect(field).toHaveValue('x'));
+    });
+});
+
+describe('completion context', () => {
+    it("passes the other arguments' values, so a completion can depend on them", async () => {
+        const completeArgument = vi.fn(async () => []);
+        render(
+            <CommandArgs
+                node={{
+                    type: 'command',
+                    name: 'review',
+                    label: 'review',
+                    arguments: { path: 'src/uploader.ts', depth: '' },
+                }}
+                args={ALL[0].arguments!}
+                source={{ ...commands, completeArgument }}
+                onChange={() => {}}
+            />,
+        );
+
+        fireEvent.focus(screen.getByPlaceholderText('depth'));
+
+        await waitFor(() =>
+            expect(completeArgument).toHaveBeenCalledWith(
+                'review',
+                'depth',
+                '',
+                expect.any(AbortSignal),
+                { path: 'src/uploader.ts' },
+            ),
+        );
     });
 });

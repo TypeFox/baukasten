@@ -165,13 +165,18 @@ export function createCommandSource(port: McpPort, options: McpSourceOptions = {
         },
 
         completeArgument: port.complete
-            ? async (command, argument, partial, signal) => {
+            ? async (command, argument, partial, signal, filled) => {
                   const result = await port.complete!(
-                      { type: 'prompt', name: command },
-                      { name: argument, value: partial },
+                      {
+                          ref: { type: 'ref/prompt', name: command },
+                          argument: { name: argument, value: partial },
+                          ...(filled && Object.keys(filled).length > 0
+                              ? { context: { arguments: filled } }
+                              : {}),
+                      },
                       signal,
                   );
-                  return result.values;
+                  return result.completion.values;
               }
             : undefined,
     };

@@ -218,6 +218,27 @@ export interface McpCompleteResult {
 
 export type McpCallToolResult = McpCompleteResult | McpInputRequiredResult;
 
+/** What a completion is for: a prompt by name, or a resource template by URI. */
+export type McpCompletionReference =
+    | { readonly type: 'ref/prompt'; readonly name: string }
+    | { readonly type: 'ref/resource'; readonly uri: string };
+
+/** The params of `completion/complete`. */
+export interface McpCompletionRequest {
+    readonly ref: McpCompletionReference;
+    readonly argument: { readonly name: string; readonly value: string };
+    /** Arguments already resolved, which the completion may depend on. */
+    readonly context?: { readonly arguments?: Readonly<Record<string, string>> };
+}
+
+export interface McpCompletionResult {
+    readonly completion: {
+        readonly values: readonly string[];
+        readonly total?: number;
+        readonly hasMore?: boolean;
+    };
+}
+
 /** A JSON-RPC failure, as distinct from a tool that ran and reported a problem. */
 export interface McpProtocolError {
     readonly code: number;
@@ -235,10 +256,6 @@ export interface McpPort {
     listPrompts(cursor?: string): Promise<McpListPromptsResult>;
     listResources(cursor?: string): Promise<McpListResourcesResult>;
     listResourceTemplates?(cursor?: string): Promise<McpListResourceTemplatesResult>;
-    /** Argument completion, when the server offers it. */
-    complete?(
-        ref: { readonly type: 'prompt' | 'resource'; readonly name: string },
-        argument: { readonly name: string; readonly value: string },
-        signal?: AbortSignal,
-    ): Promise<{ readonly values: readonly string[] }>;
+    /** `completion/complete`, when the server offers it. */
+    complete?(params: McpCompletionRequest, signal?: AbortSignal): Promise<McpCompletionResult>;
 }

@@ -608,16 +608,39 @@ describe('sources', () => {
     it('offers argument completion only when the port supports it', async () => {
         expect(createCommandSource(port()).completeArgument).toBeUndefined();
 
-        const complete = vi.fn(async () => ({ values: ['main.rs'] }));
+        const complete = vi.fn(async () => ({
+            completion: { values: ['main.rs'], total: 1, hasMore: false },
+        }));
         const source = createCommandSource(port({ complete }));
 
         expect(source.completeArgument).toBeDefined();
         await expect(source.completeArgument?.('code_review', 'code', 'ma')).resolves.toEqual([
             'main.rs',
         ]);
+        // The spec's request shape: a `ref/prompt` reference, no empty context.
         expect(complete).toHaveBeenCalledWith(
-            { type: 'prompt', name: 'code_review' },
-            { name: 'code', value: 'ma' },
+            {
+                ref: { type: 'ref/prompt', name: 'code_review' },
+                argument: { name: 'code', value: 'ma' },
+            },
+            undefined,
+        );
+    });
+
+    it('passes the arguments already filled in, so completion can depend on them', async () => {
+        const complete = vi.fn(async () => ({ completion: { values: ['main'] } }));
+        const source = createCommandSource(port({ complete }));
+
+        await source.completeArgument?.('checkout', 'branch', 'ma', undefined, {
+            repository: 'baukasten',
+        });
+
+        expect(complete).toHaveBeenCalledWith(
+            {
+                ref: { type: 'ref/prompt', name: 'checkout' },
+                argument: { name: 'branch', value: 'ma' },
+                context: { arguments: { repository: 'baukasten' } },
+            },
             undefined,
         );
     });

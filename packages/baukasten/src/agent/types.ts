@@ -380,12 +380,19 @@ export interface MentionSource {
 /** Backs a `/`-style trigger, including completion for a command's arguments. */
 export interface CommandSource {
     search(query: SourceQuery): Promise<SourceResult<CommandItem>>;
-    /** Completions for one argument of one command, when the source offers them. */
+    /**
+     * Completions for one argument of one command, when the source offers them.
+     *
+     * `filled` holds the values already given for the command's *other*
+     * arguments, so a completion can depend on them — a branch name on the
+     * repository chosen before it.
+     */
     completeArgument?(
         command: string,
         argument: string,
         partial: string,
         signal?: AbortSignal,
+        filled?: Readonly<Record<string, string>>,
     ): Promise<readonly string[]>;
 }
 

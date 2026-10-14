@@ -26,12 +26,15 @@ function ArgumentField({
     value,
     source,
     command,
+    filled,
     onChange,
 }: {
     argument: CommandArgument;
     value: string;
     source?: CommandSource;
     command: string;
+    /** Every argument's current value, this one included. */
+    filled: Readonly<Record<string, string>>;
     onChange: (next: string) => void;
 }) {
     const [suggestions, setSuggestions] = useState<readonly string[]>([]);
@@ -53,8 +56,13 @@ function ArgumentField({
         const controller = new AbortController();
         abort.current = controller;
 
+        // The others' values, so a completion can depend on what came before.
+        const others = Object.fromEntries(
+            Object.entries(filled).filter(([name]) => name !== argument.name),
+        );
+
         void source
-            .completeArgument(command, argument.name, value, controller.signal)
+            .completeArgument(command, argument.name, value, controller.signal, others)
             .then((results) => {
                 if (!controller.signal.aborted) setSuggestions(results);
             })
@@ -65,7 +73,7 @@ function ArgumentField({
             });
 
         return () => controller.abort();
-    }, [source, command, argument.name, value, open]);
+    }, [source, command, argument.name, value, open, filled]);
 
     return (
         <span className={styles.argField}>
@@ -131,6 +139,7 @@ export const CommandArgs: React.FC<CommandArgsProps> = ({ node, args, source, on
                     argument={argument}
                     command={node.name}
                     source={source}
+                    filled={node.arguments}
                     value={node.arguments[argument.name] ?? ''}
                     onChange={(next) =>
                         onChange({
