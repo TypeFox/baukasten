@@ -36,6 +36,14 @@
             ],
             "outFiles": ["${workspaceFolder}/packages/examples/vscode-db-explorer/dist/**/*.js"],
             "preLaunchTask": "npm: build:db-explorer-example"
+        },
+        {
+            "name": "Launch Signalium Extension Example",
+            "type": "extensionHost",
+            "request": "launch",
+            "args": ["--extensionDevelopmentPath=${workspaceFolder}/packages/examples/signalium"],
+            "outFiles": ["${workspaceFolder}/packages/examples/signalium/out/**/*.cjs"],
+            "preLaunchTask": "npm: build:signalium-example"
         }
     ],
     "compounds": [
