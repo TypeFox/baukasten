@@ -11,6 +11,7 @@ import type { TranscriptAction } from '../transcript';
 import type { SessionChange } from '../components/DiffView';
 import type { UsageReadout } from '../servers';
 import type {
+    ApprovalDecision,
     ApprovalOption,
     ApprovalRequest,
     CommandItem,
@@ -44,6 +45,7 @@ import type {
     AcpPermissionOption,
     AcpPlanEntry,
     AcpRequestPermission,
+    AcpRequestPermissionResponse,
     AcpSessionUpdate,
     AcpToolCallContent,
     AcpToolCallFields,
@@ -370,6 +372,27 @@ export function toApprovalRequest(
         tool: toToolInvocation(request.toolCall, options.serverId),
         options: request.options.map(toApprovalOption),
     };
+}
+
+/**
+ * The reply to a permission request: the option the user chose, or
+ * `'cancelled'` when the turn was cancelled first.
+ *
+ * Every request needs exactly one reply. On `session/cancel` the client MUST
+ * still answer each request it has not — as cancelled — or the agent never
+ * learns the turn ended; `pendingApprovals` lists them.
+ *
+ * @example
+ * ```ts
+ * onDecide={(decision) => reply(requestId, toPermissionResponse(decision))}
+ * ```
+ */
+export function toPermissionResponse(
+    decision: Pick<ApprovalDecision, 'optionId'> | 'cancelled',
+): AcpRequestPermissionResponse {
+    return decision === 'cancelled'
+        ? { outcome: { outcome: 'cancelled' } }
+        : { outcome: { outcome: 'selected', optionId: decision.optionId } };
 }
 
 /**

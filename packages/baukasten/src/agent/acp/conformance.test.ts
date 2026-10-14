@@ -72,6 +72,7 @@ import type {
     PlanEntryPriority,
     PlanEntryStatus,
     RequestPermissionRequest,
+    RequestPermissionResponse,
     SessionUpdate,
     StopReason,
     ToolCallContent,
@@ -101,6 +102,7 @@ import type {
     AcpPlanEntryStatus,
     AcpPlanUpdate,
     AcpRequestPermission,
+    AcpRequestPermissionResponse,
     AcpResourceLinkContent,
     AcpStopReason,
     AcpTextContent,
@@ -196,12 +198,14 @@ export const _receivesUrlElicitation: AcpUrlElicitation = {} as Variant<
  * if everything we can produce is valid input; whether we could also accept
  * more than it sends is irrelevant.
  *
- * Short list, because this module maps inbound almost exclusively. The response
- * to an elicitation is the one thing it describes going the other way.
+ * Short list, because this module maps inbound almost exclusively. The replies
+ * to an elicitation and to a permission request are what goes the other way.
  */
 
 export const _sendsElicitationResponse: CreateElicitationResponse =
     {} as AcpElicitationResponse;
+export const _sendsPermissionResponse: RequestPermissionResponse =
+    {} as AcpRequestPermissionResponse;
 
 // ─── Fidelity: closed unions that must match exactly ────────────────────────
 

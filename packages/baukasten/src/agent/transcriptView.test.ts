@@ -7,6 +7,7 @@ import {
     marksFor,
     matchesFilter,
     nextMark,
+    pendingApprovals,
     undoneAfter,
 } from './transcriptView';
 import type { TranscriptEntry } from './types';
@@ -206,5 +207,27 @@ describe('matchesFilter', () => {
         const custom = { id: 'd0', kind: 'deployment', data: {} } as TranscriptEntry;
         expect(matchesFilter(custom, { kinds: ['deployment'] })).toBe(true);
         expect(matchesFilter(custom, { kinds: ['message'] })).toBe(false);
+    });
+});
+
+describe('pendingApprovals', () => {
+    const approval = (id: string, decided: boolean): TranscriptEntry => ({
+        id: `a:${id}`,
+        kind: 'approval',
+        request: { id, title: 'Run', options: [] },
+        decision: decided
+            ? { optionId: 'o', outcome: 'allow', scope: { level: 'once' } }
+            : undefined,
+    });
+
+    it('lists only the approvals still waiting for an answer', () => {
+        const entries = [
+            approval('1', true),
+            tool('t1'),
+            approval('2', false),
+            approval('3', false),
+        ];
+
+        expect(pendingApprovals(entries).map((entry) => entry.request.id)).toEqual(['2', '3']);
     });
 });

@@ -8,7 +8,14 @@
  * Nothing in the component layer imports this; the dependency runs one way.
  */
 
-export { acpPermissionOutcome, toApprovalRequest, toText, toToolKind, toToolStatus } from './map';
+export {
+    acpPermissionOutcome,
+    toApprovalRequest,
+    toPermissionResponse,
+    toText,
+    toToolKind,
+    toToolStatus,
+} from './map';
 export {
     elicitationToolCall,
     toCommandItems,
@@ -64,6 +71,7 @@ export type {
     AcpPlanEntryStatus,
     AcpPlanUpdate,
     AcpRequestPermission,
+    AcpRequestPermissionResponse,
     AcpResourceLinkContent,
     AcpSessionUpdate,
     AcpStopReason,

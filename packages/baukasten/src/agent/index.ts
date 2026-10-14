@@ -67,6 +67,7 @@ export {
     marksFor,
     matchesFilter,
     nextMark,
+    pendingApprovals,
     undoneAfter,
 } from './transcriptView';
 export type { Mark, MarkKind, TranscriptFilterState } from './transcriptView';

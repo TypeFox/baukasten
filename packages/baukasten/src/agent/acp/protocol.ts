@@ -466,6 +466,16 @@ export interface AcpRequestPermission {
     readonly options: readonly AcpPermissionOption[];
 }
 
+/**
+ * The reply to a permission request: the option chosen, or `cancelled` when
+ * the turn was cancelled before the user chose.
+ */
+export interface AcpRequestPermissionResponse {
+    readonly outcome:
+        | { readonly outcome: 'selected'; readonly optionId: string }
+        | { readonly outcome: 'cancelled' };
+}
+
 /** How a turn ended. */
 export type AcpStopReason =
     | 'end_turn'

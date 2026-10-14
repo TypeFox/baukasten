@@ -18,6 +18,7 @@ import {
     isInputRequiredEntry,
     isMessageEntry,
     isToolEntry,
+    type ApprovalEntry,
     type EntryKind,
     type TranscriptEntry,
 } from './types';
@@ -71,6 +72,26 @@ export function isProblem(entry: TranscriptEntry): boolean {
     if (isInputRequiredEntry(entry)) return entry.responses === undefined;
     if (isMessageEntry(entry)) return entry.delivery === 'failed';
     return false;
+}
+
+/**
+ * Every approval still waiting for an answer.
+ *
+ * What a client walks when a turn is cancelled: each of these is a request the
+ * agent is blocked on, and ACP says every one MUST be answered — as cancelled —
+ * or the agent never learns the turn ended.
+ *
+ * @example
+ * ```ts
+ * for (const approval of pendingApprovals(state.entries)) {
+ *   reply(approval.request.id, toPermissionResponse('cancelled'));
+ * }
+ * ```
+ */
+export function pendingApprovals(entries: readonly TranscriptEntry[]): readonly ApprovalEntry[] {
+    return entries.filter(
+        (entry): entry is ApprovalEntry => isApprovalEntry(entry) && entry.decision === undefined,
+    );
 }
 
 export function matchesFilter(entry: TranscriptEntry, filter: TranscriptFilterState): boolean {

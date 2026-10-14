@@ -16,6 +16,7 @@ import {
     toApprovalRequest,
     toCommandItems,
     toInputRequest,
+    toPermissionResponse,
     toSessionChanges,
     toToolStatus,
     toTranscriptAction,
@@ -619,6 +620,18 @@ describe('a second permission request about the same tool call', () => {
         const approvals = state.entries.filter(isApprovalEntry);
         expect(approvals).toHaveLength(1);
         expect(approvals[0].decision).toEqual(decision);
+    });
+});
+
+describe('the reply to a permission request', () => {
+    it('names the option the user chose', () => {
+        expect(
+            toPermissionResponse({ optionId: 'allow-once', outcome: 'allow', scope: { level: 'once' } }),
+        ).toEqual({ outcome: { outcome: 'selected', optionId: 'allow-once' } });
+    });
+
+    it('says cancelled when the turn was cancelled first', () => {
+        expect(toPermissionResponse('cancelled')).toEqual({ outcome: { outcome: 'cancelled' } });
     });
 });
 
