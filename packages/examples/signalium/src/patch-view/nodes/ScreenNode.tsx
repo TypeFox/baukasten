@@ -3,9 +3,9 @@ import { INPUT, type ScreenNode as ScreenFlowNode } from '../flow/to-flow';
 import { NodeCard, Socket } from './NodeCard';
 import { ScopeCanvas } from './ScopeCanvas';
 
-/** A screen: the signal arriving on its input, around the playhead. */
+/** A screen: the sound arriving on its input, as a waveform or a spectrum. */
 export function ScreenNode({ data }: NodeProps<ScreenFlowNode>) {
-    const { name, samples } = data;
+    const { name, spectrum, samples } = data;
     const current =
         samples?.currentIndex !== undefined ? samples.values[samples.currentIndex] : undefined;
 
@@ -17,8 +17,8 @@ export function ScreenNode({ data }: NodeProps<ScreenFlowNode>) {
                 width={276}
                 height={140}
                 axes
-                emptyLabel="Nothing connected"
-                label={`${name}: screen`}
+                emptyLabel="Shows the sound while the patch plays"
+                label={`${name}: ${spectrum ? 'spectrum' : 'scope'}`}
             />
         </NodeCard>
     );

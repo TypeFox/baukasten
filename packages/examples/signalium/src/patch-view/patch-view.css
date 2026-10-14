@@ -63,66 +63,19 @@ body {
     padding: var(--bk-padding-lg);
 }
 
-/* Toolbar */
+/* Header */
 
-.patch-toolbar {
+.patch-header {
     display: flex;
-    flex-direction: column;
-    gap: var(--bk-gap-sm);
+    align-items: center;
+    gap: var(--bk-gap-xs);
     padding: var(--bk-padding-sm) var(--bk-padding-md);
     background: var(--bk-color-background-secondary);
     border-bottom: var(--bk-border-width-1) solid var(--bk-color-border);
 }
 
-.patch-toolbar-row {
-    display: flex;
-    align-items: center;
-    gap: var(--bk-gap-sm);
-}
-
-.patch-toolbar-file {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--bk-gap-xs);
-    max-width: 30%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.patch-header-file {
     font-weight: var(--bk-font-weight-semibold);
-}
-
-.patch-toolbar-time {
-    min-width: 5ch;
-    font-family: var(--bk-font-family-mono);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-}
-
-.patch-toolbar-scrub {
-    flex: 1;
-    min-width: 0;
-    /* The thumb is centred on its value, so it overhangs both ends. */
-    padding-inline: var(--bk-spacing-2);
-}
-
-/* Slider always keeps room for an empty labels row and for mark labels
-   under its track, even with neither; a toolbar row has no room for them. */
-.patch-toolbar-scrub > div {
-    gap: 0;
-}
-
-.patch-toolbar-scrub > div > div:last-child {
-    margin-bottom: 0;
-}
-
-.patch-toolbar-settings {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--bk-gap-md);
-}
-
-.patch-toolbar-settings input {
-    width: 8ch;
 }
 
 /* Nodes */
@@ -178,6 +131,18 @@ body {
     font-size: var(--bk-font-size-sm);
 }
 
+.patch-node-detail {
+    font-family: var(--bk-font-family-mono);
+    font-size: var(--bk-font-size-sm);
+    color: var(--bk-color-foreground-muted);
+}
+
+/* Each label and value pair is wrapped for the list's semantics; the grid
+   lays out its children as if it weren't there. */
+.patch-fact {
+    display: contents;
+}
+
 .patch-facts dt {
     color: var(--bk-color-foreground-muted);
 }
@@ -192,6 +157,56 @@ body {
     max-width: 100%;
     border-radius: var(--bk-radius-sm);
     background: var(--bk-color-background);
+}
+
+/* A pattern's steps, one cell each. */
+
+.patch-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--bk-spacing-1);
+}
+
+.patch-step {
+    width: var(--bk-spacing-2);
+    height: var(--bk-spacing-3);
+    border-radius: var(--bk-radius-xs);
+    background: var(--bk-color-background-tertiary);
+}
+
+.patch-step[data-cell='hit'],
+.patch-step[data-cell='note'] {
+    background: var(--bk-color-primary);
+    opacity: 0.7;
+}
+
+.patch-step[data-cell='accent'],
+.patch-step[data-cell='chord'] {
+    background: var(--bk-color-primary);
+}
+
+.patch-step[data-cell='hold'] {
+    background: var(--bk-color-primary);
+    opacity: 0.3;
+}
+
+.patch-step[data-cell='group'] {
+    background: var(--bk-color-info);
+}
+
+/* Cables: sound solid, notes dashed, modulation dotted, screens faint. */
+
+.react-flow__edge.patch-edge-notes .react-flow__edge-path {
+    stroke-dasharray: 6 4;
+}
+
+.react-flow__edge.patch-edge-modulation .react-flow__edge-path {
+    stroke: var(--bk-color-warning);
+    stroke-dasharray: 2 4;
+}
+
+.react-flow__edge.patch-edge-screen .react-flow__edge-path {
+    opacity: 0.5;
 }
 
 /* Sockets: inputs down the left edge, outputs down the right. */

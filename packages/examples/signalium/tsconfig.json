@@ -16,6 +16,6 @@
         "rootDir": ".",
         "noEmit": true
     },
-    "include": ["src/**/*.ts", "test/**/*.ts", "packages/**/*.ts"],
+    "include": ["src/**/*.ts", "test/**/*.ts"],
     "exclude": ["node_modules", "src/patch-view"]
 }

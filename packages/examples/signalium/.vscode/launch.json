@@ -24,17 +24,12 @@
             "outFiles": ["${workspaceFolder}/out/**/*.cjs"]
         },
         {
-            "name": "Debug Generate Command",
+            "name": "Debug Check Command",
             "type": "node",
             "request": "launch",
             "skipFiles": ["<node_internals>/**"],
             "program": "${workspaceFolder}/bin/cli.js",
-            "args": [
-                "generate",
-                "${workspaceFolder}/samples/harmonics.sig",
-                "-d",
-                "${workspaceFolder}/generated"
-            ],
+            "args": ["check", "${workspaceFolder}/samples/techno.sig"],
             "sourceMaps": true,
             "outFiles": ["${workspaceFolder}/out/**/*.js"],
             "preLaunchTask": "Build signalium",

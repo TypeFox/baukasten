@@ -1,14 +1,14 @@
 import type { NodeProps } from '@xyflow/react';
 import { Slider } from 'baukasten-ui/core';
-import { OUTPUT, type ControlNode as ControlFlowNode } from '../flow/to-flow';
+import { OUTPUT, type KnobNode as KnobFlowNode } from '../flow/to-flow';
 import { NodeCard, Socket } from './NodeCard';
 
 /** A knob: turning it changes the value the patch reads, live. */
-export function ControlNode({ id, data }: NodeProps<ControlFlowNode>) {
+export function KnobNode({ id, data }: NodeProps<KnobFlowNode>) {
     const { name, min, max, value = data.default, onChange } = data;
 
     return (
-        <NodeCard kind="control" name={name} aside={value.toFixed(2)}>
+        <NodeCard kind="knob" name={name} aside={value.toFixed(2)}>
             {/* `nodrag`: dragging the slider moves the knob, not the node. */}
             <div className="nodrag">
                 <Slider

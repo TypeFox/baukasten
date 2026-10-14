@@ -33,7 +33,6 @@
         "langium-ast-helper": "^0.1.2",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
-        "signalium-interpreter": "file:packages/signalium-interpreter",
         "vscode-languageclient": "~10.1.0",
         "vscode-languageserver": "~10.1.0",
         "vscode-messenger": "^0.5.1",
@@ -70,11 +69,6 @@
             {
                 "command": "signalium.renderDiagram",
                 "title": "Render Signalium Diagram",
-                "category": "Signalium"
-            },
-            {
-                "command": "signalium.buildFile",
-                "title": "Build Signalium File",
                 "category": "Signalium"
             },
             {

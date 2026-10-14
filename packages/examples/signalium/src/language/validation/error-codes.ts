@@ -1,28 +1,38 @@
-export class SignaliumErrorCodes {
-    static readonly CONTROL_VALUE_NOT_IN_RANGE = 'SIG001';
-    static readonly PROCESSOR_HAS_NO_INPUTS = 'SIG002';
-    static readonly GENERATOR_AMPLITUDE_NOT_IN_RANGE = 'SIG003';
-    static readonly HARM_OBJ_MANDATORY_ATTR_MISSING = 'SIG004';
-    static readonly HARM_OBJ_ATTR_NOT_UNIQUE = 'SIG005';
-}
+/**
+ * Every diagnostic's code, and what it means. The codes are stable: the
+ * agent's validate tool reports them, and an agent fixes a patch by them.
+ * See the validation table in docs/language.md.
+ */
+export const DIAGNOSTICS = {
+    'unknown-name':
+        'A reference to nothing declared. The data names the closest declared name, when there is one.',
+    'duplicate-name': 'Two declarations share a name.',
+    'unknown-port': "A '.N' outside a module's inputs, or on a module that has none.",
+    'unknown-setting':
+        "A setting the voice, effect, knob or lfo doesn't have, or a word it doesn't accept.",
+    'missing-setting': 'A knob without min or max.',
+    'pattern-into-audio': 'A pattern cabled into anything but a voice.',
+    'audio-into-voice': 'Audio cabled into a voice; voices only play patterns.',
+    'control-on-cable':
+        'A knob or lfo used as a chain stage; controls set settings, they carry no audio.',
+    'after-out': 'A stage after out, or out as a source.',
+    'chord-needs-poly': 'A chord step played by a voice without poly.',
+    'poly-not-supported': 'poly on a voice kind PolySynth cannot hold (pluck, metal, noise).',
+    'pitch-ignored': 'Notes played by a voice that has no pitch.',
+    'out-of-range':
+        "A constant outside its setting's range, a knob default outside its min and max, or min ≥ max.",
+    'range-may-exceed': "A knob or expression that can leave the setting's range.",
+    'not-modulatable': "An lfo or expression on a setting that isn't modulatable.",
+    'cycle-without-delay': 'A loop of cables with no delay, pingpong or comb in it.',
+    'bad-time': 'A musical time that is not a note length.',
+    'empty-seq': 'A seq with only rests.',
+    'tempo-twice': 'More than one tempo or swing.',
+    silent: 'A voice, effect or bus whose sound never reaches out.',
+    unused: 'A seq, knob, lfo or voice nothing uses.',
+} as const;
 
-export class SignaliumCodeDescription {
-    private static readonly ERROR_DESCRIPTION = {
-        [SignaliumErrorCodes.CONTROL_VALUE_NOT_IN_RANGE]:
-            "Control's default value must be within its min and max values.",
-        [SignaliumErrorCodes.PROCESSOR_HAS_NO_INPUTS]: 'Processor must have at least one input.',
-        [SignaliumErrorCodes.GENERATOR_AMPLITUDE_NOT_IN_RANGE]:
-            'Generator amplitude must be within 0 and 1.',
-        [SignaliumErrorCodes.HARM_OBJ_MANDATORY_ATTR_MISSING]:
-            'Harmonic object must have all mandatory attributes, which are base, amplitude, harmonicNumber, slope, gap, distribution.',
-        [SignaliumErrorCodes.HARM_OBJ_ATTR_NOT_UNIQUE]:
-            'Harmonic object must have unique attributes, meaning that each attribute must occur only once.',
-    };
+export type DiagnosticCode = keyof typeof DIAGNOSTICS;
 
-    static getErrorDescription(code: string): string {
-        return (
-            this.ERROR_DESCRIPTION[code as keyof typeof this.ERROR_DESCRIPTION] ||
-            'Unknown error code, this should not happen.'
-        );
-    }
+export function describeDiagnostic(code: string): string {
+    return DIAGNOSTICS[code as DiagnosticCode] ?? `There is no diagnostic '${code}'.`;
 }

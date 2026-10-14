@@ -164,6 +164,10 @@ lfo  wobble { rate 1/8 depth 600 shape sine }
 ## Grammar outline
 
 Langium-flavoured. `ID` can't be a keyword or look like a note (`C2`, `Bb1`).
+Keywords include the short step and time words `x`, `X` and `t`, and every
+voice kind, effect kind and setting word (`am`, `fm`, `saw`, `log`, …).
+A number with a point is one token, so `[1 .8 0 4]` is four numbers; `mix.3`
+reads its input from the same token.
 Comments are `//` and `/* … */`.
 
 ```
@@ -220,6 +224,7 @@ module's ports).
 | `duplicate-name`      | error    | Two declarations share a name                                                                                      | `'bass' is already a seq (line 4).`                                            |
 | `unknown-port`        | error    | `.N` outside a module's inputs, or on a module that has none                                                       | `mix has inputs 1 to 8; there is no mix.9.`                                    |
 | `unknown-setting`     | error    | A setting the voice, effect, knob or lfo doesn't have, or a word it doesn't accept                                 | `A metal voice has no 'wave'.` / `'sawtooth' isn't a wave; use saw.`           |
+| `missing-setting`     | error    | A knob without `min` or `max`                                                                                      | `The knob 'cutoff' needs a min.`                                               |
 | `pattern-into-audio`  | error    | A pattern cabled into anything but a voice                                                                         | `A pattern can't patch into an effect: put a voice between 'bass' and filter.` |
 | `audio-into-voice`    | error    | Audio cabled into a voice (voices have no audio input)                                                             | `'acid' is a voice; it plays patterns and can't take audio.`                   |
 | `control-on-cable`    | error    | A knob or lfo used as a chain stage                                                                                | `'cutoff' is a knob: use it in a setting, e.g. filter lowpass(cutoff).`        |

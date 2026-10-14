@@ -9,7 +9,8 @@ import {
 } from 'langium/lsp';
 import { SignaliumGeneratedModule, SignaliumGeneratedSharedModule } from './generated/module.js';
 import { SignaliumValidator, registerValidationChecks } from './signalium-validator.js';
-import { SignaliumScopeProvider } from './scoping/signalium-scope-provider.js';
+import { SignaliumDocumentValidator } from './validation/document-validator.js';
+import { SignaliumCompletionProvider } from './lsp/completion-provider.js';
 
 /**
  * Declaration of custom services - add your own service classes here.
@@ -37,9 +38,10 @@ export const SignaliumModule: Module<
 > = {
     validation: {
         SignaliumValidator: () => new SignaliumValidator(),
+        DocumentValidator: (services) => new SignaliumDocumentValidator(services),
     },
-    references: {
-        ScopeProvider: (services) => new SignaliumScopeProvider(services),
+    lsp: {
+        CompletionProvider: (services) => new SignaliumCompletionProvider(services),
     },
 };
 

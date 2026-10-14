@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { deserializeAST } from 'langium-ast-helper';
 import { Messenger, type VsCodeApi } from 'vscode-messenger-webview';
@@ -6,8 +6,6 @@ import { Icon, Paragraph } from 'baukasten-ui/core';
 import type { Patch } from '../language/generated/ast.js';
 import { DocumentUpdated, PatchViewReady, type DocumentUpdate } from '../protocol/patch-view.js';
 import { PatchFlow } from './PatchFlow';
-import { DEFAULT_PLAYBACK, updatePlayback, type Playback } from './playback';
-import { Toolbar } from './Toolbar';
 
 // Provided by VS Code in every webview, and only once per page. The
 // messenger's own `acquireVsCodeApi` is a type declaration, not a function.
@@ -23,7 +21,6 @@ function fileName(uri: string): string {
 
 export function App() {
     const [document, setDocument] = useState<{ uri: string; patch: Patch }>();
-    const [playback, setPlayback] = useState<Playback>(DEFAULT_PLAYBACK);
 
     useEffect(() => {
         messenger.onNotification<DocumentUpdate>(DocumentUpdated, ({ uri, content }) => {
@@ -36,11 +33,6 @@ export function App() {
         messenger.sendNotification(PatchViewReady, { type: 'extension' });
     }, []);
 
-    const onPlaybackChange = useCallback(
-        (change: Partial<Playback>) => setPlayback((current) => updatePlayback(current, change)),
-        [],
-    );
-
     if (!document) {
         return (
             <main className="patch-empty">
@@ -52,18 +44,13 @@ export function App() {
 
     return (
         <div className="patch-view">
-            <Toolbar
-                file={fileName(document.uri)}
-                playback={playback}
-                onChange={onPlaybackChange}
-            />
+            <header className="patch-header">
+                <Icon name="file-code" size="sm" />
+                <span className="patch-header-file">{fileName(document.uri)}</span>
+            </header>
             <main className="patch-canvas">
                 <ReactFlowProvider>
-                    <PatchFlow
-                        patch={document.patch}
-                        playback={playback}
-                        onPlaybackChange={onPlaybackChange}
-                    />
+                    <PatchFlow patch={document.patch} />
                 </ReactFlowProvider>
             </main>
         </div>

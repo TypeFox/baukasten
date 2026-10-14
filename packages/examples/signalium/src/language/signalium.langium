@@ -1,142 +1,162 @@
 grammar Signalium
 
-// The whole file. Not named after the grammar: since Langium 4 a rule may
-// not share its grammar's name.
+// A patch for a small modular synth and groovebox: patterns played by voices,
+// wired through effects with cables, set by knobs. See docs/language.md.
+// Not named after the grammar: since Langium 4 a rule may not share its name.
 entry Patch:
-    elements+=(SignalGenerator | Control | Processor | Screen | Link)*;
+    statements+=Statement*;
 
-/*
- * A Signal generator is a source of audio, 
- * it generates either a sine wave, a square wave or a constant value
- * Frquency is only required for sine and square waves
- */
-SignalGenerator:
-    'generator' name=ID '{'
-        /** the type of wave to generate */
-        'type' ':' type=('sine' | 'square' | 'constant' | 'triangle' | 'noise' | 'sawtooth')
-        /** the frequency of the wave, in Hz */
-        ('freq' ':' freq=(NUMBER))?
-        /** the amplitude of the wave, between 0 and 1 */
-        'amp' ':' amp=(NUMBER)
-    '}';
+Statement:
+    Tempo | Swing | Knob | Lfo | Seq | Voice | Fx | Bus | Chain | Screen;
 
-/**
- * A processor is a node in the graph, it can take many inputs and produce many outputs
- * It can also use controls within the expression of each output
- */
-Processor:
-    'processor' name=ID '{'
-        'inputs' '{'
-            inputs+=ProcessorInput (',' inputs+=ProcessorInput)*
-        '}'
-        'outputs' '{'
-            outputs+=ProcessorOutput (',' outputs+=ProcessorOutput)*
-        '}'
-    '}';
+// ─── Declarations ───────────────────────────────────────────────────────────
 
-/**
- * A control is a parameter that can be used within the expression of a processor output
- * Also considered as a knob, it can be used to control the output of a processor
- */
-Control:
-    'control' name=ID '{'
-        'min' ':' min=(NUMBER)
-        'max' ':' max=(NUMBER)
-        'default' ':' default=(NUMBER)
-    '}';
+Tempo:
+    'tempo' bpm=Decimal;
 
-/**
- * An input to a processor, belongs to its parent processor
- */
-ProcessorInput:
-    name=ID;
+Swing:
+    'swing' amount=Decimal;
 
-/**
- * A screen is a display of the audio output of the graph
- * It can be used to visualize the output of a processor
- */
+Knob:
+    'knob' name=ID '{' settings+=Setting* '}';
+
+Lfo:
+    'lfo' name=ID '{' settings+=Setting* '}';
+
+Seq:
+    'seq' name=ID '[' steps+=Step+ ']' ('every' every=TimeLit)?;
+
+Voice:
+    'voice' name=ID ':' poly?='poly'? kind=VoiceKind ('{' settings+=Setting* '}')?;
+
+Fx:
+    'fx' name=ID '=' effect=Effect;
+
+Bus:
+    'bus' name=ID;
+
+// Anything a cable or a screen can name.
+type Declaration = Seq | Voice | Fx | Bus | Knob | Lfo;
+
+// What a setting's expression can name.
+type Control = Knob | Lfo;
+
+// ─── Patterns ───────────────────────────────────────────────────────────────
+
+Step:
+    Hit | Rest | Hold | Chord | Group;
+
+Hit:
+    accent?='X' | {infer Hit} 'x';
+
+Rest:
+    {infer Rest} '.';
+
+Hold:
+    {infer Hold} '_';
+
+Chord:
+    notes+=NOTE ('+' notes+=NOTE)*;
+
+Group:
+    '(' steps+=Step+ ')';
+
+// ─── Cables ─────────────────────────────────────────────────────────────────
+
+Chain:
+    source=Endpoint ('>>' stages+=Stage)+;
+
+Stage:
+    Endpoint | Effect;
+
+Endpoint:
+    MixEndpoint | OutEndpoint | RefEndpoint;
+
+MixEndpoint:
+    {infer MixEndpoint} 'mix' port=Port?;
+
+OutEndpoint:
+    {infer OutEndpoint} 'out';
+
+RefEndpoint:
+    target=[Declaration:ID] port=Port?;
+
 Screen:
-    'screen' name=ID;
+    kind=('scope' | 'spectrum') name=ID '<-' target=Endpoint;
 
-/**
- * An output from a processor, belongs to its parent processor
- */
-ProcessorOutput:
-    name=ID '=' (Expression | HarmonicObject);
+// ─── Effects and settings ───────────────────────────────────────────────────
 
-HarmonicObject:
-    'harmonic' '{' (attributes+=HarmonicAttributeAssignment (',' attributes+=HarmonicAttributeAssignment)*)? '}';
+Effect:
+    kind=EffectKind filter=FilterType? '(' (args+=Arg (',' args+=Arg)*)? ')';
 
-HarmonicAttributeAssignment:
-    name=HarmonicAttribute ':' (value=NUMBER | control=[Control:ID]);
+Arg:
+    (name=ID ':')? value=Expr;
 
-HarmonicAttribute returns string:
-    'base' | 'amplitude' | 'harmonicNumber' | 'slope' | 'gap' | 'distribution';
+Setting:
+    name=ID value=SettingValue;
 
-Expression:
-    AdditiveExpression;
+SettingValue:
+    Expr | Envelope | Word;
 
-AdditiveExpression infers Expression:
-    MultiplicativeExpression (
-        {infer BinaryExpression.left = current}
-        op=('+' | '-')
-        right=MultiplicativeExpression
-    )*;
+Envelope:
+    '[' attack=Decimal decay=Decimal sustain=Decimal release=Decimal ']';
 
-MultiplicativeExpression infers Expression:
-    PowerExpression (
-        {infer BinaryExpression.left = current}
-        op=('*' | '/')
-        right=PowerExpression
-    )*;
+// The named values settings accept; which setting takes which is validated.
+Word:
+    value=('sine' | 'square' | 'saw' | 'triangle' | 'lin' | 'log' | 'white' | 'pink' | 'brown');
 
-PowerExpression infers Expression:
-    UnaryExpression (
-        {infer BinaryExpression.left = current}
-        op='^'
-        right=UnaryExpression
-    )*;
+// ─── Expressions ────────────────────────────────────────────────────────────
 
-UnaryExpression infers Expression:
-    {infer UnaryExpression} op='-' expression=PrimaryExpression
-    | PrimaryExpression;
+Expr:
+    Sum;
 
-PrimaryExpression infers Expression:
-     func=('sin' | 'cos' | 'tan' | 'exp' | 'log10' | 'log2' | 'sqrt') '(' argument=Expression ')' {infer FunctionCall}
-    // pi constant
-    | {infer PiConstant} pi='pi'
-    // time in seconds, floating point
-    | {infer TimeConstant} time='time' 
-    | '(' Expression ')'
-    | {infer InputReference} variable=[Variable:ID] 
-    | {infer NumberLiteral} value=(NUMBER) 
-    ;
+Sum infers Expr:
+    Product ({infer Binary.left=current} op=('+' | '-') right=Product)*;
 
-/**
- * A link is a connection between a processor input and a processor output
- * source -> target
- */
-Link:
-    source=SourceNode '->' target=TargetNode;
+Product infers Expr:
+    Primary ({infer Binary.left=current} op='*' right=Primary)*;
 
-TargetNode:
-    element=[IdentifiableInput:ID] ({infer TargetNode.parent=current} '.' field=[ProcessorInput:ID])?;
+Primary infers Expr:
+    NumberLit | TimeLit | NoteLit | ControlRef | '(' Expr ')';
 
-SourceNode:
-    element=[IdentifiableOutput:ID] ({infer SourceNode.parent=current} '.' field=[ProcessorOutput:ID])?;
+NumberLit:
+    value=Decimal;
 
-type IdentifiableInput = Processor | Screen;
+// n/d: n steps of a dth note; t for a triplet, '.' for dotted.
+TimeLit:
+    count=INT '/' division=INT modifier=('t' | '.')?;
 
-type IdentifiableOutput = SignalGenerator | Processor;
+NoteLit:
+    note=NOTE;
 
-type Variable = ProcessorInput | Control
+ControlRef:
+    control=[Control:ID];
 
-NUMBER returns number: FLOAT | INTEGER;
+VoiceKind returns string:
+    'synth' | 'mono' | 'fm' | 'am' | 'pluck' | 'membrane' | 'metal' | 'noise';
+
+EffectKind returns string:
+    'filter' | 'delay' | 'pingpong' | 'reverb' | 'distort' | 'crush' | 'chorus' | 'comb' | 'gain' | 'pan';
+
+FilterType returns string:
+    'lowpass' | 'highpass' | 'bandpass' | 'notch';
+
+Decimal returns number:
+    '-'? (INT | DEC);
+
+// `.3` in `mix.3` lexes like the decimal .3; the port is its digits (portNumber in model.ts).
+Port returns string:
+    DEC;
+
+// ─── Terminals ──────────────────────────────────────────────────────────────
 
 hidden terminal WS: /\s+/;
-terminal ID: /[_a-zA-Z][\w_]*/;
-terminal FLOAT returns number: /-?[0-9]+\.[0-9]*/;
-terminal INTEGER returns number: /-?[0-9]+/;
-
 hidden terminal ML_COMMENT: /\/\*[\s\S]*?\*\//;
 hidden terminal SL_COMMENT: /\/\/[^\n\r]*/;
+
+// Before ID, so C2 is a note; a name can't look like one.
+terminal NOTE: /[A-G](#|b)?[0-9]/;
+terminal ID: /[_a-zA-Z][\w]*/;
+// A number with a point is one token, so `[1 .8 0 4]` is four numbers.
+terminal DEC returns number: /[0-9]*\.[0-9]+/;
+terminal INT returns number: /[0-9]+/;

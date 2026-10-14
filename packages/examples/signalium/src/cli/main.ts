@@ -1,66 +1,66 @@
-import type { Patch } from '../language/generated/ast.js';
 import chalk from 'chalk';
 import { Command } from 'commander';
-import { SignaliumLanguageMetaData } from '../language/generated/module.js';
-import { createSignaliumServices } from '../language/signalium-module.js';
-import { extractAstNode } from './cli-util.js';
-import { generateHarmonicObjects } from './generator.js';
+import { URI } from 'langium';
 import { NodeFileSystem } from 'langium/node';
-import * as url from 'node:url';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { watch } from './watch.js';
+import * as url from 'node:url';
+import { SignaliumLanguageMetaData } from '../language/generated/module.js';
+import { createSignaliumServices } from '../language/signalium-module.js';
 
 const __dirname = url.fileURLToPath(new URL('.', import.meta.url));
-
 const packagePath = path.resolve(__dirname, '..', '..', 'package.json');
 const packageContent = await fs.readFile(packagePath, 'utf-8');
 
-export const generateAction = async (fileName: string, opts: GenerateOptions): Promise<void> => {
+/** Parses and validates a file the way the editor does. */
+async function load(fileName: string) {
     const services = createSignaliumServices(NodeFileSystem).Signalium;
-    const model = await extractAstNode<Patch>(fileName, services);
-    const harmonicObjects = generateHarmonicObjects(model, fileName, opts.destination);
-    console.log(chalk.green(`Spectral objects generated successfully: ${harmonicObjects}`));
-};
-export const generateActionOnce = async (
-    fileName: string,
-    opts: GenerateOptions,
-): Promise<void> => {
-    try {
-        await generateAction(fileName, opts);
-        process.exit(0); // Exit successfully after generation
-    } catch (error) {
-        console.error(chalk.red('Error during generation:', error));
-        process.exit(1); // Exit with error code
-    }
-};
+    const document = await services.shared.workspace.LangiumDocuments.getOrCreateDocument(
+        URI.file(path.resolve(fileName)),
+    );
+    await services.shared.workspace.DocumentBuilder.build([document], { validation: true });
+    return { services, document };
+}
 
-export type GenerateOptions = {
-    destination?: string;
-};
+/** Prints every diagnostic with its code; exits 1 if any is an error. */
+export async function checkAction(fileName: string): Promise<void> {
+    const { document } = await load(fileName);
+    const diagnostics = document.diagnostics ?? [];
+    for (const diagnostic of diagnostics) {
+        const { line, character } = diagnostic.range.start;
+        const where = `${fileName}:${line + 1}:${character + 1}`;
+        const code = (diagnostic.data as { code?: string } | undefined)?.code ?? '';
+        const colour = diagnostic.severity === 1 ? chalk.red : chalk.yellow;
+        console.log(`${where} ${colour(code)} ${diagnostic.message}`);
+    }
+    const errors = diagnostics.filter((diagnostic) => diagnostic.severity === 1).length;
+    console.log(errors ? chalk.red(`${errors} error(s).`) : chalk.green('No errors.'));
+    process.exit(errors ? 1 : 0);
+}
+
+/** Prints the parsed patch as JSON, the form the patch view receives. */
+export async function astAction(fileName: string): Promise<void> {
+    const { services, document } = await load(fileName);
+    console.log(
+        services.serializer.JsonSerializer.serialize(document.parseResult.value, { space: 2 }),
+    );
+}
 
 export default function (): void {
     const program = new Command();
-
     program.version(JSON.parse(packageContent).version);
 
     const fileExtensions = SignaliumLanguageMetaData.fileExtensions.join(', ');
     program
-        .command('generate')
+        .command('check')
         .argument('<file>', `source file (possible file extensions: ${fileExtensions})`)
-        .option('-d, --destination <dir>', 'destination directory of generating')
-        .description(
-            'writes the spectral objects of every harmonic output in a source file as JSON, with a histogram SVG of each',
-        )
-        .action(generateActionOnce);
-
+        .description('validates a patch and prints every diagnostic with its code')
+        .action(checkAction);
     program
-        .command('watch')
-        .argument('<file>', `source file to watch (possible file extensions: ${fileExtensions})`)
-        .description(
-            'serves a harmonic visualizer on http://localhost:3000 and regenerates its histograms whenever the file changes',
-        )
-        .action((file: string) => watch(file));
+        .command('ast')
+        .argument('<file>', `source file (possible file extensions: ${fileExtensions})`)
+        .description('prints the parsed patch as JSON')
+        .action(astAction);
 
     program.parse(process.argv);
 }

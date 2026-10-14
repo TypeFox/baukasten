@@ -6,9 +6,14 @@ import { Badge, Icon, Tooltip, type BadgeProps, type CodiconName } from 'baukast
 type BadgeVariant = NonNullable<BadgeProps['variant']>;
 
 const KINDS = {
-    generator: { icon: 'pulse', label: 'Generator', badge: 'info' },
-    control: { icon: 'dashboard', label: 'Knob', badge: 'warning' },
-    processor: { icon: 'symbol-operator', label: 'Processor', badge: 'default' },
+    pattern: { icon: 'list-ordered', label: 'Pattern', badge: 'info' },
+    voice: { icon: 'unmute', label: 'Voice', badge: 'success' },
+    effect: { icon: 'symbol-operator', label: 'Effect', badge: 'default' },
+    bus: { icon: 'merge', label: 'Bus', badge: 'default' },
+    mix: { icon: 'settings', label: 'Mix', badge: 'default' },
+    out: { icon: 'broadcast', label: 'Out', badge: 'default' },
+    knob: { icon: 'dashboard', label: 'Knob', badge: 'warning' },
+    lfo: { icon: 'pulse', label: 'LFO', badge: 'warning' },
     screen: { icon: 'graph-line', label: 'Screen', badge: 'success' },
 } as const satisfies Record<string, { icon: CodiconName; label: string; badge: BadgeVariant }>;
 
@@ -56,15 +61,18 @@ export function Socket({
     detail,
 }: {
     id: string;
-    side: 'in' | 'out';
+    /** `mod` sits on top, where knobs and lfos plug in. */
+    side: 'in' | 'out' | 'mod';
     label?: string;
     /** What the socket carries, shown on hover. */
     detail?: string;
 }) {
     const handle = (
         <Handle
-            type={side === 'in' ? 'target' : 'source'}
-            position={side === 'in' ? Position.Left : Position.Right}
+            type={side === 'out' ? 'source' : 'target'}
+            position={
+                side === 'in' ? Position.Left : side === 'mod' ? Position.Top : Position.Right
+            }
             id={id}
             isConnectable={false}
             className="patch-socket-handle"

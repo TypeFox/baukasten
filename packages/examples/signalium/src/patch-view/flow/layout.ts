@@ -1,7 +1,7 @@
 import type { Edge } from '@xyflow/react';
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from 'elkjs/lib/elk-api';
-import { INPUT, OUTPUT, type PatchFlow, type PatchNode } from './to-flow';
+import { INPUT, MODULATION, OUTPUT, type PatchFlow, type PatchNode } from './to-flow';
 
 const elk = new ELK();
 
@@ -15,7 +15,12 @@ const LAYOUT: LayoutOptions = {
     'elk.layered.nodePlacement.strategy': 'SIMPLE',
 };
 
-function port(node: PatchNode, socket: string, side: 'EAST' | 'WEST', index: number): ElkPort {
+function port(
+    node: PatchNode,
+    socket: string,
+    side: 'EAST' | 'WEST' | 'NORTH',
+    index: number,
+): ElkPort {
     return {
         id: `${node.id}.${socket}`,
         layoutOptions: { side, 'org.eclipse.elk.port.index': String(index) },
@@ -28,28 +33,38 @@ function port(node: PatchNode, socket: string, side: 'EAST' | 'WEST', index: num
  */
 function ports(node: PatchNode): ElkPort[] {
     switch (node.type) {
-        case 'processor': {
-            const { inputs, outputs } = node.data;
+        case 'module': {
+            const { inputs, output, modulated } = node.data;
             return [
-                // ELK numbers ports clockwise from the top, so inputs on the
-                // west side count down after the outputs.
+                // ELK numbers ports clockwise from the top: modulation on top,
+                // the output on the right, then the inputs up the left side.
+                ...(modulated ? [port(node, MODULATION, 'NORTH', 0)] : []),
+                ...(output ? [port(node, OUTPUT, 'EAST', 1)] : []),
                 ...inputs.map((input, index) =>
-                    port(node, input, 'WEST', outputs.length + (inputs.length - index)),
+                    port(node, input, 'WEST', 2 + (inputs.length - index)),
                 ),
-                ...outputs.map((output, index) => port(node, output, 'EAST', index)),
             ];
         }
-        case 'generator':
-        case 'control':
+        case 'knob':
             return [port(node, OUTPUT, 'EAST', 0)];
         case 'screen':
             return [port(node, INPUT, 'WEST', 0)];
     }
 }
 
+/**
+ * Sources (patterns and controls) go first and screens last. Out isn't
+ * pinned: it lands at the end as a sink, and a screen may tap it.
+ */
+function layerOf(node: PatchNode): 'FIRST' | 'LAST' | undefined {
+    if (node.type === 'knob') return 'FIRST';
+    if (node.type === 'screen') return 'LAST';
+    if (node.data.kind === 'pattern' || node.data.kind === 'lfo') return 'FIRST';
+    return undefined;
+}
+
 function toElkNode(node: PatchNode): ElkNode {
-    const layerConstraint =
-        node.type === 'generator' ? 'FIRST' : node.type === 'screen' ? 'LAST' : undefined;
+    const layerConstraint = layerOf(node);
     return {
         id: node.id,
         width: node.width ?? 100,

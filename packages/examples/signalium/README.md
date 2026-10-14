@@ -1,36 +1,41 @@
 # Signalium
 
-Signalium is a small language for signal patches: generators, knobs,
-processors and screens, wired together with cables. This package is its VS
-Code extension, and the testbed for Baukasten's agent components
-(`baukasten-ui/agent`).
+Signalium is a small language for patching a modular synth and groovebox:
+patterns played by voices, wired through effects with cables, and set by
+knobs. This package is its VS Code extension, and the testbed for Baukasten's
+agent components (`baukasten-ui/agent`). The language is described in
+[docs/language.md](docs/language.md).
 
-```
-generator osc { type: sine freq: 2 amp: 1 }
-control depth { min: 0 max: 1 default: 0.5 }
-processor vca {
-    inputs { signal }
-    outputs { out = signal * depth }
-}
-screen scope
+```sig
+tempo 122
 
-osc -> vca.signal
-vca.out -> scope
+seq kick [X . . . x . . . X . . . x . x .]
+seq bass [C2 . C2 Eb2 . C2 G1 _] every 1/8
+
+knob cutoff { min 700 max 4000 default 1200 curve log }
+
+voice kickDrum : membrane { pitch 45 decay .4 }
+voice acid     : mono     { wave saw env [.005 .2 .1 .3] }
+
+kick >> kickDrum >> mix.1
+bass >> acid >> filter lowpass(cutoff) >> mix.2
+mix  >> delay(3/16, .35) >> reverb(2.5) >> out
+
+scope main <- out
 ```
 
 ## What's in it
 
-| Path                              | What                                                                                                                                                            |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/language/`                   | The Langium 4 grammar (`signalium.langium`), scoping and validation, and the language server.                                                                   |
-| `src/extension/`                  | The extension: starts the language client, opens the patch view and the agent chat. `agent/acp-client.ts` is the whole ACP client.                              |
-| `src/patch-view/`                 | The patch view webview: the patch as a graph (React Flow, laid out by ELK), drawn with Baukasten components and tokens, with live knobs, scopes and a playhead. |
-| `src/chat-view/`                  | The agent chat webview, built on `baukasten-ui/agent`.                                                                                                          |
-| `src/protocol/`                   | The messages between the extension and its webviews.                                                                                                            |
-| `src/cli/`                        | `signalium-cli generate <file>` writes a patch's harmonic spectra; `watch <file>` serves them live.                                                             |
-| `packages/signalium-interpreter/` | Samples the patch's signals for the scopes.                                                                                                                     |
-| `samples/`                        | Example patches.                                                                                                                                                |
-| `test/`                           | Parsing, linking and validation tests.                                                                                                                          |
+| Path              | What                                                                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/language/`   | The Langium 4 grammar (`signalium.langium`), the language's facts (`model.ts`: settings, ranges, what is modulatable), validation with stable diagnostic codes, completion, and the language server.      |
+| `src/extension/`  | The extension: starts the language client, opens the patch view and the agent chat. `agent/acp-client.ts` is the whole ACP client.                                                                        |
+| `src/patch-view/` | The patch view webview: the patch as a graph (React Flow, laid out by ELK) of patterns, voices, effects, mix and out, with note, audio and modulation cables, drawn with Baukasten components and tokens. |
+| `src/chat-view/`  | The agent chat webview, built on `baukasten-ui/agent`.                                                                                                                                                    |
+| `src/protocol/`   | The messages between the extension and its webviews.                                                                                                                                                      |
+| `src/cli/`        | `signalium-cli check <file>` prints every diagnostic with its code; `ast <file>` prints the parsed patch as JSON.                                                                                         |
+| `samples/`        | Example patches.                                                                                                                                                                                          |
+| `test/`           | Parsing, linking, completion and validation tests (every rule, failing and passing), and the ACP client against a fake agent.                                                                             |
 
 ## Run it
 
@@ -52,7 +57,7 @@ Other scripts, from this folder:
 npm run build       # parser, language server, extension, CLI and patch view
 npm test            # the language tests (vitest)
 npm run build:webviews  # the patch view and the chat
-node bin/cli.js generate samples/harmonics.sig
+node bin/cli.js check samples/techno.sig
 ```
 
 ## Agent testbed
