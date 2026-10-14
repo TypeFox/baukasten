@@ -662,6 +662,8 @@ export interface InputRequiredEntry extends TranscriptEntryBase {
     readonly kind: 'input-required';
     readonly requests: readonly InputRequest[];
     readonly responses?: readonly InputResponse[];
+    /** The call it blocks, when it named one that had not arrived yet. */
+    readonly correlationId?: string;
 }
 
 /**

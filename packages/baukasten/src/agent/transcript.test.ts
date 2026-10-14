@@ -7,12 +7,14 @@ import {
 } from './transcript';
 import {
     isApprovalEntry,
+    isInputRequiredEntry,
     isMessageEntry,
     isPlanEntry,
     isToolEntry,
     type InputRequest,
     type ToolInvocation,
 } from './types';
+import { isProblem } from './transcriptView';
 
 /** Replays a sequence from empty, the way an adapter would feed it. */
 function run(...actions: TranscriptAction[]): TranscriptState {
@@ -246,6 +248,31 @@ describe('input requests', () => {
 
         expect(state.entries).toHaveLength(1);
         expect(state.entries[0].kind).toBe('input-required');
+    });
+
+    const answer = { key: 'k', action: 'accept' as const, content: { ok: true } };
+
+    it('is resolved by its call id when it arrived before the call did', () => {
+        const state = run(
+            { type: 'agent/input-required', correlationId: 'c1', requests: [formRequest] },
+            { type: 'agent/tool-call', tool: tool('c1') },
+            { type: 'agent/input-resolved', correlationId: 'c1', responses: [answer] },
+        );
+
+        const standalone = state.entries.find(isInputRequiredEntry);
+        expect(standalone?.responses).toEqual([answer]);
+        expect(state.entries.filter(isProblem)).toEqual([]);
+    });
+
+    it('is resolved on the call when it arrived after it', () => {
+        const state = run(
+            { type: 'agent/tool-call', tool: tool('c1') },
+            { type: 'agent/input-required', correlationId: 'c1', requests: [formRequest] },
+            { type: 'agent/input-resolved', correlationId: 'c1', responses: [answer] },
+        );
+
+        const [entry] = state.entries;
+        expect(isToolEntry(entry) && entry.inputRequests).toBeUndefined();
     });
 });
 

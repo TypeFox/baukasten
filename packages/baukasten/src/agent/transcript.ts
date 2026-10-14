@@ -30,7 +30,7 @@ import type {
     ToolProgress,
     TranscriptEntry,
 } from './types';
-import { isApprovalEntry } from './types';
+import { isApprovalEntry, isInputRequiredEntry } from './types';
 
 /**
  * Indices into {@link TranscriptState.entries} are stable because entries are
@@ -474,6 +474,9 @@ export function transcriptReducer(
                 kind: 'input-required',
                 at: action.at,
                 requests: action.requests,
+                // Kept so the answer can find this entry, rather than the
+                // call that turned up after it.
+                correlationId: action.correlationId,
             };
 
             return {
@@ -485,6 +488,26 @@ export function transcriptReducer(
 
         case 'agent/input-resolved': {
             if (action.correlationId !== undefined) {
+                // Asked before its call arrived, so it stands alone: resolve it
+                // there. Clearing the call instead left this one open forever.
+                const correlationId = action.correlationId;
+                const waiting = state.entries.findIndex(
+                    (entry) =>
+                        isInputRequiredEntry(entry) &&
+                        entry.correlationId === correlationId &&
+                        entry.responses === undefined,
+                );
+                if (waiting !== -1) {
+                    const existing = state.entries[waiting] as InputRequiredEntry;
+                    return {
+                        ...state,
+                        entries: replaceAt(state.entries, waiting, {
+                            ...existing,
+                            responses: action.responses,
+                        }),
+                    };
+                }
+
                 const at = state.toolIndex[action.correlationId];
                 if (at !== undefined) {
                     const existing = state.entries[at] as ToolEntry;
