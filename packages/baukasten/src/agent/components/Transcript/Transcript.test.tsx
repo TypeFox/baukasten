@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { MessageEntry, TranscriptEntry } from '../../types';
+import type { MessageEntry, ToolEntry, TranscriptEntry } from '../../types';
+import { defaultRenderers } from '../defaultRenderers';
 import { Transcript } from './Transcript';
 
 /**
@@ -147,5 +148,39 @@ describe('Transcript', () => {
 
         expect(log.scrollTop).toBe(1000);
         expect(screen.queryByRole('button', { name: /jump to latest/i })).not.toBeInTheDocument();
+    });
+});
+
+describe('starting over', () => {
+    const call: ToolEntry = {
+        id: 't:call_001',
+        kind: 'tool',
+        tool: {
+            correlationId: 'call_001',
+            kind: 'read',
+            title: 'Read',
+            status: 'completed',
+            output: [{ type: 'text', text: 'done' }],
+        },
+    };
+
+    it('forgets what was expanded, so a recurring id opens collapsed', () => {
+        const renderers = defaultRenderers();
+        const { rerender } = render(<Transcript entries={[call]} renderers={renderers} />);
+
+        fireEvent.click(screen.getByRole('button', { name: /Read/ }));
+        expect(screen.getByRole('button', { name: /Read/ })).toHaveAttribute(
+            'aria-expanded',
+            'true',
+        );
+
+        // A new session: the transcript empties, and the source's ids recur.
+        rerender(<Transcript entries={[]} renderers={renderers} />);
+        rerender(<Transcript entries={[call]} renderers={renderers} />);
+
+        expect(screen.getByRole('button', { name: /Read/ })).toHaveAttribute(
+            'aria-expanded',
+            'false',
+        );
     });
 });

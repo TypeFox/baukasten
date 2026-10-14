@@ -28,6 +28,8 @@ export interface ExpansionStore {
     setExpanded(id: string, expanded: boolean): void;
     expandAll(): void;
     collapseAll(): void;
+    /** Forgets everything, so every row falls back to its own default again. */
+    reset(): void;
 }
 
 /**
@@ -83,10 +85,11 @@ export function useExpansionStore(): ExpansionStore {
     // individually expanded should be collapsed like everything else.
     const expandAll = useCallback(() => setState({ baseline: true, rows: new Map() }), []);
     const collapseAll = useCallback(() => setState({ baseline: false, rows: new Map() }), []);
+    const reset = useCallback(() => setState(EMPTY), []);
 
     return useMemo(
-        () => ({ isExpanded, toggle, setExpanded, expandAll, collapseAll }),
-        [isExpanded, toggle, setExpanded, expandAll, collapseAll],
+        () => ({ isExpanded, toggle, setExpanded, expandAll, collapseAll, reset }),
+        [isExpanded, toggle, setExpanded, expandAll, collapseAll, reset],
     );
 }
 

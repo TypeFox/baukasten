@@ -153,6 +153,15 @@ export const Transcript: React.FC<TranscriptProps> = ({
     const inheritedExpansion = useExpansionContext();
     const ownExpansion = useExpansionStore();
     const expansion = inheritedExpansion ?? ownExpansion;
+
+    // An emptied transcript has started over, and ids from the old one — a
+    // source's `call_001` — come back. What was expanded must not come with
+    // them. Only our own store: one provided from outside is the caller's.
+    const startedOver = entries.length === 0;
+    const resetOwnExpansion = ownExpansion.reset;
+    useEffect(() => {
+        if (startedOver) resetOwnExpansion();
+    }, [startedOver, resetOwnExpansion]);
     const { containerRef, contentRef, isPinned, scrollToBottom } = useStickToBottom<HTMLDivElement>(
         {
             threshold,

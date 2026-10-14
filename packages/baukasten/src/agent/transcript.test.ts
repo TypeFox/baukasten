@@ -436,6 +436,30 @@ describe('identity is unique', () => {
         const ids = state.entries.map((entry) => entry.id);
         expect(new Set(ids).size).toBe(ids.length);
     });
+
+    it("cannot collide with the reducer's own prefixes", () => {
+        const state = run(
+            { type: 'agent/custom', kind: 'note', id: 'a:1', data: { keep: true } },
+            { type: 'agent/custom', kind: 'note', id: 'm:q', data: { keep: true } },
+            {
+                type: 'agent/approval',
+                request: { id: '1', title: 'Run', options: [] },
+            },
+            { type: 'agent/message-chunk', text: 'y', messageId: 'q' },
+        );
+
+        // Both custom entries survive untouched beside the approval and message.
+        const notes = state.entries.filter((entry) => entry.kind === 'note');
+        expect(notes.map((entry) => (entry as { data: unknown }).data)).toEqual([
+            { keep: true },
+            { keep: true },
+        ]);
+        expect(state.entries.filter(isApprovalEntry)).toHaveLength(1);
+        expect(state.entries.find(isMessageEntry)?.text).toBe('y');
+
+        const ids = state.entries.map((entry) => entry.id);
+        expect(new Set(ids).size).toBe(ids.length);
+    });
 });
 
 describe('identity', () => {
@@ -451,6 +475,16 @@ describe('identity', () => {
 
         const ids = state.entries.map((entry) => entry.id);
         expect(new Set(ids).size).toBe(ids.length);
+    });
+
+    it('never reuses a generated id after a reset', () => {
+        const before = run({ type: 'agent/plan', items: [] });
+        const after = transcriptReducer(transcriptReducer(before, { type: 'reset' }), {
+            type: 'agent/plan',
+            items: [],
+        });
+
+        expect(after.entries[0].id).not.toBe(before.entries[0].id);
     });
 
     it('replays identically from the same sequence', () => {

@@ -30,7 +30,7 @@ import type {
     ToolProgress,
     TranscriptEntry,
 } from './types';
-import { isApprovalEntry, isInputRequiredEntry } from './types';
+import { isApprovalEntry, isInputRequiredEntry, isMessageEntry, isThoughtEntry } from './types';
 
 /**
  * Indices into {@link TranscriptState.entries} are stable because entries are
@@ -242,7 +242,9 @@ export function transcriptReducer(
 ): TranscriptState {
     switch (action.type) {
         case 'reset':
-            return createTranscriptState();
+            // The counter survives: a generated id reused after a reset would
+            // inherit whatever the UI remembered about the entry it replaced.
+            return { ...createTranscriptState(), nextId: state.nextId };
 
         case 'agent/message-chunk': {
             const role = action.role ?? 'agent';
@@ -257,8 +259,10 @@ export function transcriptReducer(
                 // duplicates React keys and makes expansion state jump between
                 // the two.
                 const at = indexOfId(state.entries, wantedId);
-                if (at !== -1) {
-                    const existing = state.entries[at] as MessageEntry;
+                // Only a message is resumed: another kind under the same id is
+                // not this message, and appending to it corrupted it.
+                if (at !== -1 && isMessageEntry(state.entries[at])) {
+                    const existing = state.entries[at];
                     const base = state.openMessage === at ? state : settleOpen(state);
                     return {
                         ...base,
@@ -322,8 +326,8 @@ export function transcriptReducer(
 
             if (wantedId !== null) {
                 const at = indexOfId(state.entries, wantedId);
-                if (at !== -1) {
-                    const existing = state.entries[at] as ThoughtEntry;
+                if (at !== -1 && isThoughtEntry(state.entries[at])) {
+                    const existing = state.entries[at];
                     const base = state.openThought === at ? state : settleOpen(state);
                     return {
                         ...base,
@@ -597,8 +601,11 @@ export function transcriptReducer(
             // A caller-supplied id means "this entry", so a second dispatch
             // updates it rather than adding a twin — the same rule tool calls
             // and approvals follow.
-            if (action.id !== undefined) {
-                const replaced = replaceById(state, action.id, (existing) => ({
+            // A caller's id is namespaced, so it can never be mistaken for one
+            // the reducer mints: `a:1` from a caller is not approval `1`.
+            const ownId = action.id !== undefined ? `c:${action.id}` : undefined;
+            if (ownId !== undefined) {
+                const replaced = replaceById(state, ownId, (existing) => ({
                     id: existing.id,
                     kind: action.kind,
                     at: existing.at,
@@ -608,7 +615,7 @@ export function transcriptReducer(
             }
 
             const settled = settleOpen(state);
-            const id = action.id ?? generatedId(settled);
+            const id = ownId ?? generatedId(settled);
 
             return {
                 ...settled,
