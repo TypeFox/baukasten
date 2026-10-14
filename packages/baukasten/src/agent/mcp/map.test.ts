@@ -11,6 +11,7 @@ import {
 } from './protocol';
 import {
     isInputRequired,
+    needsUserInput,
     toCommandItem,
     toExecutionError,
     toInputRequests,
@@ -264,6 +265,31 @@ describe('tool results', () => {
         const [entry] = state.entries;
         expect(isToolEntry(entry) && entry.tool.status).toBe('completed');
         expect(isToolEntry(entry) && entry.tool.output).toEqual([{ type: 'text', text: 'ok' }]);
+    });
+});
+
+describe('an input-required result that asks for nothing', () => {
+    it('needs no user input, so the client retries straight away', () => {
+        const stateOnly: McpInputRequiredResult = {
+            resultType: 'input_required',
+            requestState: 'opaque',
+        };
+
+        expect(isInputRequired(stateOnly)).toBe(true);
+        expect(needsUserInput(stateOnly)).toBe(false);
+        expect(needsUserInput({ ...stateOnly, inputRequests: {} })).toBe(false);
+        expect(toInputRequests(stateOnly)).toEqual([]);
+    });
+
+    it('needs user input when it asks something', () => {
+        expect(
+            needsUserInput({
+                resultType: 'input_required',
+                inputRequests: {
+                    login: { method: 'elicitation/create', params: { message: 'Name?' } },
+                },
+            }),
+        ).toBe(true);
     });
 });
 

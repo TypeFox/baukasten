@@ -39,6 +39,7 @@ export type {
 
 export {
     isInputRequired,
+    needsUserInput,
     toCommandItem,
     toExecutionError,
     toInputRequests,

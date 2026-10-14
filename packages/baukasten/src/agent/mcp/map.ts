@@ -250,6 +250,27 @@ export function isInputRequired(result: McpCallToolResult): result is McpInputRe
 }
 
 /**
+ * Whether the user has anything to answer before the retry.
+ *
+ * A server may return `input_required` carrying only a `requestState`: it needs
+ * another round trip but asks the user nothing, and the client retries straight
+ * away. `InputRequired` given no requests shows nothing and never completes, so
+ * a client that always routed through it stalled the call for good — check
+ * this first.
+ *
+ * @example
+ * ```ts
+ * if (isInputRequired(result)) {
+ *   if (needsUserInput(result)) show(toInputRequests(result));
+ *   else retry([]);
+ * }
+ * ```
+ */
+export function needsUserInput(result: McpInputRequiredResult): boolean {
+    return Object.keys(result.inputRequests ?? {}).length > 0;
+}
+
+/**
  * Turns the keyed `inputRequests` map into a flat list, preserving each key.
  *
  * The key is not decoration: answers go back under it, so losing it makes the

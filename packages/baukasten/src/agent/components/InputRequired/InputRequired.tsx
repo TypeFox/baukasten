@@ -76,6 +76,10 @@ export interface InputRequiredProps extends Omit<React.HTMLAttributes<HTMLDivEle
      *
      * All of them together, because the caller retries the original operation
      * with the whole set — a partial answer leaves the call blocked.
+     *
+     * Never called for an empty `requests`, which renders nothing: a source
+     * that asks for nothing is retried by the caller directly (for MCP, see
+     * `needsUserInput`).
      */
     onComplete?: (responses: readonly InputResponse[]) => void;
     /** Abandons the lot. */
