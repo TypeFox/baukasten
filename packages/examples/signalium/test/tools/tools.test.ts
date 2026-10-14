@@ -1,0 +1,301 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { RequestError } from '@agentclientprotocol/sdk';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { afterEach, describe, expect, test } from 'vitest';
+import {
+    AcpMcpBinding,
+    MCP_PROTOCOL_VERSION,
+    type McpMessage,
+} from '../../src/tools/acp-binding.js';
+import { serveHttp, type HttpEndpoint } from '../../src/tools/http.js';
+import {
+    McpError,
+    SignaliumTools,
+    type RenderFigures,
+    type SourceFile,
+    type ToolsHost,
+} from '../../src/tools/signalium-tools.js';
+
+const techno = readFileSync(join(__dirname, '..', '..', 'samples', 'techno.sig'), 'utf-8');
+const BROKEN = 'tempo 120\nvoice kick : nonsense {}\n';
+
+const FIGURES: RenderFigures = {
+    seconds: 4,
+    bars: 2,
+    rms: 0.25,
+    peak: 0.9,
+    clippedSamples: 0,
+    bands: { low: -12, mid: -18, high: -30 },
+};
+
+/** A host with one open file, which records what it was asked to render. */
+function fakeHost(open: SourceFile | null = { uri: 'file:///w/techno.sig', text: techno }) {
+    const renders: { source: SourceFile; patch: string; bars: number }[] = [];
+    const host: ToolsHost = {
+        current: async () => open ?? undefined,
+        read: async (file) => {
+            if (file === 'techno.sig') return { uri: 'file:///w/techno.sig', text: techno };
+            throw new McpError(-32602, `No ${file}.`);
+        },
+        render: async (source, patch, bars, progress) => {
+            renders.push({ source, patch, bars });
+            progress(0, 1, 'Rendering');
+            progress(1, 1, 'Done');
+            return { ...FIGURES, bars };
+        },
+    };
+    return { host, renders };
+}
+
+const assets = { language: '# Signalium', presets: { techno } };
+
+const tools = (open?: SourceFile | null) => {
+    const { host, renders } = fakeHost(open);
+    return { tools: new SignaliumTools(host, assets), renders };
+};
+
+const textOf = (result: { content: readonly { text: string }[] }) =>
+    result.content.map((part) => part.text).join('\n');
+
+describe('SignaliumTools', () => {
+    test('validates the open file, and a draft with its diagnostics and codes', async () => {
+        const { tools: server } = tools();
+        expect(textOf(await server.callTool('validate'))).toContain('No errors');
+
+        const broken = await server.callTool('validate', { text: BROKEN });
+        const structured = broken.structuredContent as {
+            errors: number;
+            diagnostics: { line: number; code: string }[];
+        };
+        expect(structured.errors).toBeGreaterThan(0);
+        expect(structured.diagnostics[0].line).toBe(2);
+        expect(textOf(broken)).toMatch(/error/);
+    });
+
+    test('reads a workspace file by path', async () => {
+        const { tools: server } = tools(null);
+        await expect(server.callTool('validate')).rejects.toThrow('No Signalium file is open');
+        expect(textOf(await server.callTool('validate', { file: 'techno.sig' }))).toContain(
+            'No errors',
+        );
+    });
+
+    test('lists modules and describes the patch', async () => {
+        const { tools: server } = tools();
+        const voices = (await server.callTool('list_modules', { kind: 'voice' }))
+            .structuredContent as { voices: { kind: string }[] };
+        expect(voices.voices.map((voice) => voice.kind)).toContain('membrane');
+        expect(textOf(await server.callTool('describe_patch'))).toMatch(/tempo|bpm/i);
+    });
+
+    test('renders through the host with the serialized patch, and reports the figures', async () => {
+        const { tools: server, renders } = tools();
+        const progress: string[] = [];
+        const result = await server.callTool('render', { bars: 4 }, (_done, _total, message) =>
+            progress.push(message),
+        );
+
+        expect(renders).toHaveLength(1);
+        expect(renders[0].bars).toBe(4);
+        expect(JSON.parse(renders[0].patch).$type).toBe('Patch');
+        expect(progress).toEqual(['Rendering', 'Done']);
+        expect(result.structuredContent).toMatchObject({ bars: 4, peak: 0.9 });
+        expect(textOf(result)).toContain('No clipping.');
+    });
+
+    test("won't render a patch with errors, and says why as a tool error", async () => {
+        const { tools: server, renders } = tools({ uri: 'file:///w/x.sig', text: BROKEN });
+        const result = await server.callTool('render');
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('call validate');
+        expect(renders).toHaveLength(0);
+    });
+
+    test('refuses an unknown tool and out-of-range bars as protocol errors', async () => {
+        const { tools: server } = tools();
+        await expect(server.callTool('nope')).rejects.toMatchObject({ code: -32602 });
+        await expect(server.callTool('render', { bars: 99 })).rejects.toMatchObject({
+            code: -32602,
+        });
+    });
+
+    test('serves the language, module and preset resources', () => {
+        const { tools: server } = tools();
+        const uris = server.listResources().map((resource) => resource.uri);
+        expect(uris).toContain('signalium://language');
+        expect(uris).toContain('signalium://modules/effect/reverb');
+        expect(uris).toContain('signalium://presets/techno');
+
+        expect(server.readResource('signalium://presets/techno').contents[0].text).toBe(techno);
+        expect(server.readResource('signalium://modules/effect/reverb').contents[0].text).toMatch(
+            /\| Setting/,
+        );
+        expect(() => server.readResource('signalium://nothing')).toThrow(McpError);
+    });
+
+    test('fills its prompts, and needs a kind for add-module', () => {
+        const { tools: server } = tools();
+        expect(server.getPrompt('add-module', { kind: 'reverb' }).messages[0].content.text).toMatch(
+            /reverb[\s\S]*validate/,
+        );
+        expect(() => server.getPrompt('add-module')).toThrow('needs a kind');
+    });
+});
+
+describe('AcpMcpBinding', () => {
+    const meta = (extra: Record<string, unknown> = {}) => ({
+        _meta: { 'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION, ...extra },
+    });
+
+    const bound = () => {
+        const sent: McpMessage[] = [];
+        const binding = new AcpMcpBinding(tools().tools, (message) => sent.push(message));
+        const request = (
+            method: string,
+            params: Record<string, unknown> = meta(),
+            requestId = 'r1',
+        ) => binding.handle({ serverId: binding.serverId, requestId, method, params });
+        return { binding, sent, request };
+    };
+
+    test('declares itself for session/new with an opaque server id', () => {
+        const { binding } = bound();
+        expect(binding.declaration()).toEqual({
+            type: 'acp',
+            name: 'signalium',
+            serverId: binding.serverId,
+        });
+    });
+
+    test('answers discovery and lists, each as a complete result in the carrier', async () => {
+        const { request } = bound();
+        const discover = (await request('server/discover')) as { result: Record<string, unknown> };
+        expect(discover.result).toMatchObject({
+            resultType: 'complete',
+            supportedVersions: [MCP_PROTOCOL_VERSION],
+            capabilities: { tools: {}, resources: {}, prompts: {} },
+        });
+        const listed = (await request('tools/list')) as { result: { tools: { name: string }[] } };
+        expect(listed.result.tools.map((tool) => tool.name)).toEqual([
+            'validate',
+            'list_modules',
+            'describe_patch',
+            'render',
+        ]);
+    });
+
+    test('calls a tool, sending its progress as mcp/message notifications', async () => {
+        const { request, sent, binding } = bound();
+        const carrier = (await request(
+            'tools/call',
+            { name: 'render', arguments: { bars: 2 }, ...meta({ progressToken: 'p1' }) },
+            'call-7',
+        )) as { result: { isError: boolean; structuredContent: unknown } };
+
+        expect(carrier.result.isError).toBe(false);
+        expect(carrier.result.structuredContent).toMatchObject({ bars: 2 });
+        expect(sent).toEqual([
+            expect.objectContaining({
+                serverId: binding.serverId,
+                requestId: 'call-7',
+                method: 'notifications/progress',
+                params: expect.objectContaining({ progressToken: 'p1', progress: 0 }),
+            }),
+            expect.objectContaining({ params: expect.objectContaining({ progress: 1 }) }),
+        ]);
+    });
+
+    test('puts MCP errors in the carrier: unknown method, unknown tool, other versions', async () => {
+        const { request } = bound();
+        expect(await request('sampling/createMessage')).toMatchObject({
+            error: { code: -32601 },
+        });
+        expect(await request('tools/call', { name: 'nope', ...meta() })).toMatchObject({
+            error: { code: -32602 },
+        });
+        expect(
+            await request('tools/list', {
+                _meta: { 'io.modelcontextprotocol/protocolVersion': '2025-11-25' },
+            }),
+        ).toMatchObject({
+            error: { code: -32022, data: { supported: [MCP_PROTOCOL_VERSION] } },
+        });
+    });
+
+    test('fails the outer request for a bad envelope, another server or after release', async () => {
+        const { binding, request } = bound();
+        await expect(binding.handle({ serverId: binding.serverId })).rejects.toBeInstanceOf(
+            RequestError,
+        );
+        await expect(
+            binding.handle({ serverId: 'other', requestId: 'r', method: 'tools/list' }),
+        ).rejects.toMatchObject({ code: -33001 });
+        binding.release();
+        await expect(request('tools/list')).rejects.toMatchObject({ code: -33001 });
+    });
+});
+
+describe('serveHttp', () => {
+    let endpoint: HttpEndpoint | undefined;
+    afterEach(async () => {
+        await endpoint?.close();
+        endpoint = undefined;
+    });
+
+    const connect = async () => {
+        endpoint = await serveHttp(tools().tools);
+        const headers = Object.fromEntries(
+            endpoint.headers.map(({ name, value }) => [name, value]),
+        );
+        const client = new Client({ name: 'test', version: '1' });
+        await client.connect(
+            new StreamableHTTPClientTransport(new URL(endpoint.url), { requestInit: { headers } }),
+        );
+        return client;
+    };
+
+    test('serves tools, resources and prompts to the SDK client', async () => {
+        const client = await connect();
+        expect(client.getServerVersion()?.name).toBe('signalium');
+
+        const { tools: listed } = await client.listTools();
+        expect(listed.map((tool) => tool.name)).toContain('render');
+
+        const progress: number[] = [];
+        const rendered = await client.callTool(
+            { name: 'render', arguments: { bars: 3 } },
+            undefined,
+            { onprogress: ({ progress: done }) => progress.push(done) },
+        );
+        expect(rendered.structuredContent).toMatchObject({ bars: 3 });
+        expect(progress).toEqual([0, 1]);
+
+        const language = await client.readResource({ uri: 'signalium://language' });
+        expect(language.contents[0]).toMatchObject({ text: '# Signalium' });
+        await expect(client.readResource({ uri: 'signalium://nothing' })).rejects.toThrow(
+            /No resource/,
+        );
+
+        const prompt = await client.getPrompt({ name: 'explain-patch' });
+        expect(prompt.messages).toHaveLength(1);
+        await client.close();
+    });
+
+    test('refuses a request without the token, or from a browser origin', async () => {
+        endpoint = await serveHttp(tools().tools);
+        const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+        const post = (headers: Record<string, string>) =>
+            fetch(endpoint!.url, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', ...headers },
+                body,
+            });
+        const auth = { [endpoint.headers[0].name]: endpoint.headers[0].value };
+
+        expect((await post({})).status).toBe(401);
+        expect((await post({ ...auth, origin: 'https://example.com' })).status).toBe(403);
+        expect(endpoint.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+    });
+});

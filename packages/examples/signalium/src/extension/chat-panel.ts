@@ -23,6 +23,7 @@ import {
     PermissionRequested,
     SendPrompt,
     StartAgent,
+    ToolsServed,
     TurnEnded,
     type AgentState,
     type AgentsAvailableParams,
@@ -32,6 +33,7 @@ import {
 } from '../protocol/agent.js';
 import { AcpAgent, type AcpHost, type AgentCommand } from './agent/acp-client.js';
 import { AGENTS, DEFAULT_AGENT, commandFor, type AgentManifest } from './agent/agents.js';
+import type { SignaliumTools } from '../tools/signalium-tools.js';
 
 /** Where the chosen agent is remembered, per workspace. */
 const CHOSEN_AGENT = 'signalium.agent';
@@ -60,6 +62,8 @@ export class ChatPanel {
         private readonly view: ReturnType<Messenger['registerWebviewPanel']>,
         private chosen: AgentManifest,
         private readonly memory: Memento,
+        /** Offered to every agent this panel starts. */
+        private readonly tools: Promise<SignaliumTools | undefined>,
     ) {
         panel.onDidDispose(() => this.dispose(), null, this.disposables);
         const on = <P>(type: { method: string }, handler: (params: P) => void) =>
@@ -78,7 +82,12 @@ export class ChatPanel {
         );
     }
 
-    static show(extensionUri: Uri, messenger: Messenger, memory: Memento): void {
+    static show(
+        extensionUri: Uri,
+        messenger: Messenger,
+        memory: Memento,
+        tools: Promise<SignaliumTools | undefined>,
+    ): void {
         if (ChatPanel.current) {
             ChatPanel.current.panel.reveal();
             return;
@@ -101,6 +110,7 @@ export class ChatPanel {
             view,
             remembered ?? DEFAULT_AGENT,
             memory,
+            tools,
         );
         void webviewHtml(panel.webview, extensionUri, 'chat-view').then((html) => {
             panel.webview.html = html;
@@ -152,7 +162,8 @@ export class ChatPanel {
             return Promise.reject(new Error('no workspace'));
         }
         const chosen = this.chosen;
-        this.starting ??= AcpAgent.start(this.command, root, this.host())
+        this.starting ??= this.tools
+            .then((tools) => AcpAgent.start(this.command, root, this.host(), tools))
             .then((agent) => {
                 // Switched while it started: this one is no longer wanted.
                 if (chosen !== this.chosen) {
@@ -188,6 +199,8 @@ export class ChatPanel {
                     requestId,
                     request,
                 }),
+            onTools: (transport) =>
+                this.messenger.sendNotification(ToolsServed, this.view, transport),
             readTextFile: async (file) => {
                 // An open editor's text, unsaved edits included, wins over the disk.
                 const open = workspace.textDocuments.find(

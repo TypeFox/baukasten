@@ -8,10 +8,15 @@ import {
     DocumentSaved,
     DocumentUpdated,
     PatchViewReady,
+    RenderPatch,
+    RenderProgress,
     RevealDeclaration,
     type DocumentSave,
     type DocumentUpdate,
     type Problem,
+    type RenderParams,
+    type RenderProgressParams,
+    type RenderResult,
     type Reveal,
 } from '../protocol/patch-view.js';
 import { PatchFlow } from './PatchFlow';
@@ -57,6 +62,18 @@ export function App() {
             const saved = current.current;
             if (saved?.uri === uri) sound.load(saved.patch);
         });
+        // An agent's render: measured offline, so what plays is left alone.
+        messenger.onRequest<RenderParams, RenderResult>(
+            RenderPatch,
+            async ({ id, content, bars }) => {
+                messenger.sendNotification<RenderProgressParams>(
+                    RenderProgress,
+                    { type: 'extension' },
+                    { id, done: 0, total: 1, message: `Rendering ${bars} bar(s) offline` },
+                );
+                return sound.measure(deserializeAST(content) as Patch, bars);
+            },
+        );
         messenger.sendNotification(PatchViewReady, { type: 'extension' });
         return () => sound.dispose();
     }, [sound]);

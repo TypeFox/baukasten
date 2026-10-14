@@ -10,6 +10,8 @@
  *   prompt  session/prompt, streaming session/update to the host
  *   ask     session/request_permission → host → answerPermission
  *   cancel  answer every open request as cancelled, then session/cancel
+ *   tools   the Signalium MCP server, declared in session/new: over this
+ *           connection (mcp/message) if the agent takes it, else over HTTP
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
@@ -27,7 +29,10 @@ import {
     type SessionNotification,
     type StopReason,
 } from '@agentclientprotocol/sdk';
-import type { AgentState, FailureReason } from '../../protocol/agent.js';
+import type { AgentState, FailureReason, ToolsTransport } from '../../protocol/agent.js';
+import { AcpMcpBinding } from '../../tools/acp-binding.js';
+import { serveHttp, type HttpEndpoint } from '../../tools/http.js';
+import type { SignaliumTools } from '../../tools/signalium-tools.js';
 
 /** How to run an agent. */
 export interface AgentCommand {
@@ -49,6 +54,8 @@ export interface AcpHost {
     readTextFile(file: string): Promise<string>;
     /** Called only for absolute paths inside the workspace. */
     writeTextFile(file: string, content: string): Promise<void>;
+    /** How the tools were offered to the agent. */
+    onTools?(transport: ToolsTransport): void;
 }
 
 /** Long enough for `npx` to download an adapter on first use. */
@@ -70,6 +77,9 @@ export class AcpAgent {
     private connection: ClientSideConnection | undefined;
     private disposed = false;
     private failed = false;
+    /** Whichever serves the tools to this agent, if any. */
+    private binding: AcpMcpBinding | undefined;
+    private endpoint: HttpEndpoint | undefined;
     /** Rejects when the process exits or can't start, so nothing awaits a dead agent. */
     private readonly exited: Promise<never>;
 
@@ -120,7 +130,7 @@ export class AcpAgent {
         command: AgentCommand,
         cwd: string,
         host: AcpHost,
-        mcpServers: McpServer[] = [],
+        tools?: SignaliumTools,
     ): Promise<AcpAgent> {
         host.onState({ state: 'starting', agent: command.label });
         const child = spawn(command.command, [...command.args], {
@@ -130,7 +140,7 @@ export class AcpAgent {
         });
         const agent = new AcpAgent(command, cwd, host, child);
         try {
-            await agent.race(agent.open(mcpServers), START_TIMEOUT_MS);
+            await agent.race(agent.open(tools), START_TIMEOUT_MS);
         } catch (error) {
             agent.fail(error);
             agent.dispose();
@@ -140,7 +150,7 @@ export class AcpAgent {
         return agent;
     }
 
-    private async open(mcpServers: McpServer[]): Promise<void> {
+    private async open(tools: SignaliumTools | undefined): Promise<void> {
         const stream = ndJsonStream(
             Writable.toWeb(this.child.stdin!) as WritableStream<Uint8Array>,
             Readable.toWeb(this.child.stdout!) as ReadableStream<Uint8Array>,
@@ -161,6 +171,9 @@ export class AcpAgent {
             );
         }
 
+        const mcpServers = tools
+            ? [await this.serveTools(tools, init.agentCapabilities?.mcpCapabilities?.acp === true)]
+            : [];
         try {
             const session = await connection.newSession({ cwd: this.cwd, mcpServers });
             this.sessionId = session.sessionId;
@@ -174,6 +187,33 @@ export class AcpAgent {
             }
             throw error;
         }
+    }
+
+    /**
+     * Readies the tools before session/new declares them, since the agent may
+     * call them before it answers. Over this connection when the agent says
+     * it can take MCP that way; otherwise on a loopback HTTP endpoint.
+     */
+    private async serveTools(tools: SignaliumTools, overAcp: boolean): Promise<McpServer> {
+        if (overAcp) {
+            const binding = new AcpMcpBinding(tools, (message) => {
+                void this.connection?.extNotification('mcp/message', { ...message });
+            });
+            this.binding = binding;
+            this.host.onTools?.({ transport: 'acp', serverId: binding.serverId });
+            return binding.declaration();
+        }
+        const endpoint = await serveHttp(tools);
+        this.endpoint = endpoint;
+        // Disposed while the endpoint started: nothing will close it later.
+        if (this.disposed) void endpoint.close();
+        this.host.onTools?.({ transport: 'http', url: endpoint.url });
+        return {
+            type: 'http',
+            name: tools.info.name,
+            url: endpoint.url,
+            headers: [...endpoint.headers],
+        };
     }
 
     /** The client side of the protocol: what the agent may ask of us. */
@@ -214,6 +254,13 @@ export class AcpAgent {
                 }
                 await this.host.writeTextFile(file, content);
                 return {};
+            },
+
+            extMethod: async (method, params) => {
+                if (method === 'mcp/message' && this.binding) {
+                    return (await this.binding.handle(params)) as Record<string, unknown>;
+                }
+                throw RequestError.methodNotFound(method);
             },
         };
     }
@@ -269,6 +316,8 @@ export class AcpAgent {
         if (this.disposed) return;
         this.disposed = true;
         this.answerAllPermissions();
+        this.binding?.release();
+        void this.endpoint?.close();
         this.child.kill();
     }
 

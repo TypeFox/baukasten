@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import type { RequestPermissionRequest, SessionNotification } from '@agentclientprotocol/sdk';
 import { describe, expect, test } from 'vitest';
 import { AcpAgent, type AcpHost, type AgentCommand } from '../../src/extension/agent/acp-client.js';
-import type { AgentState } from '../../src/protocol/agent.js';
+import type { AgentState, ToolsTransport } from '../../src/protocol/agent.js';
+import { SignaliumTools } from '../../src/tools/signalium-tools.js';
 
 const FAKE_AGENT = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
 
@@ -19,6 +20,7 @@ function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => vo
     const texts: string[] = [];
     const permissions: RequestPermissionRequest[] = [];
     const writes: { file: string; content: string }[] = [];
+    const transports: ToolsTransport[] = [];
     let agent: AcpAgent | undefined;
     const files = new Map<string, string>();
     const host: AcpHost = {
@@ -32,6 +34,7 @@ function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => vo
             permissions.push(request);
             answer?.(requestId, () => agent!);
         },
+        onTools: (transport) => transports.push(transport),
         readTextFile: async (file) => files.get(file) ?? '',
         writeTextFile: async (file, content) => {
             writes.push({ file, content });
@@ -44,6 +47,7 @@ function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => vo
         permissions,
         writes,
         files,
+        transports,
         attach: (started: AcpAgent) => (agent = started),
     };
 }
@@ -157,5 +161,55 @@ describe('AcpAgent', () => {
         agent.dispose();
 
         expect(recorded.texts).toEqual(['two\nthree']);
+    });
+
+    describe('offers the Signalium tools', () => {
+        const signalium = () =>
+            new SignaliumTools(
+                {
+                    current: async () => undefined,
+                    read: async () => {
+                        throw new Error('no files');
+                    },
+                    render: async () => {
+                        throw new Error('no renders');
+                    },
+                },
+                { language: '', presets: {} },
+            );
+
+        test('over the ACP connection when the agent takes MCP that way', async () => {
+            const recorded = recordingHost();
+            const agent = await AcpAgent.start(
+                fake('tools-acp'),
+                workspace(),
+                recorded.host,
+                signalium(),
+            );
+            await agent.prompt('List the tools.');
+            agent.dispose();
+
+            expect(recorded.transports).toEqual([
+                { transport: 'acp', serverId: expect.stringMatching(/^signalium:/) },
+            ]);
+            expect(recorded.texts).toEqual(['validate,list_modules,describe_patch,render']);
+        });
+
+        test('over loopback HTTP, with a token, when it does not', async () => {
+            const recorded = recordingHost();
+            const agent = await AcpAgent.start(
+                fake('tools-http'),
+                workspace(),
+                recorded.host,
+                signalium(),
+            );
+            await agent.prompt('Which server?');
+            agent.dispose();
+
+            expect(recorded.transports).toEqual([
+                { transport: 'http', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:/) },
+            ]);
+            expect(recorded.texts).toEqual(['http signalium 127.0.0.1 Authorization']);
+        });
     });
 });

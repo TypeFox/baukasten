@@ -13,6 +13,8 @@ import {
     type DocumentUpdate,
 } from '../protocol/patch-view.js';
 import { describeDiagnostic } from '../language/validation/error-codes.js';
+import { SignaliumTools } from '../tools/signalium-tools.js';
+import { editorToolsHost, loadToolsAssets } from './tools-host.js';
 
 let client: LanguageClient;
 // Deliver to hidden views too: both panels keep their context while hidden,
@@ -27,8 +29,31 @@ export function activate(context: vscode.ExtensionContext) {
         PatchPanel.show(context.extensionUri, messenger, () => latestDocument);
     });
 
+    // The tools every agent gets; without their assets, agents start without them.
+    const tools = loadToolsAssets(context.extensionUri).then(
+        (assets) =>
+            new SignaliumTools(
+                editorToolsHost({
+                    latest: () => latestDocument?.uri,
+                    render: (params, progress) =>
+                        PatchPanel.render(
+                            context.extensionUri,
+                            messenger,
+                            () => latestDocument,
+                            params,
+                            progress,
+                        ),
+                }),
+                assets,
+            ),
+        (error: unknown) => {
+            console.error('Signalium could not load the tools for agents:', error);
+            return undefined;
+        },
+    );
+
     const openChat = vscode.commands.registerCommand('signalium.openChat', () =>
-        ChatPanel.show(context.extensionUri, messenger, context.workspaceState),
+        ChatPanel.show(context.extensionUri, messenger, context.workspaceState, tools),
     );
 
     const diagnosticExplanationCommand = vscode.commands.registerCommand(

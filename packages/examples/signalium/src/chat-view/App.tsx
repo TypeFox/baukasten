@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Messenger, type VsCodeApi } from 'vscode-messenger-webview';
-import { Alert, Badge, Button, Code, Icon, Paragraph, Select, Text } from 'baukasten-ui/core';
+import {
+    Alert,
+    Badge,
+    Button,
+    Code,
+    Icon,
+    Paragraph,
+    Select,
+    Tag,
+    Text,
+    Tooltip,
+} from 'baukasten-ui/core';
 import {
     Approval,
     PromptEditor,
@@ -31,6 +42,7 @@ import {
     PermissionRequested,
     SendPrompt,
     StartAgent,
+    ToolsServed,
     TurnEnded,
     type AgentState,
     type AgentUpdateParams,
@@ -39,6 +51,7 @@ import {
     type PermissionDecidedParams,
     type PermissionRequestedParams,
     type SendPromptParams,
+    type ToolsTransport,
     type TurnEndedParams,
 } from '../protocol/agent.js';
 
@@ -63,6 +76,7 @@ export function App() {
     const [agent, setAgent] = useState<AgentState>({ state: 'stopped' });
     const [draft, setDraft] = useState<PromptValue>([]);
     const [stopNote, setStopNote] = useState<string>();
+    const [tools, setTools] = useState<ToolsTransport>();
     // Approvals answered as cancelled when the turn was stopped. The
     // transcript can't record that yet, so they are tracked here.
     const [withdrawn, setWithdrawn] = useState<ReadonlySet<string>>(new Set());
@@ -70,6 +84,7 @@ export function App() {
     useEffect(() => {
         messenger.onNotification<AgentState>(AgentStateChanged, setAgent);
         messenger.onNotification<AgentsAvailableParams>(AgentsAvailable, setAgents);
+        messenger.onNotification<ToolsTransport>(ToolsServed, setTools);
         messenger.onNotification<AgentUpdateParams>(AgentUpdate, ({ update }) => {
             const action = toTranscriptAction(update);
             if (action) dispatch(action);
@@ -158,6 +173,7 @@ export function App() {
         if (id === agents.current) return;
         reset();
         setStopNote(undefined);
+        setTools(undefined);
         messenger.sendNotification<ChooseAgentParams>(ChooseAgent, EXTENSION, { id });
     };
 
@@ -180,6 +196,20 @@ export function App() {
                 <Badge variant={badge.variant} size="sm">
                     {badge.label}
                 </Badge>
+                {tools && (
+                    <Tooltip
+                        content={
+                            tools.transport === 'acp'
+                                ? 'Signalium tools over the agent connection (MCP-over-ACP)'
+                                : `Signalium tools over HTTP at ${tools.url}`
+                        }
+                    >
+                        <Tag size="sm">
+                            <Icon name="tools" size="sm" /> Tools:{' '}
+                            {tools.transport === 'acp' ? 'ACP' : 'HTTP'}
+                        </Tag>
+                    </Tooltip>
+                )}
                 <span className="chat-spacer" />
                 <Button
                     size="sm"

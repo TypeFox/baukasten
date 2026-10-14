@@ -40,5 +40,35 @@ export interface Reveal {
     readonly character: number;
 }
 
+/**
+ * A request from the extension: render a patch offline and measure the mix,
+ * for an agent's render tool. Answered with {@link RenderResult}; the view
+ * reports how far it got with {@link RenderProgress} meanwhile.
+ */
+export const RenderPatch = { method: 'signalium/RenderPatch' };
+export interface RenderParams {
+    /** Echoed in each {@link RenderProgress}. */
+    readonly id: string;
+    /** The patch, serialized by Langium's JsonSerializer. */
+    readonly content: string;
+    readonly bars: number;
+}
+export interface RenderResult {
+    readonly seconds: number;
+    readonly bars: number;
+    readonly rms: number;
+    readonly peak: number;
+    readonly clippedSamples: number;
+    readonly bands: { readonly low: number; readonly mid: number; readonly high: number };
+}
+
+export const RenderProgress = { method: 'signalium/RenderProgress' };
+export interface RenderProgressParams {
+    readonly id: string;
+    readonly done: number;
+    readonly total: number;
+    readonly message: string;
+}
+
 /** The patch view's webview panel type. */
 export const PATCH_VIEW_TYPE = 'signalium.patchView';

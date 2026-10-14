@@ -62,6 +62,83 @@ export async function renderScreens(
     return traces;
 }
 
+/** What a render of the mix measured. Levels are linear (0..1) unless named in dB. */
+export interface MixFigures {
+    readonly seconds: number;
+    readonly bars: number;
+    readonly rms: number;
+    readonly peak: number;
+    /** Samples at or over full scale: clipping. */
+    readonly clippedSamples: number;
+    /** RMS in dB of the low (< 250 Hz), mid and high (> 4 kHz) bands. */
+    readonly bands: { readonly low: number; readonly mid: number; readonly high: number };
+}
+
+const LOW_EDGE_HZ = 250;
+const HIGH_EDGE_HZ = 4_000;
+/** The level reported for silence, instead of −∞. */
+const FLOOR_DB = -120;
+
+/** Renders `bars` bars of the whole mix offline and measures it. */
+export async function renderMix(
+    description: GraphDescription,
+    tone: OfflineTone,
+    bars: number,
+): Promise<MixFigures> {
+    // Four beats to the bar.
+    const seconds = (bars * 4 * 60) / description.bpm;
+    const buffer = await tone.Offline(({ transport }) => {
+        transport.start(0);
+        realize(description, tone).startSequences(0);
+    }, seconds);
+    const rendered = buffer.get();
+    const samples = rendered?.getChannelData(0) ?? new Float32Array(0);
+    return { seconds, bars, ...measure(samples, rendered?.sampleRate ?? 44_100) };
+}
+
+/** Level, peak, clipping and the three bands' levels of one channel. */
+export function measure(
+    samples: Float32Array,
+    sampleRate: number,
+): Pick<MixFigures, 'rms' | 'peak' | 'clippedSamples' | 'bands'> {
+    // One-pole low-passes split the signal: below 250 Hz, above 4 kHz, the rest.
+    const coefficient = (hz: number) => 1 - Math.exp((-2 * Math.PI * hz) / sampleRate);
+    const lowA = coefficient(LOW_EDGE_HZ);
+    const highA = coefficient(HIGH_EDGE_HZ);
+    let lowState = 0;
+    let highState = 0;
+    let sum = 0;
+    let lowSum = 0;
+    let midSum = 0;
+    let highSum = 0;
+    let peak = 0;
+    let clippedSamples = 0;
+    for (const sample of samples) {
+        lowState += lowA * (sample - lowState);
+        highState += highA * (sample - highState);
+        const low = lowState;
+        const high = sample - highState;
+        const mid = sample - low - high;
+        sum += sample * sample;
+        lowSum += low * low;
+        midSum += mid * mid;
+        highSum += high * high;
+        peak = Math.max(peak, Math.abs(sample));
+        if (Math.abs(sample) >= 1) clippedSamples++;
+    }
+    const count = Math.max(1, samples.length);
+    const db = (energy: number) => {
+        const rms = Math.sqrt(energy / count);
+        return rms > 0 ? Math.max(FLOOR_DB, 20 * Math.log10(rms)) : FLOOR_DB;
+    };
+    return {
+        rms: Math.sqrt(sum / count),
+        peak,
+        clippedSamples,
+        bands: { low: db(lowSum), mid: db(midSum), high: db(highSum) },
+    };
+}
+
 /** The peak of each of POINTS stretches, sign kept, so short hits still show. */
 function downsample(samples: Float32Array): Trace {
     const size = Math.max(1, Math.floor(samples.length / POINTS));

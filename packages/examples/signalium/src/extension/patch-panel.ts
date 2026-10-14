@@ -4,8 +4,13 @@ import {
     DocumentUpdated,
     PATCH_VIEW_TYPE,
     PatchViewReady,
+    RenderPatch,
+    RenderProgress,
     RevealDeclaration,
     type DocumentUpdate,
+    type RenderParams,
+    type RenderProgressParams,
+    type RenderResult,
     type Reveal,
 } from '../protocol/patch-view.js';
 import { webviewHtml, webviewRoot } from './webview-html.js';
@@ -17,6 +22,9 @@ import { webviewHtml, webviewRoot } from './webview-html.js';
 export class PatchPanel {
     private static current: PatchPanel | undefined;
     private readonly disposables: Disposable[] = [];
+    private view!: ReturnType<Messenger['registerWebviewPanel']>;
+    /** Resolves once the view first listens. */
+    private ready!: Promise<void>;
 
     private constructor(
         private readonly panel: WebviewPanel,
@@ -43,24 +51,69 @@ export class PatchPanel {
             PatchPanel.current.panel.reveal(ViewColumn.Beside);
             return;
         }
+        PatchPanel.open(extensionUri, messenger, latest, false);
+    }
 
+    /**
+     * Renders a patch offline in the view and measures the mix, for an
+     * agent's render tool. Opens the panel, without taking focus, if it isn't
+     * open: the audio runs in the webview, not here.
+     */
+    static async render(
+        extensionUri: Uri,
+        messenger: Messenger,
+        latest: () => DocumentUpdate | undefined,
+        params: RenderParams,
+        progress: (done: number, total: number, message: string) => void,
+    ): Promise<RenderResult> {
+        const patch = PatchPanel.current ?? PatchPanel.open(extensionUri, messenger, latest, true);
+        await patch.ready;
+        const listening = messenger.onNotification<RenderProgressParams>(
+            RenderProgress,
+            ({ id, done, total, message }) => {
+                if (id === params.id) progress(done, total, message);
+            },
+            { sender: patch.view },
+        );
+        try {
+            return await messenger.sendRequest<RenderParams, RenderResult>(
+                RenderPatch,
+                patch.view,
+                params,
+            );
+        } finally {
+            listening.dispose();
+        }
+    }
+
+    private static open(
+        extensionUri: Uri,
+        messenger: Messenger,
+        latest: () => DocumentUpdate | undefined,
+        preserveFocus: boolean,
+    ): PatchPanel {
         const panel = window.createWebviewPanel(
             PATCH_VIEW_TYPE,
             'Signalium Patch',
-            ViewColumn.Beside,
+            { viewColumn: ViewColumn.Beside, preserveFocus },
             {
                 enableScripts: true,
                 retainContextWhenHidden: true,
                 localResourceRoots: [webviewRoot(extensionUri)],
             },
         );
-        PatchPanel.current = new PatchPanel(panel, extensionUri);
+        const patch = new PatchPanel(panel, extensionUri);
+        PatchPanel.current = patch;
 
         const view = messenger.registerWebviewPanel(panel);
-        PatchPanel.current.disposables.push(
+        patch.view = view;
+        let ready!: () => void;
+        patch.ready = new Promise<void>((resolve) => (ready = resolve));
+        patch.disposables.push(
             messenger.onNotification(
                 PatchViewReady,
                 () => {
+                    ready();
                     const update = latest();
                     if (update) messenger.sendNotification(DocumentUpdated, view, update);
                 },
@@ -79,6 +132,7 @@ export class PatchPanel {
                 { sender: view },
             ),
         );
+        return patch;
     }
 
     private dispose(): void {

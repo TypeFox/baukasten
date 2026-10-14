@@ -1,7 +1,13 @@
 import * as Tone from 'tone';
 import { describe, type GraphDescription } from '../audio/describe.js';
 import { AudioEngine } from '../audio/engine.js';
-import { renderScreens, type OfflineTone, type Trace } from '../audio/offline.js';
+import {
+    renderMix,
+    renderScreens,
+    type MixFigures,
+    type OfflineTone,
+    type Trace,
+} from '../audio/offline.js';
 import type { ToneLike } from '../audio/realize.js';
 import type { Patch } from '../language/generated/ast.js';
 
@@ -110,6 +116,23 @@ export class PatchSound {
     subscribe(listener: () => void): () => void {
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);
+    }
+
+    /**
+     * Renders `bars` bars of `patch` offline and measures the mix, without
+     * touching what plays. Offline renders take turns: each borrows Tone's
+     * context for its length.
+     */
+    measure(patch: Patch, bars: number): Promise<MixFigures> {
+        const description = describe(patch);
+        const measured = this.rendering.then(() =>
+            renderMix(description, Tone as unknown as OfflineTone, bars),
+        );
+        this.rendering = measured.then(
+            () => undefined,
+            () => undefined,
+        );
+        return measured;
     }
 
     dispose(): void {

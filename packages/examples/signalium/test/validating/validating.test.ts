@@ -168,6 +168,14 @@ describe('every validation rule', () => {
             expect(found.filter((diagnostic) => codeOf(diagnostic) === code)).toEqual([]);
         });
     }
+
+    test('an unknown voice or effect kind is a parse error, not a validator crash', async () => {
+        const found = await diagnostics('voice v : nonsense\nv >> nowhere(1) >> mix.1\n');
+        expect(found.length).toBeGreaterThan(0);
+        expect(found.map((diagnostic) => diagnostic.message).join('\n')).not.toMatch(
+            /error occurred during validation/,
+        );
+    });
 });
 
 describe('messages an agent can act on', () => {

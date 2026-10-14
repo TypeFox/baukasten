@@ -482,6 +482,8 @@ export class SignaliumValidator {
 
     checkVoice = (voice: ast.Voice, accept: ValidationAcceptor) => {
         const spec = VOICES[voice.kind];
+        // A kind that didn't parse: the parser has already said so.
+        if (!spec) return;
         if (voice.poly && !spec.poly) {
             report(
                 accept,
@@ -507,6 +509,7 @@ export class SignaliumValidator {
 
     checkEffect = (effect: ast.Effect, accept: ValidationAcceptor) => {
         const spec = EFFECTS[effect.kind];
+        if (!spec) return;
         const owner = `The ${effect.kind}`;
         if (effect.kind === 'filter' && !effect.filter) {
             report(

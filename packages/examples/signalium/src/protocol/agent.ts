@@ -70,6 +70,14 @@ export interface AgentsAvailableParams {
     readonly current: string;
 }
 
+/** How the Signalium tools reach the agent; sent once its session is open. */
+export const ToolsServed = { method: 'agent/tools' };
+export type ToolsTransport =
+    /** MCP-over-ACP: on the agent's own connection. */
+    | { readonly transport: 'acp'; readonly serverId: string }
+    /** Streamable HTTP on loopback, for agents that can't take MCP over ACP. */
+    | { readonly transport: 'http'; readonly url: string };
+
 // View → extension
 
 /** Pick another agent: the running one stops, and the next prompt starts a new session. */

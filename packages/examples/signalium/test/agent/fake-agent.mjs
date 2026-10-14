@@ -7,6 +7,8 @@
 //   late-auth  opens a session, then asks for a sign-in when prompted
 //   outside  tries to write outside the workspace, and reports the error
 //   read     reads lines 2–3 of a file and reports them
+//   tools-acp   takes MCP over ACP; lists the declared server's tools
+//   tools-http  takes no MCP over ACP; reports the server it was given
 import { Readable, Writable } from 'node:stream';
 import * as path from 'node:path';
 import {
@@ -18,6 +20,7 @@ import {
 
 const mode = process.argv[2];
 let cwd = process.cwd();
+let mcpServers = [];
 
 const say = (conn, sessionId, text) =>
     conn.sessionUpdate({
@@ -44,7 +47,7 @@ new AgentSideConnection(
     (conn) => ({
         initialize: async () => ({
             protocolVersion: PROTOCOL_VERSION,
-            agentCapabilities: {},
+            agentCapabilities: mode === 'tools-acp' ? { mcpCapabilities: { acp: true } } : {},
             authMethods:
                 mode === 'auth'
                     ? [{ id: 'login', name: 'Log in', description: 'run fake-agent login' }]
@@ -53,6 +56,7 @@ new AgentSideConnection(
         newSession: async (params) => {
             if (mode === 'auth') throw RequestError.authRequired();
             cwd = params.cwd;
+            mcpServers = params.mcpServers;
             return { sessionId: 'session-1' };
         },
         authenticate: async () => {},
@@ -105,6 +109,27 @@ new AgentSideConnection(
                         await say(conn, sessionId, `refused: ${error.message}`);
                     }
                     return { stopReason: 'end_turn' };
+                case 'tools-acp': {
+                    const { result } = await conn.extMethod('mcp/message', {
+                        serverId: mcpServers[0].serverId,
+                        requestId: 'list-1',
+                        method: 'tools/list',
+                        params: {
+                            _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' },
+                        },
+                    });
+                    await say(conn, sessionId, result.tools.map((tool) => tool.name).join(','));
+                    return { stopReason: 'end_turn' };
+                }
+                case 'tools-http': {
+                    const [server] = mcpServers;
+                    await say(
+                        conn,
+                        sessionId,
+                        `${server.type} ${server.name} ${new URL(server.url).hostname} ${server.headers[0].name}`,
+                    );
+                    return { stopReason: 'end_turn' };
+                }
                 case 'read': {
                     const { content } = await conn.readTextFile({
                         sessionId,
