@@ -160,10 +160,12 @@ function toToolInvocation(update: AcpToolCallFields, server?: ServerId): ToolInv
         correlationId: update.toolCallId,
         kind: toToolKind(update.kind ?? undefined),
         title: update.title ?? '',
+        name: update.name ?? undefined,
         target: update.locations?.[0]?.path,
         status: toToolStatus(update.status ?? undefined),
-        arguments: 'rawInput' in update ? update.rawInput : undefined,
-        result: 'rawOutput' in update ? update.rawOutput : undefined,
+        // Omitted and null both mean "no value" on a new call.
+        arguments: update.rawInput ?? undefined,
+        result: update.rawOutput ?? undefined,
         output,
         error: errorFor(update.status ?? undefined, output),
         serverId: server,
@@ -271,9 +273,12 @@ export function toTranscriptAction(
                     : {}),
                 ...(output !== undefined ? { output } : {}),
                 ...(progress.title != null ? { title: progress.title } : {}),
+                ...(progress.name != null ? { name: progress.name } : {}),
                 ...(progress.kind != null ? { kind: toToolKind(progress.kind) } : {}),
                 ...(progress.locations?.[0] ? { target: progress.locations[0].path } : {}),
-                ...(progress.rawOutput !== undefined ? { result: progress.rawOutput } : {}),
+                // Input may still be streaming when a call is announced.
+                ...(progress.rawInput != null ? { arguments: progress.rawInput } : {}),
+                ...(progress.rawOutput != null ? { result: progress.rawOutput } : {}),
             };
 
             return {

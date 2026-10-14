@@ -118,6 +118,7 @@ export function toToolInvocation(tool: McpTool, context: ToolInvocationContext):
         requestId: context.requestId,
         kind: context.kind ?? 'other',
         title: tool.title ?? tool.name,
+        name: tool.name,
         status: context.status ?? 'pending',
         icons: toIcons(tool.icons),
         arguments: context.arguments,

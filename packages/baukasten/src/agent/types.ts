@@ -208,6 +208,11 @@ export interface ToolInvocation {
     readonly requestId?: string;
     readonly kind: ToolKind;
     readonly title: string;
+    /**
+     * The tool's programmatic name, as opposed to its prose title — the only
+     * thing about a call stable enough to scope a standing permission to.
+     */
+    readonly name?: string;
     /** What it acted on — a path, a query, a command line. */
     readonly target?: string;
     readonly status: ToolStatus;

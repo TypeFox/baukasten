@@ -223,6 +223,7 @@ function withCall(state: TranscriptState, request: ApprovalRequest): ApprovalReq
     return {
         ...request,
         title: request.title || own.title || call.title,
+        toolName: request.toolName ?? call.name,
         tool: {
             ...call,
             title: own.title || call.title,

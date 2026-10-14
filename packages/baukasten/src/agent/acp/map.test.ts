@@ -188,6 +188,56 @@ describe('tool calls', () => {
         expect(isToolEntry(entry) && entry.tool.target).toBe('src/uploader.ts');
     });
 
+    it('fills in arguments and name that arrive after the call was announced', () => {
+        const state = apply([
+            { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Write', status: 'pending' },
+            {
+                sessionUpdate: 'tool_call_update',
+                toolCallId: 'call_1',
+                name: 'write_file',
+                rawInput: { path: 'a.ts' },
+            },
+        ]);
+
+        const [entry] = state.entries;
+        expect(isToolEntry(entry) && entry.tool.arguments).toEqual({ path: 'a.ts' });
+        expect(isToolEntry(entry) && entry.tool.name).toBe('write_file');
+    });
+
+    it('treats a null rawOutput, rawInput or name as unchanged', () => {
+        const state = apply([
+            {
+                sessionUpdate: 'tool_call',
+                toolCallId: 'call_1',
+                title: 'Write',
+                name: 'write_file',
+                rawInput: { path: 'a.ts' },
+                rawOutput: { ok: true },
+            },
+            {
+                sessionUpdate: 'tool_call_update',
+                toolCallId: 'call_1',
+                name: null,
+                rawInput: null,
+                rawOutput: null,
+            },
+        ]);
+
+        const [entry] = state.entries;
+        expect(isToolEntry(entry) && entry.tool.result).toEqual({ ok: true });
+        expect(isToolEntry(entry) && entry.tool.arguments).toEqual({ path: 'a.ts' });
+        expect(isToolEntry(entry) && entry.tool.name).toBe('write_file');
+    });
+
+    it('reads a null rawInput on a new call as no value', () => {
+        const state = apply([
+            { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Run', rawInput: null },
+        ]);
+
+        const [entry] = state.entries;
+        expect(isToolEntry(entry) && entry.tool.arguments).toBeUndefined();
+    });
+
     it('uses the call id as the correlation id, since ACP does not re-issue', () => {
         const state = apply([{ sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read' }]);
 
@@ -665,6 +715,19 @@ describe('a permission request that names only its call', () => {
             title: 'Reading configuration file',
             arguments: { path: 'config.json' },
         });
+    });
+
+    it('takes the tool name for a standing grant from the call', () => {
+        const named = toTranscriptAction({
+            sessionUpdate: 'tool_call',
+            toolCallId: 'call_001',
+            title: 'Read',
+            name: 'read_file',
+        });
+        const actions: TranscriptAction[] = [named!, { type: 'agent/approval', request: minimal }];
+        const state = actions.reduce(transcriptReducer, createTranscriptState());
+
+        expect(state.entries.find(isApprovalEntry)?.request.toolName).toBe('read_file');
     });
 
     it('keeps what the request does say over the call record', () => {
