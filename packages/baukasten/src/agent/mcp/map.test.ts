@@ -503,19 +503,70 @@ describe('sources', () => {
         expect(page.cacheScope).toBe('public');
     });
 
-    it('fetches templates only on the first page, so they are not duplicated', async () => {
-        const listResourceTemplates = vi.fn(async () => ({
-            resourceTemplates: [{ uriTemplate: 'file:///{path}', name: 'Files' }],
+    it('pages templates with their own cursor, without repeating them', async () => {
+        const listResources = vi.fn(async () => ({
+            resources: [{ uri: 'file:///a', name: 'a' }],
         }));
-
-        const source = createMentionSource(port({ listResourceTemplates }));
+        const listResourceTemplates = vi.fn(async (cursor?: string) =>
+            cursor === undefined
+                ? {
+                      resourceTemplates: [{ uriTemplate: 'file:///{path}', name: 'Files' }],
+                      nextCursor: 't2',
+                  }
+                : { resourceTemplates: [{ uriTemplate: 'db://{table}', name: 'Tables' }] },
+        );
+        const source = createMentionSource(port({ listResources, listResourceTemplates }));
 
         const first = await source.search({ query: '' });
-        expect(first.items).toHaveLength(1);
+        expect(first.items.map((item) => item.label)).toEqual(['a', 'Files']);
 
-        const second = await source.search({ query: '', cursor: 'page2' });
-        expect(listResourceTemplates).toHaveBeenCalledTimes(1);
-        expect(second.items).toHaveLength(0);
+        // Resources are exhausted, so only the templates' second page is fetched.
+        const second = await source.search({ query: '', cursor: first.nextCursor });
+        expect(listResources).toHaveBeenCalledTimes(1);
+        expect(listResourceTemplates).toHaveBeenLastCalledWith('t2');
+        expect(second.items.map((item) => item.label)).toEqual(['Tables']);
+        expect(second.nextCursor).toBeUndefined();
+    });
+
+    it('labels a page private when any list in it is private', async () => {
+        const source = createMentionSource(
+            port({
+                listResources: vi.fn(async () => ({
+                    resources: [],
+                    ttlMs: 300000,
+                    cacheScope: 'public' as const,
+                })),
+                listResourceTemplates: vi.fn(async () => ({
+                    resourceTemplates: [],
+                    ttlMs: 60000,
+                    cacheScope: 'private' as const,
+                })),
+            }),
+        );
+
+        const page = await source.search({ query: '' });
+        expect(page.cacheScope).toBe('private');
+        expect(page.ttlMs).toBe(60000);
+    });
+
+    it('counts a missing or negative TTL as immediately stale when merging', async () => {
+        const source = createMentionSource(
+            port({
+                listResources: vi.fn(async () => ({ resources: [], ttlMs: 300000 })),
+                listResourceTemplates: vi.fn(async () => ({ resourceTemplates: [], ttlMs: -5 })),
+            }),
+        );
+        expect((await source.search({ query: '' })).ttlMs).toBe(0);
+
+        const unhinted = createMentionSource(
+            port({
+                listResources: vi.fn(async () => ({ resources: [], ttlMs: 300000 })),
+                listResourceTemplates: vi.fn(async () => ({ resourceTemplates: [] })),
+            }),
+        );
+        const page = await unhinted.search({ query: '' });
+        expect(page.ttlMs).toBe(0);
+        expect(page.cacheScope).toBeUndefined();
     });
 
     it('narrows a page client-side, since MCP list calls take no search term', async () => {

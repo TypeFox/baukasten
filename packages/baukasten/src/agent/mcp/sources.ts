@@ -19,7 +19,7 @@ import type {
     SourceResult,
 } from '../types';
 import { toCommandItem, toMentionItem, toTemplateMentionItem } from './map';
-import type { McpCacheable, McpPort } from './protocol';
+import type { McpCacheable, McpPort, McpResource } from './protocol';
 
 export interface McpSourceOptions {
     /**
@@ -34,12 +34,56 @@ export interface McpSourceOptions {
     readonly includeTemplates?: boolean;
 }
 
+/** A negative TTL is treated as zero; an absent one is left to the caller's default. */
+function freshFor(ttlMs: number | undefined): number | undefined {
+    return ttlMs === undefined ? undefined : Math.max(0, ttlMs);
+}
+
 function cacheHints(result: McpCacheable) {
     return {
         nextCursor: result.nextCursor,
-        ttlMs: result.ttlMs,
+        ttlMs: freshFor(result.ttlMs),
         cacheScope: result.cacheScope,
     };
+}
+
+/**
+ * The hints for one page built from several lists.
+ *
+ * Conservative, because the page is only as fresh and as shareable as its
+ * least so: the shortest TTL, with an absent one counted as zero as the spec
+ * says, and `private` if any part is. Taking one list's hints alone labelled a
+ * page holding another list's private results as public.
+ */
+function mergeHints(parts: readonly McpCacheable[]): Pick<McpCacheable, 'ttlMs' | 'cacheScope'> {
+    const scopes = parts.map((part) => part.cacheScope);
+    return {
+        ttlMs: Math.min(...parts.map((part) => freshFor(part.ttlMs) ?? 0)),
+        cacheScope: scopes.includes('private')
+            ? 'private'
+            : scopes.every((scope) => scope === 'public')
+              ? 'public'
+              : undefined,
+    };
+}
+
+/**
+ * Where each list has got to, as one cursor.
+ *
+ * Resources and templates page independently, and the source hands back a
+ * single opaque cursor; a list absent from it has no more pages.
+ */
+interface MentionCursor {
+    readonly resources?: string;
+    readonly templates?: string;
+}
+
+function readCursor(cursor: string): MentionCursor {
+    try {
+        return JSON.parse(cursor) as MentionCursor;
+    } catch {
+        return {};
+    }
 }
 
 /**
@@ -61,28 +105,47 @@ function matches(query: string, ...fields: readonly (string | undefined)[]): boo
 export function createMentionSource(port: McpPort, options: McpSourceOptions = {}): MentionSource {
     const { serverId, includeTemplates = true } = options;
 
+    const resourceItems = (resources: readonly McpResource[], query: string) =>
+        resources
+            .filter((resource) => matches(query, resource.title, resource.name, resource.uri))
+            .map((resource) => toMentionItem(resource, serverId));
+
     return {
         async search(query: SourceQuery): Promise<SourceResult<MentionItem>> {
-            const page = await port.listResources(query.cursor);
-            const items: MentionItem[] = page.resources
-                .filter((resource) =>
-                    matches(query.query, resource.title, resource.name, resource.uri),
-                )
-                .map((resource) => toMentionItem(resource, serverId));
-
-            // Templates are only worth fetching on the first page — they are a
-            // short list, and re-fetching them per cursor would duplicate them
-            // into every page of results.
-            if (includeTemplates && query.cursor === undefined && port.listResourceTemplates) {
-                const templates = await port.listResourceTemplates();
-                items.push(
-                    ...templates.resourceTemplates
-                        .filter((template) => matches(query.query, template.title, template.name))
-                        .map((template) => toTemplateMentionItem(template, serverId)),
-                );
+            if (!includeTemplates || !port.listResourceTemplates) {
+                const page = await port.listResources(query.cursor);
+                return { items: resourceItems(page.resources, query.query), ...cacheHints(page) };
             }
 
-            return { items, ...cacheHints(page) };
+            // Both lists start on the first page, so templates show up at once;
+            // after that each is fetched only while it has pages left.
+            const first = query.cursor === undefined;
+            const cursor = query.cursor === undefined ? {} : readCursor(query.cursor);
+            const [resources, templates] = await Promise.all([
+                first || cursor.resources !== undefined
+                    ? port.listResources(cursor.resources)
+                    : undefined,
+                first || cursor.templates !== undefined
+                    ? port.listResourceTemplates(cursor.templates)
+                    : undefined,
+            ]);
+
+            const next: MentionCursor = {
+                resources: resources?.nextCursor,
+                templates: templates?.nextCursor,
+            };
+            const more = next.resources !== undefined || next.templates !== undefined;
+
+            return {
+                items: [
+                    ...resourceItems(resources?.resources ?? [], query.query),
+                    ...(templates?.resourceTemplates ?? [])
+                        .filter((template) => matches(query.query, template.title, template.name))
+                        .map((template) => toTemplateMentionItem(template, serverId)),
+                ],
+                nextCursor: more ? JSON.stringify(next) : undefined,
+                ...mergeHints([resources, templates].filter((part) => part !== undefined)),
+            };
         },
     };
 }
