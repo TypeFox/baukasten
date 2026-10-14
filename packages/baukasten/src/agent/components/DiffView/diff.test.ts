@@ -55,6 +55,29 @@ describe('diffLines', () => {
         // not four hundred.
         expect(diffStats(diffLines(a, b))).toEqual({ added: 1, removed: 1 });
     });
+
+    it('shows a wholesale rewrite of a large file as replaced, quickly', () => {
+        const file = (prefix: string) =>
+            Array.from({ length: 4000 }, (_, index) => `${prefix} ${index}`).join('\n');
+
+        // Minimal diffing here used about a gigabyte: memory grew with the
+        // edit distance squared, and this distance is 8000.
+        const started = performance.now();
+        const lines = diffLines(file('old'), file('new'));
+
+        expect(performance.now() - started).toBeLessThan(1000);
+        expect(diffStats(lines)).toEqual({ added: 4000, removed: 4000 });
+        expect(lines[0]).toEqual({ op: 'delete', text: 'old 0', oldNumber: 1 });
+        expect(lines[4000]).toEqual({ op: 'insert', text: 'new 0', newNumber: 1 });
+    });
+
+    it('still finds a minimal script for a large file with a modest change', () => {
+        const a = Array.from({ length: 10000 }, (_, index) => `line ${index}`).join('\n');
+        const b = a.replace(/line (\d*7)\b/g, 'line $1 changed');
+
+        // 1000 of 10000 lines changed: distance 2000, inside the limit.
+        expect(diffStats(diffLines(a, b))).toEqual({ added: 1000, removed: 1000 });
+    });
 });
 
 describe('toHunks', () => {

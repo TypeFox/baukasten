@@ -42,23 +42,45 @@ function splitLines(text: string): string[] {
 }
 
 /**
+ * The edit distance past which the diff gives up on being minimal.
+ *
+ * The backtrace costs memory quadratic in the distance, so an agent rewriting a
+ * large file wholesale — distance in the thousands — would exhaust a webview's
+ * memory computing an answer nobody can review line by line anyway. Past this,
+ * the file is shown as replaced. 2000 keeps the trace near 16 MB at worst.
+ */
+const MAX_EDIT_DISTANCE = 2000;
+
+/** Every old line removed, then every new one added: true, if not minimal. */
+function replaced(a: readonly string[], b: readonly string[]): DiffLine[] {
+    return [
+        ...a.map((text, index): DiffLine => ({ op: 'delete', text, oldNumber: index + 1 })),
+        ...b.map((text, index): DiffLine => ({ op: 'insert', text, newNumber: index + 1 })),
+    ];
+}
+
+/**
  * The shortest edit script between two line arrays.
  *
  * Walks forward recording a trace of the furthest-reaching path at each edit
- * distance, then backtracks through it to recover the actual operations.
+ * distance, then backtracks through it to recover the actual operations. Each
+ * step keeps only the diagonals it can reach, `-d..d`, rather than the whole
+ * array — the difference between memory growing with the change and with the
+ * change times the file.
  */
 function myers(a: readonly string[], b: readonly string[]): DiffLine[] {
     const n = a.length;
     const m = b.length;
     const max = n + m;
     const offset = max;
-    const v = new Array<number>(2 * max + 2).fill(0);
-    const trace: number[][] = [];
+    const v = new Int32Array(2 * max + 2);
+    const trace: Int32Array[] = [];
 
     let editDistance = -1;
 
-    outer: for (let d = 0; d <= max; d++) {
-        trace.push(v.slice());
+    outer: for (let d = 0; d <= Math.min(max, MAX_EDIT_DISTANCE); d++) {
+        // Diagonals -d..d, so diagonal k sits at index k + d.
+        trace.push(v.slice(offset - d, offset + d + 1));
 
         for (let k = -d; k <= d; k += 2) {
             let x: number;
@@ -85,7 +107,7 @@ function myers(a: readonly string[], b: readonly string[]): DiffLine[] {
         }
     }
 
-    if (editDistance === -1) return [];
+    if (editDistance === -1) return replaced(a, b);
 
     const reversed: DiffLine[] = [];
     let x = n;
@@ -96,11 +118,9 @@ function myers(a: readonly string[], b: readonly string[]): DiffLine[] {
         const k = x - y;
 
         const prevK =
-            k === -d || (k !== d && previous[k - 1 + offset] < previous[k + 1 + offset])
-                ? k + 1
-                : k - 1;
+            k === -d || (k !== d && previous[k - 1 + d] < previous[k + 1 + d]) ? k + 1 : k - 1;
 
-        const prevX = previous[prevK + offset];
+        const prevX = previous[prevK + d];
         const prevY = prevX - prevK;
 
         while (x > prevX && y > prevY) {
