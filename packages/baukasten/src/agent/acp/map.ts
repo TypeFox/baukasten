@@ -182,7 +182,7 @@ function toPlanItem(entry: AcpPlanEntry, index: number): PlanItem {
 
     return {
         id: String(index),
-        text: entry.content ?? entry.description ?? '',
+        text: entry.content,
         status,
         priority: entry.priority === 'high' ? 'high' : entry.priority === 'low' ? 'low' : 'normal',
     };

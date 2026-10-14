@@ -8,6 +8,7 @@ import {
     isThoughtEntry,
     isToolEntry,
     isUrlInputRequest,
+    type ApprovalDecision,
 } from '../types';
 import { readElicitationSchema } from '../components/InputRequired';
 import {
@@ -405,7 +406,7 @@ describe('permission requests', () => {
     it('maps a tool call and its options onto an approval', () => {
         const approval = toApprovalRequest({
             sessionId: 's1',
-            toolCall: { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Delete file' },
+            toolCall: { toolCallId: 'call_1', title: 'Delete file' },
             options: [
                 { optionId: 'o1', name: 'Allow', kind: 'allow_once' },
                 { optionId: 'o2', name: 'Always allow', kind: 'allow_always' },
@@ -426,7 +427,7 @@ describe('permission requests', () => {
     it("never sets severity, which is the application's call", () => {
         const approval = toApprovalRequest({
             sessionId: 's1',
-            toolCall: { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'rm -rf' },
+            toolCall: { toolCallId: 'call_1', title: 'rm -rf' },
             options: [],
         }, 5);
 
@@ -702,9 +703,16 @@ describe('a second permission request about the same tool call', () => {
 
 describe('the reply to a permission request', () => {
     it('names the option the user chose', () => {
-        expect(
-            toPermissionResponse({ optionId: 'allow-once', outcome: 'allow', scope: { level: 'once' } }),
-        ).toEqual({ outcome: { outcome: 'selected', optionId: 'allow-once' } });
+        // What `Approval`'s onDecide hands over, passed straight through.
+        const decision: ApprovalDecision = {
+            optionId: 'allow-once',
+            outcome: 'allow',
+            scope: { level: 'once' },
+        };
+
+        expect(toPermissionResponse(decision)).toEqual({
+            outcome: { outcome: 'selected', optionId: 'allow-once' },
+        });
     });
 
     it('says cancelled when the turn was cancelled first', () => {
@@ -783,7 +791,6 @@ describe('the tool name a standing permission keys on', () => {
         const approval = toApprovalRequest({
             sessionId: 's1',
             toolCall: {
-                sessionUpdate: 'tool_call',
                 toolCallId: 'call_1',
                 name: 'write_file',
                 title: 'Write src/a.ts',
@@ -799,7 +806,7 @@ describe('the tool name a standing permission keys on', () => {
         // grant to it would be worse than not persisting at all.
         const approval = toApprovalRequest({
             sessionId: 's1',
-            toolCall: { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Write src/a.ts' },
+            toolCall: { toolCallId: 'call_1', title: 'Write src/a.ts' },
             options: [],
         }, 5);
 

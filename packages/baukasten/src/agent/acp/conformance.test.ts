@@ -331,9 +331,8 @@ export const CONTENT_BLOCKS: Record<ContentBlock['type'], Handling> = {
 /**
  * Tool-call content.
  *
- * `diff` is the one that matters and the one that was missing: it is how ACP
- * reports a file change, and its absence is why the ASM workbench invented a
- * propose-edit method for something the protocol already had.
+ * `diff` is how ACP reports a file change — there is no propose-edit method —
+ * and `content` is what the user should see of a call's result.
  */
 export const TOOL_CALL_CONTENT: Record<ToolCallContent['type'], Handling> = {
     diff: mapped('toSessionChanges → SessionChange[]'),

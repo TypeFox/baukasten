@@ -40,11 +40,9 @@ export type AcpToolCallStatus = 'pending' | 'in_progress' | 'completed' | 'faile
 /**
  * From the published schema.
  *
- * Nearly the library's own `TOOL_KINDS`, plus `switch_mode` — which the
- * specification's tool-call page omits from its prose list but the schema
- * carries. MCP has no equivalent field at all, which is the asymmetry the
- * abstraction had to absorb: an ACP tool arrives classified, an MCP tool does
- * not.
+ * Exactly the library's own `TOOL_KINDS`. MCP has no equivalent field at all,
+ * which is the asymmetry the abstraction had to absorb: an ACP tool arrives
+ * classified, an MCP tool does not.
  */
 export type AcpToolCallKind =
     | 'read'
@@ -217,13 +215,13 @@ export interface AcpToolCallProgressUpdate extends AcpToolCallFields {
 }
 
 export type AcpPlanEntryStatus = 'pending' | 'in_progress' | 'completed';
-export type AcpPlanEntryPriority = 'low' | 'normal' | 'medium' | 'high';
+export type AcpPlanEntryPriority = 'low' | 'medium' | 'high';
 
+/** All three fields are required by the schema; status and priority stay open. */
 export interface AcpPlanEntry {
-    readonly content?: string;
-    readonly description?: string;
-    readonly status?: AcpPlanEntryStatus | string;
-    readonly priority?: AcpPlanEntryPriority | string;
+    readonly content: string;
+    readonly status: AcpPlanEntryStatus | string;
+    readonly priority: AcpPlanEntryPriority | string;
 }
 
 export interface AcpPlanUpdate {
@@ -447,9 +445,9 @@ export function isAcpEmbeddedResource(
 }
 
 /**
- * Open on purpose — see the note at the top of this file. The documentation is
- * inconsistent about these strings, so the mapping accepts more than one
- * spelling rather than committing to an unverified one.
+ * The schema's four kinds — `allow_once`, `allow_always`, `reject_once`,
+ * `reject_always` — typed open, so a kind added later still maps: to a narrow
+ * deny, see `acpPermissionOutcome`.
  */
 export type AcpPermissionOptionKind = string;
 
