@@ -20,18 +20,71 @@ const SEVERITY_ICONS = {
 } as const;
 
 /**
- * Is the user typing into something?
+ * Does the keystroke already belong to something else?
+ *
+ * Text fields own their keys, and so does every other control: Enter on a
+ * focused button presses *that* button. Treating it as a shortcut answered the
+ * approval instead — Enter on the card's own Reject button allowed the request.
+ * Focus inside an open menu or listbox belongs to that popup for the same
+ * reason.
  *
  * `contenteditable="false"` must not count — a pinned token in the prompt
  * editor is exactly that, and the caret beside it is still inside the editor.
  * Hence the explicit attribute values rather than a bare `[contenteditable]`.
  */
-function isEditableTarget(node: EventTarget | null): boolean {
-    if (!(node instanceof Element)) return false;
-    return (
-        node.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !==
-        null
-    );
+const CONTROLS = [
+    'input',
+    'textarea',
+    'select',
+    'button',
+    'a[href]',
+    'summary',
+    '[contenteditable=""]',
+    '[contenteditable="true"]',
+    '[role="button"]',
+    '[role="link"]',
+    '[role="menu"]',
+    '[role="menuitem"]',
+    '[role="listbox"]',
+    '[role="option"]',
+    '[role="checkbox"]',
+    '[role="radio"]',
+    '[role="switch"]',
+    '[role="tab"]',
+].join(', ');
+
+function ownsKeystrokes(node: EventTarget | null): boolean {
+    return node instanceof Element && node.closest(CONTROLS) !== null;
+}
+
+/**
+ * Is a modal dialog open somewhere other than this card?
+ *
+ * Its keys are its own — Escape closing it must not also deny the request
+ * underneath, which the user cannot even see while the dialog covers it.
+ */
+function modalOutside(card: HTMLElement | null): boolean {
+    const modal = document.querySelector('[aria-modal="true"]');
+    return modal !== null && !(card && modal.contains(card));
+}
+
+/**
+ * A card that is present but not answerable — inside an `inert` region, such
+ * as the undone tail of a transcript after a checkpoint.
+ */
+function isInert(card: HTMLElement | null): boolean {
+    return card?.closest('[inert]') != null;
+}
+
+/**
+ * Digits never commit to a standing grant.
+ *
+ * A remembered decision outlives the moment, so it always takes a deliberate
+ * act — a click, or Tab to the button and Enter. One stray keystroke must not
+ * be able to grant something for good.
+ */
+function hasDigit(option: ApprovalOption): boolean {
+    return option.scope === 'once';
 }
 
 /**
@@ -42,8 +95,17 @@ function isEditableTarget(node: EventTarget | null): boolean {
  * mounted first, and the user would have no way to tell which — so ambiguity
  * disables them entirely and forces a deliberate click. A consent surface
  * should fail closed.
+ *
+ * Each card is kept with its element so an inert one does not count: it
+ * cannot be answered, so it must not make the one that can ambiguous.
  */
-const listening = new Set<string>();
+const listening = new Map<string, React.RefObject<HTMLElement | null>>();
+
+function answerableCount(): number {
+    let count = 0;
+    for (const card of listening.values()) if (!isInert(card.current)) count++;
+    return count;
+}
 
 /**
  * Turns an option into the scope it commits to.
@@ -129,6 +191,15 @@ export const Approval: React.FC<ApprovalProps> = ({
     onDecideRef.current = onDecide;
 
     const retain = useFocusRetention();
+    const cardRef = useRef<HTMLDivElement | null>(null);
+    const { containerRef } = retain;
+    const setCard = useCallback(
+        (node: HTMLDivElement | null) => {
+            cardRef.current = node;
+            containerRef(node);
+        },
+        [containerRef],
+    );
 
     const decide = useCallback(
         (option: ApprovalOption) => {
@@ -162,11 +233,13 @@ export const Approval: React.FC<ApprovalProps> = ({
             // keystroke on the page, including the ones going into the
             // composer. Typing `2` there used to fire the option at index 1,
             // conventionally a standing allow-always grant, with the digit
-            // never even reaching the draft.
-            if (isEditableTarget(event.target)) return;
+            // never even reaching the draft. The same goes for any control:
+            // see `ownsKeystrokes`.
+            if (ownsKeystrokes(event.target)) return;
+            if (modalOutside(cardRef.current) || isInert(cardRef.current)) return;
 
             // Ambiguous when more than one is pending; see `listening`.
-            if (listening.size > 1) return;
+            if (answerableCount() > 1) return;
 
             const byShortcut = (want: 'accept' | 'reject') =>
                 request.options.find((option) => option.shortcut === want);
@@ -189,17 +262,17 @@ export const Approval: React.FC<ApprovalProps> = ({
                 return;
             }
 
-            // Digits address the options that have no shortcut of their own,
-            // which is how "always allow" stays reachable without giving a
-            // standing grant a one-keystroke path.
+            // Digits address options by position, except standing grants; see
+            // `hasDigit`.
             const index = Number.parseInt(event.key, 10) - 1;
-            if (Number.isInteger(index) && index >= 0 && index < request.options.length) {
+            const option = request.options[index];
+            if (option && hasDigit(option)) {
                 event.preventDefault();
-                decide(request.options[index]);
+                decide(option);
             }
         };
 
-        listening.add(instanceId);
+        listening.set(instanceId, cardRef);
         document.addEventListener('keydown', onKeyDown);
 
         return () => {
@@ -217,7 +290,7 @@ export const Approval: React.FC<ApprovalProps> = ({
             // The card survives the decision; the buttons do not. Without
             // somewhere to put focus, answering an approval by keyboard dropped
             // it to `<body>` and lost the reader's place in the transcript.
-            ref={retain.containerRef}
+            ref={setCard}
             className={clsx(styles.approval({ severity, resolved }), className)}
             data-severity={severity}
             {...props}
@@ -268,7 +341,9 @@ export const Approval: React.FC<ApprovalProps> = ({
                             title={option.description}
                         >
                             {option.label}
-                            {keyboard && <span className={styles.shortcutHint}>{index + 1}</span>}
+                            {keyboard && hasDigit(option) && (
+                                <span className={styles.shortcutHint}>{index + 1}</span>
+                            )}
                         </Button>
                     ))}
                 </div>

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApprovalEntry, ApprovalOption } from '../../types';
 import { serverId } from '../../types';
@@ -98,12 +99,19 @@ describe('keyboard', () => {
         expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ optionId: 'deny' }));
     });
 
-    it('addresses the rest by number, so a standing grant is not one keystroke', () => {
+    it('addresses one-off options by number, but never a standing grant', () => {
         const onDecide = vi.fn();
         render(<Approval entry={entry()} onDecide={onDecide} />);
 
+        // `always` sits at position 2; one stray keystroke must not grant it.
         fireEvent.keyDown(document, { key: '2' });
-        expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ optionId: 'always' }));
+        expect(onDecide).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Always allow' })).toHaveTextContent(
+            /^Always allow$/,
+        );
+
+        fireEvent.keyDown(document, { key: '3' });
+        expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ optionId: 'deny' }));
     });
 
     it('ignores keys once a decision has been made', () => {
@@ -271,6 +279,70 @@ describe('shortcuts do not hijack typing', () => {
         unmount();
         fireEvent.keyDown(document.body, { key: 'Enter' });
         expect(onDecide).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('shortcuts do not hijack other controls', () => {
+    it('lets Enter on the Reject button reject', async () => {
+        const onDecide = vi.fn();
+        render(<Approval entry={entry()} onDecide={onDecide} />);
+
+        screen.getByRole('button', { name: /Reject/ }).focus();
+        await userEvent.keyboard('{Enter}');
+
+        // Enter used to be read as the accept shortcut and cancel the button's
+        // own click: the user pressed Reject and the request was allowed.
+        expect(onDecide).toHaveBeenCalledTimes(1);
+        expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ optionId: 'deny' }));
+    });
+
+    it('leaves Enter on an unrelated button to that button', async () => {
+        const onDecide = vi.fn();
+        const onSend = vi.fn();
+        render(
+            <>
+                <Approval entry={entry()} onDecide={onDecide} />
+                <button onClick={onSend}>Send</button>
+            </>,
+        );
+
+        screen.getByRole('button', { name: 'Send' }).focus();
+        await userEvent.keyboard('{Enter}');
+
+        expect(onSend).toHaveBeenCalledTimes(1);
+        expect(onDecide).not.toHaveBeenCalled();
+    });
+
+    it('leaves Escape to an open modal dialog', () => {
+        const onDecide = vi.fn();
+        render(
+            <>
+                <Approval entry={entry()} onDecide={onDecide} />
+                <div role="dialog" aria-modal="true" />
+            </>,
+        );
+
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+
+        expect(onDecide).not.toHaveBeenCalled();
+    });
+
+    it('does not answer a card inside an inert region, nor count it as pending', () => {
+        const undone = vi.fn();
+        const live = vi.fn();
+        render(
+            <>
+                <div inert>
+                    <Approval entry={entry({ id: 'a' })} onDecide={undone} />
+                </div>
+                <Approval entry={entry({ id: 'b' })} onDecide={live} />
+            </>,
+        );
+
+        fireEvent.keyDown(document.body, { key: 'Enter' });
+
+        expect(undone).not.toHaveBeenCalled();
+        expect(live).toHaveBeenCalledTimes(1);
     });
 });
 

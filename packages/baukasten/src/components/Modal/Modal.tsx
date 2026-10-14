@@ -223,6 +223,8 @@ export const Modal: React.FC<ModalProps> = ({
 
         const handleEscape = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
+                // Claimed, so other document-level Escape handlers skip it.
+                e.preventDefault();
                 onClose();
             }
         };
