@@ -26,16 +26,17 @@ scope main <- out
 
 ## What's in it
 
-| Path              | What                                                                                                                                                                                                      |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/language/`   | The Langium 4 grammar (`signalium.langium`), the language's facts (`model.ts`: settings, ranges, what is modulatable), validation with stable diagnostic codes, completion, and the language server.      |
-| `src/extension/`  | The extension: starts the language client, opens the patch view and the agent chat. `agent/acp-client.ts` is the whole ACP client.                                                                        |
-| `src/patch-view/` | The patch view webview: the patch as a graph (React Flow, laid out by ELK) of patterns, voices, effects, mix and out, with note, audio and modulation cables, drawn with Baukasten components and tokens. |
-| `src/chat-view/`  | The agent chat webview, built on `baukasten-ui/agent`.                                                                                                                                                    |
-| `src/protocol/`   | The messages between the extension and its webviews.                                                                                                                                                      |
-| `src/cli/`        | `signalium-cli check <file>` prints every diagnostic with its code; `ast <file>` prints the parsed patch as JSON.                                                                                         |
-| `samples/`        | Example patches.                                                                                                                                                                                          |
-| `test/`           | Parsing, linking, completion and validation tests (every rule, failing and passing), and the ACP client against a fake agent.                                                                             |
+| Path              | What                                                                                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/language/`   | The Langium 4 grammar (`signalium.langium`), the language's facts (`model.ts`: settings, ranges, what is modulatable), validation with stable diagnostic codes, completion, and the language server.               |
+| `src/extension/`  | The extension: starts the language client, opens the patch view and the agent chat. `agent/acp-client.ts` is the whole ACP client.                                                                                 |
+| `src/audio/`      | The compiler: `describe()` turns a patch into a plain description of its Tone.js graph, `realize()` builds it with Tone, and `AudioEngine` plays it and swaps in an edited patch at the next bar without stopping. |
+| `src/patch-view/` | The patch view webview: the patch as a graph (React Flow, laid out by ELK) of patterns, voices, effects, mix and out, with note, audio and modulation cables, drawn with Baukasten components and tokens.          |
+| `src/chat-view/`  | The agent chat webview, built on `baukasten-ui/agent`.                                                                                                                                                             |
+| `src/protocol/`   | The messages between the extension and its webviews.                                                                                                                                                               |
+| `src/cli/`        | `signalium-cli check <file>` prints every diagnostic with its code; `ast <file>` prints the parsed patch as JSON.                                                                                                  |
+| `samples/`        | Example patches.                                                                                                                                                                                                   |
+| `test/`           | Parsing, linking, completion and validation tests (every rule, failing and passing), and the ACP client against a fake agent.                                                                                      |
 
 ## Run it
 

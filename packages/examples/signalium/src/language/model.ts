@@ -31,6 +31,13 @@ export interface SettingSpec {
      * as a signal. Otherwise only a constant or a single knob.
      */
     readonly modulatable?: boolean;
+    /**
+     * Where the value goes in the Tone.js node's options, as a dot path; for
+     * a modulatable setting, also the parameter a signal drives. Absent when
+     * the value isn't an option: a voice's pitch is what it plays, an lfo's
+     * depth scales its output, and a knob's settings shape the knob itself.
+     */
+    readonly tone?: string;
     readonly description: string;
 }
 
@@ -45,6 +52,7 @@ const pitch: SettingSpec = {
 };
 const volume: SettingSpec = {
     name: 'volume',
+    tone: 'volume',
     type: 'number',
     range: [-60, 12],
     unit: 'dB',
@@ -53,17 +61,20 @@ const volume: SettingSpec = {
 };
 const wave: SettingSpec = {
     name: 'wave',
+    tone: 'oscillator.type',
     type: 'word',
     words: ['sine', 'square', 'saw', 'triangle'],
     description: 'Oscillator shape',
 };
 const env: SettingSpec = {
     name: 'env',
+    tone: 'envelope',
     type: 'envelope',
     description: 'Amplitude envelope: attack, decay, release in seconds; sustain 0–1',
 };
 const decay: SettingSpec = {
     name: 'decay',
+    tone: 'envelope.decay',
     type: 'time',
     range: [0, 10],
     unit: 's',
@@ -71,12 +82,14 @@ const decay: SettingSpec = {
 };
 const octaves: SettingSpec = {
     name: 'octaves',
+    tone: 'octaves',
     type: 'number',
     range: [0, 10],
     description: 'Octaves the pitch (or filter) sweeps',
 };
 const harmonicity: SettingSpec = {
     name: 'harmonicity',
+    tone: 'harmonicity',
     type: 'number',
     range: [0.1, 20],
     modulatable: true,
@@ -110,6 +123,7 @@ export const VOICES: Record<
             env,
             {
                 name: 'glide',
+                tone: 'portamento',
                 type: 'time',
                 range: [0, 2],
                 unit: 's',
@@ -117,6 +131,7 @@ export const VOICES: Record<
             },
             {
                 name: 'cutoff',
+                tone: 'filterEnvelope.baseFrequency',
                 type: 'number',
                 range: HZ,
                 unit: 'Hz',
@@ -124,6 +139,7 @@ export const VOICES: Record<
             },
             {
                 name: 'sweep',
+                tone: 'filterEnvelope.octaves',
                 type: 'number',
                 range: [0, 10],
                 description: 'Octaves the filter envelope sweeps',
@@ -139,6 +155,7 @@ export const VOICES: Record<
             harmonicity,
             {
                 name: 'index',
+                tone: 'modulationIndex',
                 type: 'number',
                 range: [0, 100],
                 modulatable: true,
@@ -156,6 +173,7 @@ export const VOICES: Record<
             volume,
             {
                 name: 'damp',
+                tone: 'dampening',
                 type: 'number',
                 range: HZ,
                 unit: 'Hz',
@@ -163,6 +181,7 @@ export const VOICES: Record<
             },
             {
                 name: 'resonance',
+                tone: 'resonance',
                 type: 'number',
                 range: [0, 1],
                 description: 'How long the string rings',
@@ -178,6 +197,7 @@ export const VOICES: Record<
             decay,
             {
                 name: 'sweep',
+                tone: 'pitchDecay',
                 type: 'time',
                 range: [0, 1],
                 unit: 's',
@@ -196,6 +216,7 @@ export const VOICES: Record<
             harmonicity,
             {
                 name: 'resonance',
+                tone: 'resonance',
                 type: 'number',
                 range: HZ,
                 unit: 'Hz',
@@ -211,6 +232,7 @@ export const VOICES: Record<
             volume,
             {
                 name: 'color',
+                tone: 'noise.type',
                 type: 'word',
                 words: ['white', 'pink', 'brown'],
                 description: 'Noise colour',
@@ -225,6 +247,7 @@ export const UNPITCHED_VOICES: readonly VoiceKind[] = ['noise'];
 
 const wet: SettingSpec = {
     name: 'wet',
+    tone: 'wet',
     type: 'number',
     range: [0, 1],
     modulatable: true,
@@ -232,6 +255,7 @@ const wet: SettingSpec = {
 };
 const feedback: SettingSpec = {
     name: 'feedback',
+    tone: 'feedback',
     type: 'number',
     range: [0, 0.95],
     modulatable: true,
@@ -239,6 +263,7 @@ const feedback: SettingSpec = {
 };
 const delayTime: SettingSpec = {
     name: 'time',
+    tone: 'delayTime',
     type: 'time',
     range: [0, 4],
     unit: 's',
@@ -276,6 +301,7 @@ export const EFFECTS: Record<EffectKind, EffectSpec> = {
         args: [
             {
                 name: 'freq',
+                tone: 'frequency',
                 type: 'number',
                 range: HZ,
                 unit: 'Hz',
@@ -284,6 +310,7 @@ export const EFFECTS: Record<EffectKind, EffectSpec> = {
             },
             {
                 name: 'q',
+                tone: 'Q',
                 type: 'number',
                 range: [0.1, 30],
                 modulatable: true,
@@ -309,6 +336,7 @@ export const EFFECTS: Record<EffectKind, EffectSpec> = {
         args: [
             {
                 name: 'decay',
+                tone: 'decay',
                 type: 'time',
                 range: [0.1, 30],
                 unit: 's',
@@ -320,12 +348,30 @@ export const EFFECTS: Record<EffectKind, EffectSpec> = {
     distort: {
         tone: 'Distortion',
         description: 'Waveshaping distortion',
-        args: [{ name: 'amount', type: 'number', range: [0, 1], description: 'Drive' }, wet],
+        args: [
+            {
+                name: 'amount',
+                type: 'number',
+                range: [0, 1],
+                tone: 'distortion',
+                description: 'Drive',
+            },
+            wet,
+        ],
     },
     crush: {
         tone: 'BitCrusher',
         description: 'Lowers the bit depth (an AudioWorklet)',
-        args: [{ name: 'bits', type: 'number', range: [1, 16], description: 'Bit depth' }, wet],
+        args: [
+            {
+                name: 'bits',
+                type: 'number',
+                range: [1, 16],
+                tone: 'bits',
+                description: 'Bit depth',
+            },
+            wet,
+        ],
     },
     chorus: {
         tone: 'Chorus',
@@ -333,13 +379,20 @@ export const EFFECTS: Record<EffectKind, EffectSpec> = {
         args: [
             {
                 name: 'rate',
+                tone: 'frequency',
                 type: 'number',
                 range: [0.01, 20],
                 unit: 'Hz',
                 modulatable: true,
                 description: 'Modulation rate',
             },
-            { name: 'depth', type: 'number', range: [0, 1], description: 'Modulation depth' },
+            {
+                name: 'depth',
+                type: 'number',
+                range: [0, 1],
+                tone: 'depth',
+                description: 'Modulation depth',
+            },
             wet,
         ],
     },
@@ -349,7 +402,7 @@ export const EFFECTS: Record<EffectKind, EffectSpec> = {
         description: 'A resonant comb filter (an AudioWorklet)',
         args: [
             { ...delayTime, range: [0, 1] },
-            { ...feedback, name: 'resonance' },
+            { ...feedback, name: 'resonance', tone: 'resonance' },
         ],
     },
     gain: {
@@ -358,6 +411,7 @@ export const EFFECTS: Record<EffectKind, EffectSpec> = {
         args: [
             {
                 name: 'db',
+                tone: 'volume',
                 type: 'number',
                 range: [-60, 12],
                 unit: 'dB',
@@ -372,6 +426,7 @@ export const EFFECTS: Record<EffectKind, EffectSpec> = {
         args: [
             {
                 name: 'position',
+                tone: 'pan',
                 type: 'number',
                 range: [-1, 1],
                 modulatable: true,
@@ -396,6 +451,7 @@ export const KNOB_SETTINGS: readonly SettingSpec[] = [
 export const LFO_SETTINGS: readonly SettingSpec[] = [
     {
         name: 'rate',
+        tone: 'frequency',
         type: 'time',
         range: [0.01, 50],
         unit: 'Hz',
@@ -411,6 +467,7 @@ export const LFO_SETTINGS: readonly SettingSpec[] = [
     },
     {
         name: 'shape',
+        tone: 'type',
         type: 'word',
         words: ['sine', 'triangle', 'square', 'saw'],
         description: 'Waveform',
