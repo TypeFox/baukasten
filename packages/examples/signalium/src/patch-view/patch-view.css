@@ -1,0 +1,235 @@
+/* The patch view. Every colour, size and space comes from a Baukasten token,
+   so the view follows the VS Code theme. */
+
+html,
+body,
+#root {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    padding: 0;
+    background: var(--bk-color-background);
+    color: var(--bk-color-foreground);
+    font-family: var(--bk-font-family-sans);
+    font-size: var(--bk-font-size-md);
+}
+
+/* React Flow draws with its own variables; point them at the theme. */
+.react-flow {
+    --xy-background-color: var(--bk-color-background);
+    --xy-background-pattern-color: var(--bk-color-divider);
+    --xy-edge-stroke: var(--bk-color-foreground-muted);
+    --xy-edge-stroke-selected: var(--bk-color-focus);
+    --xy-edge-stroke-width: 1.5;
+    --xy-handle-background-color: var(--bk-color-primary);
+    --xy-handle-border-color: var(--bk-color-background);
+    --xy-node-background-color: transparent;
+    --xy-node-border: none;
+    --xy-node-boxshadow-selected: none;
+    --xy-selection-background-color: var(--bk-color-background-hover);
+    --xy-selection-border: var(--bk-border-width-1) dashed var(--bk-color-focus);
+    --xy-controls-button-background-color: var(--bk-color-background-elevated);
+    --xy-controls-button-background-color-hover: var(--bk-color-background-hover);
+    --xy-controls-button-color: var(--bk-color-foreground);
+    --xy-controls-button-color-hover: var(--bk-color-foreground);
+    --xy-controls-button-border-color: var(--bk-color-border);
+    --xy-controls-box-shadow: var(--bk-shadow-sm);
+}
+
+/* Layout */
+
+.patch-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.patch-canvas {
+    flex: 1;
+    min-height: 0;
+}
+
+.patch-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--bk-gap-md);
+    height: 100%;
+    color: var(--bk-color-foreground-muted);
+    text-align: center;
+    padding: var(--bk-padding-lg);
+}
+
+/* Toolbar */
+
+.patch-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bk-gap-sm);
+    padding: var(--bk-padding-sm) var(--bk-padding-md);
+    background: var(--bk-color-background-secondary);
+    border-bottom: var(--bk-border-width-1) solid var(--bk-color-border);
+}
+
+.patch-toolbar-row {
+    display: flex;
+    align-items: center;
+    gap: var(--bk-gap-sm);
+}
+
+.patch-toolbar-file {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--bk-gap-xs);
+    max-width: 30%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--bk-font-weight-semibold);
+}
+
+.patch-toolbar-time {
+    min-width: 5ch;
+    font-family: var(--bk-font-family-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.patch-toolbar-scrub {
+    flex: 1;
+    min-width: 0;
+    /* The thumb is centred on its value, so it overhangs both ends. */
+    padding-inline: var(--bk-spacing-2);
+}
+
+/* Slider always keeps room for an empty labels row and for mark labels
+   under its track, even with neither; a toolbar row has no room for them. */
+.patch-toolbar-scrub > div {
+    gap: 0;
+}
+
+.patch-toolbar-scrub > div > div:last-child {
+    margin-bottom: 0;
+}
+
+.patch-toolbar-settings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--bk-gap-md);
+}
+
+.patch-toolbar-settings input {
+    width: 8ch;
+}
+
+/* Nodes */
+
+.patch-node {
+    width: 100%;
+    background: var(--bk-color-background-elevated);
+    border: var(--bk-border-width-1) solid var(--bk-color-border);
+    border-radius: var(--bk-radius-md);
+    box-shadow: var(--bk-shadow-sm);
+}
+
+.react-flow__node.selected .patch-node {
+    border-color: var(--bk-color-focus);
+}
+
+.patch-node-header {
+    display: flex;
+    align-items: center;
+    gap: var(--bk-gap-sm);
+    padding: var(--bk-padding-sm);
+    border-bottom: var(--bk-border-width-1) solid var(--bk-color-divider);
+}
+
+.patch-node-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--bk-font-weight-semibold);
+}
+
+.patch-node-aside {
+    font-family: var(--bk-font-family-mono);
+    font-size: var(--bk-font-size-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--bk-color-foreground-muted);
+}
+
+.patch-node-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bk-gap-sm);
+    padding: var(--bk-padding-sm) var(--bk-padding-md);
+}
+
+.patch-facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--bk-gap-xs) var(--bk-gap-md);
+    margin: 0;
+    font-size: var(--bk-font-size-sm);
+}
+
+.patch-facts dt {
+    color: var(--bk-color-foreground-muted);
+}
+
+.patch-facts dd {
+    margin: 0;
+    font-family: var(--bk-font-family-mono);
+}
+
+.patch-scope {
+    display: block;
+    max-width: 100%;
+    border-radius: var(--bk-radius-sm);
+    background: var(--bk-color-background);
+}
+
+/* Sockets: inputs down the left edge, outputs down the right. */
+
+.patch-sockets {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--bk-gap-md);
+}
+
+.patch-sockets > div {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bk-gap-sm);
+}
+
+.patch-socket {
+    position: relative;
+    display: flex;
+    align-items: center;
+    font-family: var(--bk-font-family-mono);
+    font-size: var(--bk-font-size-sm);
+}
+
+.patch-socket[data-side='out'] {
+    justify-content: flex-end;
+}
+
+/* A labelled socket sits on its row rather than the middle of the card. */
+.patch-socket .react-flow__handle-left {
+    left: calc(-1 * var(--bk-padding-md));
+}
+
+.patch-socket .react-flow__handle-right {
+    right: calc(-1 * var(--bk-padding-md));
+}
+
+.patch-socket-handle {
+    width: var(--bk-spacing-2);
+    height: var(--bk-spacing-2);
+}

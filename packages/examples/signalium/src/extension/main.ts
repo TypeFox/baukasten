@@ -9,12 +9,15 @@ import { Messenger } from 'vscode-messenger';
 import { extractAstNode } from '../cli/cli-util.js';
 import { Patch } from '../language/generated/ast.js';
 import { createSignaliumServices } from '../language/signalium-module.js';
-import { SprottyPanel } from './sprotty-panel.js';
+import { PatchPanel } from './patch-panel.js';
+import { DocumentUpdated, PATCH_VIEW_TYPE, type DocumentUpdate } from '../protocol/patch-view.js';
 import { SignaliumCodeDescription } from '../language/validation/error-codes.js';
 import { parseHelper } from 'langium/test';
 
 let client: LanguageClient;
 const messenger = new Messenger();
+/** The document most recently validated, for a patch view that opens later. */
+let latestDocument: DocumentUpdate | undefined;
 
 /**
  * Serializable representation of interpreter results
@@ -104,7 +107,7 @@ function serializeInterpreterResult(
 // This function is called when the extension is activated.
 export function activate(context: vscode.ExtensionContext) {
     const displayAIPanel = vscode.commands.registerCommand("signalium.renderDiagram", () => {
-        SprottyPanel.render(context.extensionUri, messenger);
+        PatchPanel.show(context.extensionUri, messenger, () => latestDocument);
     });
 
     // Command to generate the AST of the current file
@@ -186,11 +189,9 @@ export function activate(context: vscode.ExtensionContext) {
 
     client = startLanguageClient(context);
 
-    client.onNotification("browser/DocumentChange", (params) => {
-        console.log('DocumentChanged', params);
-        messenger.sendNotification({method: "signalium/DocumentUpdated"}, {type: "webview", "webviewType": "renderSprottyDiagram"}, {
-            content: params.content
-        });
+    client.onNotification("browser/DocumentChange", ({ uri, content }: DocumentUpdate) => {
+        latestDocument = { uri, content };
+        messenger.sendNotification(DocumentUpdated, { type: 'webview', webviewType: PATCH_VIEW_TYPE }, latestDocument);
     });
 
     return messenger.diagnosticApi();
