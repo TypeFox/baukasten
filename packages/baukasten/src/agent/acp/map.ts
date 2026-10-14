@@ -199,7 +199,7 @@ export interface AcpMapOptions {
  *
  * Returns `null` for updates that are not transcript entries — available
  * commands, mode changes, usage — so the caller can route them without this
- * inventing an entry for them.
+ * inventing an entry for them; and for a message chunk with no text to show.
  */
 export function toTranscriptAction(
     update: AcpSessionUpdate,
@@ -219,10 +219,16 @@ export function toTranscriptAction(
          */
         const messageId = update.messageId ?? undefined;
 
+        // A chunk with nothing to read — an image, audio, an embedded file —
+        // is skipped rather than turned into an empty bubble. Messages are
+        // text; what a tool produces has its own place, `ToolInvocation.output`.
+        const text = toText(update.content);
+        if (text === '') return null;
+
         if (update.sessionUpdate === 'agent_thought_chunk') {
             return {
                 type: 'agent/thought-chunk',
-                text: toText(update.content),
+                text,
                 thoughtId: messageId,
                 at,
             };
@@ -230,7 +236,7 @@ export function toTranscriptAction(
 
         return {
             type: 'agent/message-chunk',
-            text: toText(update.content),
+            text,
             role: update.sessionUpdate === 'user_message_chunk' ? 'user' : 'agent',
             messageId,
             at,

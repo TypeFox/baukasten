@@ -139,6 +139,33 @@ describe('message chunks', () => {
 
         expect(isMessageEntry(state.entries[0]) && state.entries[0].text).toBe('a.rs');
     });
+
+    it('skips a chunk with no text to show rather than making an empty message', () => {
+        const state = apply([
+            {
+                sessionUpdate: 'agent_message_chunk',
+                content: { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+            },
+            { sessionUpdate: 'agent_thought_chunk', content: { type: 'audio', data: 'BBBB' } },
+            { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '' } },
+        ]);
+
+        expect(state.entries).toHaveLength(0);
+    });
+
+    it('does not split a message around a skipped chunk', () => {
+        const state = apply([
+            { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Here ' } },
+            {
+                sessionUpdate: 'agent_message_chunk',
+                content: { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+            },
+            { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'it is.' } },
+        ]);
+
+        expect(state.entries).toHaveLength(1);
+        expect(isMessageEntry(state.entries[0]) && state.entries[0].text).toBe('Here it is.');
+    });
 });
 
 describe('tool calls', () => {

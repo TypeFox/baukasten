@@ -317,13 +317,14 @@ export const CONTENT_BLOCKS: Record<ContentBlock['type'], Handling> = {
     text: mapped('toText → the text'),
     resource_link: mapped('toText → the name, falling back to the uri'),
     image: ignored(
-        'No component renders an inline image in a message yet. ResourcePreview ' +
-            'handles image *resources*; this is an image inside a chunk.',
+        'Skipped in a message chunk: messages are text, so an image would only ' +
+            'make an empty bubble. In tool content it maps to ToolOutput.',
     ),
-    audio: ignored('Nothing renders audio.'),
+    audio: ignored('Nothing renders audio; skipped rather than shown as an empty message.'),
     resource: ignored(
-        'Embedded resource contents. ResourcePreview takes ResourceContent and ' +
-            'could render these — the missing piece is a mapper, not a component.',
+        'Skipped in a message chunk, for the same reason as an image: pasting a ' +
+            "file's contents into the agent's sentence would misrepresent both. " +
+            'In tool content it maps to ToolOutput.',
     ),
 };
 
