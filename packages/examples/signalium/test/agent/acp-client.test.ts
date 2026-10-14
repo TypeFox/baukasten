@@ -83,7 +83,11 @@ describe('AcpAgent', () => {
         await expect(AcpAgent.start(missing, workspace(), recorded.host)).rejects.toThrow(
             "Couldn't run 'no-such-agent-signalium': it isn't installed or isn't on the PATH.",
         );
-        expect(recorded.states.at(-1)).toMatchObject({ state: 'failed', agent: 'Missing' });
+        expect(recorded.states.at(-1)).toMatchObject({
+            state: 'failed',
+            agent: 'Missing',
+            reason: 'not-installed',
+        });
     });
 
     test('says how to sign in when the agent needs it', async () => {
@@ -92,7 +96,17 @@ describe('AcpAgent', () => {
         await expect(AcpAgent.start(fake('auth'), workspace(), recorded.host)).rejects.toThrow(
             'Fake needs you to sign in first: Log in (run fake-agent login).',
         );
-        expect(recorded.states.at(-1)?.state).toBe('failed');
+        expect(recorded.states.at(-1)).toMatchObject({ state: 'failed', reason: 'sign-in' });
+    });
+
+    test('says so when the agent asks for a sign-in only once prompted', async () => {
+        const recorded = recordingHost();
+        const agent = await AcpAgent.start(fake('late-auth'), workspace(), recorded.host);
+
+        await expect(agent.prompt('Hello?')).rejects.toThrow('Fake needs you to sign in first.');
+        // Failed, and not reported ready again after the failed turn.
+        expect(recorded.states.at(-1)).toMatchObject({ state: 'failed', reason: 'sign-in' });
+        agent.dispose();
     });
 
     test('reports a crash with what the agent wrote, rather than hanging', async () => {
@@ -104,6 +118,7 @@ describe('AcpAgent', () => {
             state: 'failed',
             message: 'Fake stopped (exit code 3).',
             detail: 'boom: the fake agent fell over',
+            reason: 'stopped',
         });
     });
 

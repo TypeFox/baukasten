@@ -27,7 +27,7 @@ import {
     type SessionNotification,
     type StopReason,
 } from '@agentclientprotocol/sdk';
-import type { AgentState } from '../../protocol/agent.js';
+import type { AgentState, FailureReason } from '../../protocol/agent.js';
 
 /** How to run an agent. */
 export interface AgentCommand {
@@ -85,11 +85,13 @@ export class AcpAgent {
         this.exited = new Promise<never>((_, reject) => {
             child.once('error', (error: NodeJS.ErrnoException) =>
                 reject(
-                    new AgentError(
-                        error.code === 'ENOENT'
-                            ? `Couldn't run '${command.command}': it isn't installed or isn't on the PATH.`
-                            : `Couldn't start ${command.label}: ${error.message}`,
-                    ),
+                    error.code === 'ENOENT'
+                        ? new AgentError(
+                              `Couldn't run '${command.command}': it isn't installed or isn't on the PATH.`,
+                              undefined,
+                              'not-installed',
+                          )
+                        : new AgentError(`Couldn't start ${command.label}: ${error.message}`),
                 ),
             );
             child.once('exit', (code, signal) =>
@@ -97,6 +99,7 @@ export class AcpAgent {
                     new AgentError(
                         `${command.label} stopped (${signal ?? `exit code ${code}`}).`,
                         this.stderr.trim() || undefined,
+                        'stopped',
                     ),
                 ),
             );
@@ -163,7 +166,11 @@ export class AcpAgent {
             this.sessionId = session.sessionId;
         } catch (error) {
             if (isRequestError(error, AUTH_REQUIRED)) {
-                throw new AgentError(signInMessage(this.command.label, init.authMethods ?? []));
+                throw new AgentError(
+                    signInMessage(this.command.label, init.authMethods ?? []),
+                    undefined,
+                    'sign-in',
+                );
             }
             throw error;
         }
@@ -220,8 +227,20 @@ export class AcpAgent {
                 connection.prompt({ sessionId, prompt: [{ type: 'text', text }] }),
             );
             return stopReason;
+        } catch (error) {
+            // Some agents only ask for a sign-in when the first prompt arrives.
+            if (isRequestError(error, AUTH_REQUIRED)) {
+                const signIn = new AgentError(
+                    `${this.command.label} needs you to sign in first.`,
+                    undefined,
+                    'sign-in',
+                );
+                this.fail(signIn);
+                throw signIn;
+            }
+            throw error;
         } finally {
-            if (!this.disposed && this.child.exitCode === null) {
+            if (!this.disposed && !this.failed && this.child.exitCode === null) {
                 this.host.onState({ state: 'ready', agent: this.command.label });
             }
         }
@@ -278,6 +297,7 @@ export class AcpAgent {
                                 new AgentError(
                                     `${this.command.label} didn't answer within ${timeoutMs / 1000} seconds.`,
                                     this.stderr.trim() || undefined,
+                                    'timeout',
                                 ),
                             ),
                         timeoutMs,
@@ -306,14 +326,15 @@ export class AcpAgent {
     private fail(error: unknown): void {
         if (this.failed) return;
         this.failed = true;
-        const { message, detail } =
+        const { message, detail, reason } =
             error instanceof AgentError
                 ? error
                 : {
                       message: error instanceof Error ? error.message : String(error),
                       detail: undefined,
+                      reason: 'other' as const,
                   };
-        this.host.onState({ state: 'failed', agent: this.command.label, message, detail });
+        this.host.onState({ state: 'failed', agent: this.command.label, message, detail, reason });
     }
 }
 
@@ -322,6 +343,7 @@ export class AgentError extends Error {
     constructor(
         message: string,
         readonly detail?: string,
+        readonly reason: FailureReason = 'other',
     ) {
         super(message);
     }

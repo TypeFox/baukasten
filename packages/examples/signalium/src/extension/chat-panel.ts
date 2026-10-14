@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import {
     Disposable,
+    type Memento,
     Range,
     Uri,
     ViewColumn,
@@ -13,20 +14,31 @@ import type { Messenger } from 'vscode-messenger';
 import {
     AgentStateChanged,
     AgentUpdate,
+    AgentsAvailable,
     CHAT_VIEW_TYPE,
     CancelTurn,
     ChatViewReady,
+    ChooseAgent,
     PermissionDecided,
     PermissionRequested,
     SendPrompt,
     StartAgent,
     TurnEnded,
     type AgentState,
+    type AgentsAvailableParams,
+    type ChooseAgentParams,
     type PermissionDecidedParams,
     type SendPromptParams,
 } from '../protocol/agent.js';
 import { AcpAgent, type AcpHost, type AgentCommand } from './agent/acp-client.js';
-import { CLAUDE } from './agent/agents.js';
+import { AGENTS, DEFAULT_AGENT, commandFor, type AgentManifest } from './agent/agents.js';
+
+/** Where the chosen agent is remembered, per workspace. */
+const CHOSEN_AGENT = 'signalium.agent';
+
+/** What to do about a failure, when there is a known way. */
+const NOT_INSTALLED_HELP =
+    'Signalium runs agents with npx: install Node.js 18 or later, and make sure npx is on the PATH VS Code was started with.';
 import { webviewHtml, webviewRoot } from './webview-html.js';
 
 /**
@@ -46,13 +58,18 @@ export class ChatPanel {
         private readonly panel: WebviewPanel,
         private readonly messenger: Messenger,
         private readonly view: ReturnType<Messenger['registerWebviewPanel']>,
-        private readonly command: AgentCommand,
+        private chosen: AgentManifest,
+        private readonly memory: Memento,
     ) {
         panel.onDidDispose(() => this.dispose(), null, this.disposables);
         const on = <P>(type: { method: string }, handler: (params: P) => void) =>
             this.disposables.push(messenger.onNotification<P>(type, handler, { sender: view }));
 
-        on(ChatViewReady, () => this.setState(this.state));
+        on(ChatViewReady, () => {
+            this.announceAgents();
+            this.setState(this.state);
+        });
+        on<ChooseAgentParams>(ChooseAgent, ({ id }) => void this.choose(id));
         on(StartAgent, () => void this.restart());
         on<SendPromptParams>(SendPrompt, ({ text }) => void this.prompt(text));
         on(CancelTurn, () => void this.agent?.cancel());
@@ -61,7 +78,7 @@ export class ChatPanel {
         );
     }
 
-    static show(extensionUri: Uri, messenger: Messenger): void {
+    static show(extensionUri: Uri, messenger: Messenger, memory: Memento): void {
         if (ChatPanel.current) {
             ChatPanel.current.panel.reveal();
             return;
@@ -77,10 +94,40 @@ export class ChatPanel {
             },
         );
         const view = messenger.registerWebviewPanel(panel);
-        ChatPanel.current = new ChatPanel(panel, messenger, view, CLAUDE);
+        const remembered = AGENTS.find((agent) => agent.id === memory.get<string>(CHOSEN_AGENT));
+        ChatPanel.current = new ChatPanel(
+            panel,
+            messenger,
+            view,
+            remembered ?? DEFAULT_AGENT,
+            memory,
+        );
         void webviewHtml(panel.webview, extensionUri, 'chat-view').then((html) => {
             panel.webview.html = html;
         });
+    }
+
+    private get command(): AgentCommand {
+        return commandFor(this.chosen);
+    }
+
+    private announceAgents(): void {
+        this.messenger.sendNotification<AgentsAvailableParams>(AgentsAvailable, this.view, {
+            agents: AGENTS.map(({ id, name, description }) => ({ id, name, description })),
+            current: this.chosen.id,
+        });
+    }
+
+    /** Switches agents: the running one stops, and the next prompt starts a new session. */
+    private async choose(id: string): Promise<void> {
+        const agent = AGENTS.find((candidate) => candidate.id === id);
+        if (!agent || agent.id === this.chosen.id) return;
+        this.chosen = agent;
+        await this.memory.update(CHOSEN_AGENT, agent.id);
+        this.agent?.dispose();
+        this.agent = undefined;
+        this.announceAgents();
+        this.setState({ state: 'stopped' });
     }
 
     private async prompt(text: string): Promise<void> {
@@ -104,8 +151,16 @@ export class ChatPanel {
             });
             return Promise.reject(new Error('no workspace'));
         }
+        const chosen = this.chosen;
         this.starting ??= AcpAgent.start(this.command, root, this.host())
-            .then((agent) => (this.agent = agent))
+            .then((agent) => {
+                // Switched while it started: this one is no longer wanted.
+                if (chosen !== this.chosen) {
+                    agent.dispose();
+                    throw new Error('replaced by another agent');
+                }
+                return (this.agent = agent);
+            })
             .finally(() => (this.starting = undefined));
         return this.starting;
     }
@@ -163,6 +218,15 @@ export class ChatPanel {
     }
 
     private setState(state: AgentState): void {
+        if (state.state === 'failed' && !state.help) {
+            const help =
+                state.reason === 'not-installed'
+                    ? NOT_INSTALLED_HELP
+                    : state.reason === 'sign-in'
+                      ? this.chosen.signIn
+                      : undefined;
+            state = { ...state, help };
+        }
         this.state = state;
         this.messenger.sendNotification(AgentStateChanged, this.view, state);
     }

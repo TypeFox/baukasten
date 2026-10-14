@@ -28,7 +28,7 @@ export function activate(context: vscode.ExtensionContext) {
     });
 
     const openChat = vscode.commands.registerCommand('signalium.openChat', () =>
-        ChatPanel.show(context.extensionUri, messenger),
+        ChatPanel.show(context.extensionUri, messenger, context.workspaceState),
     );
 
     const diagnosticExplanationCommand = vscode.commands.registerCommand(

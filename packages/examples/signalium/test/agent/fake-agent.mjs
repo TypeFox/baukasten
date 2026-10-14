@@ -4,6 +4,7 @@
 //   wait     asks permission and waits; reports how it was answered
 //   crash    dies with exit code 3 when prompted, after writing to stderr
 //   auth     requires sign-in: session/new answers auth_required
+//   late-auth  opens a session, then asks for a sign-in when prompted
 //   outside  tries to write outside the workspace, and reports the error
 //   read     reads lines 2–3 of a file and reports them
 import { Readable, Writable } from 'node:stream';
@@ -86,6 +87,8 @@ new AgentSideConnection(
                         stopReason: outcome.outcome === 'cancelled' ? 'cancelled' : 'end_turn',
                     };
                 }
+                case 'late-auth':
+                    throw RequestError.authRequired();
                 case 'crash':
                     process.stderr.write('boom: the fake agent fell over\n');
                     process.exit(3);

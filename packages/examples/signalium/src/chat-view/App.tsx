@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Messenger, type VsCodeApi } from 'vscode-messenger-webview';
-import { Alert, Badge, Button, Code, Icon, Text } from 'baukasten-ui/core';
+import { Alert, Badge, Button, Code, Icon, Paragraph, Select, Text } from 'baukasten-ui/core';
 import {
     Approval,
     PromptEditor,
@@ -23,8 +23,10 @@ import {
 import {
     AgentStateChanged,
     AgentUpdate,
+    AgentsAvailable,
     CancelTurn,
     ChatViewReady,
+    ChooseAgent,
     PermissionDecided,
     PermissionRequested,
     SendPrompt,
@@ -32,6 +34,8 @@ import {
     TurnEnded,
     type AgentState,
     type AgentUpdateParams,
+    type AgentsAvailableParams,
+    type ChooseAgentParams,
     type PermissionDecidedParams,
     type PermissionRequestedParams,
     type SendPromptParams,
@@ -54,7 +58,8 @@ const STATE_BADGES = {
 } as const;
 
 export function App() {
-    const { entries, dispatch, sendUserMessage } = useTranscript();
+    const { entries, dispatch, sendUserMessage, reset } = useTranscript();
+    const [agents, setAgents] = useState<AgentsAvailableParams>({ agents: [], current: '' });
     const [agent, setAgent] = useState<AgentState>({ state: 'stopped' });
     const [draft, setDraft] = useState<PromptValue>([]);
     const [stopNote, setStopNote] = useState<string>();
@@ -64,6 +69,7 @@ export function App() {
 
     useEffect(() => {
         messenger.onNotification<AgentState>(AgentStateChanged, setAgent);
+        messenger.onNotification<AgentsAvailableParams>(AgentsAvailable, setAgents);
         messenger.onNotification<AgentUpdateParams>(AgentUpdate, ({ update }) => {
             const action = toTranscriptAction(update);
             if (action) dispatch(action);
@@ -145,14 +151,32 @@ export function App() {
     );
 
     const busy = agent.state === 'working' || agent.state === 'starting';
-    const label = agent.state === 'stopped' ? 'Claude' : agent.agent;
     const badge = STATE_BADGES[agent.state];
+
+    // Another agent is another session: the conversation starts over.
+    const choose = (id: string) => {
+        if (id === agents.current) return;
+        reset();
+        setStopNote(undefined);
+        messenger.sendNotification<ChooseAgentParams>(ChooseAgent, EXTENSION, { id });
+    };
 
     return (
         <div className="chat">
             <header className="chat-header">
                 <Icon name="sparkle" />
-                <span className="chat-agent">{label}</span>
+                <Select
+                    aria-label="Agent"
+                    size="sm"
+                    options={agents.agents.map(({ id, name, description }) => ({
+                        value: id,
+                        label: name,
+                        description,
+                    }))}
+                    value={agents.current}
+                    onChange={choose}
+                    disabled={busy}
+                />
                 <Badge variant={badge.variant} size="sm">
                     {badge.label}
                 </Badge>
@@ -169,6 +193,7 @@ export function App() {
 
             {agent.state === 'failed' && (
                 <Alert variant="error" title={agent.message} className="chat-alert">
+                    {agent.help && <Paragraph>{agent.help}</Paragraph>}
                     {agent.detail && <Code block>{agent.detail}</Code>}
                 </Alert>
             )}

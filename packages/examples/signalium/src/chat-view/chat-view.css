@@ -31,10 +31,6 @@ body {
     background: var(--bk-color-background-secondary);
 }
 
-.chat-agent {
-    font-weight: var(--bk-font-weight-semibold);
-}
-
 .chat-spacer {
     flex: 1;
 }

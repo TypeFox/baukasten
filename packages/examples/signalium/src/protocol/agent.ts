@@ -26,7 +26,19 @@ export type AgentState =
           readonly message: string;
           /** The tail of the agent's stderr, when it wrote any. */
           readonly detail?: string;
+          readonly reason?: FailureReason;
+          /** How to fix it, when there is a known way. */
+          readonly help?: string;
       };
+
+export type FailureReason = 'not-installed' | 'sign-in' | 'stopped' | 'timeout' | 'other';
+
+/** An agent the user can pick. */
+export interface AgentChoice {
+    readonly id: string;
+    readonly name: string;
+    readonly description: string;
+}
 
 // Extension → view
 
@@ -51,7 +63,20 @@ export interface TurnEndedParams {
     readonly stopReason: StopReason;
 }
 
+/** The agents to pick from, and the one chosen. */
+export const AgentsAvailable = { method: 'agent/available' };
+export interface AgentsAvailableParams {
+    readonly agents: readonly AgentChoice[];
+    readonly current: string;
+}
+
 // View → extension
+
+/** Pick another agent: the running one stops, and the next prompt starts a new session. */
+export const ChooseAgent = { method: 'agent/choose' };
+export interface ChooseAgentParams {
+    readonly id: string;
+}
 
 /** The view is listening; the extension replies with the current state. */
 export const ChatViewReady = { method: 'agent/viewReady' };
