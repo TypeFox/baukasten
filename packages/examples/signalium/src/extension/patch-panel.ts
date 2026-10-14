@@ -21,9 +21,11 @@ export class PatchPanel {
         extensionUri: Uri,
     ) {
         this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
-        void webviewHtml(panel.webview, extensionUri, 'patch-view').then((html) => {
-            panel.webview.html = html;
-        });
+        void webviewHtml(panel.webview, extensionUri, 'patch-view', { audio: true }).then(
+            (html) => {
+                panel.webview.html = html;
+            },
+        );
     }
 
     /**

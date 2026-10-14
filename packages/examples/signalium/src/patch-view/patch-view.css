@@ -63,19 +63,51 @@ body {
     padding: var(--bk-padding-lg);
 }
 
-/* Header */
+/* Header: the file, the transport, and any errors. */
 
 .patch-header {
     display: flex;
-    align-items: center;
-    gap: var(--bk-gap-xs);
+    flex-direction: column;
+    gap: var(--bk-gap-sm);
     padding: var(--bk-padding-sm) var(--bk-padding-md);
     background: var(--bk-color-background-secondary);
     border-bottom: var(--bk-border-width-1) solid var(--bk-color-border);
 }
 
+.patch-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--bk-gap-md);
+}
+
 .patch-header-file {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--bk-gap-xs);
     font-weight: var(--bk-font-weight-semibold);
+}
+
+/* The field and its labels stay on one line, however narrow the panel. */
+.patch-tempo {
+    flex: none;
+    white-space: nowrap;
+}
+
+.patch-tempo input {
+    width: 7ch;
+}
+
+.patch-position {
+    min-width: 6ch;
+    font-family: var(--bk-font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--bk-color-foreground-muted);
+}
+
+.patch-errors ul {
+    margin: 0;
+    padding-left: var(--bk-padding-lg);
 }
 
 /* Nodes */

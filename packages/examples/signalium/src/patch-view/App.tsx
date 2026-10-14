@@ -1,11 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { deserializeAST } from 'langium-ast-helper';
 import { Messenger, type VsCodeApi } from 'vscode-messenger-webview';
 import { Icon, Paragraph } from 'baukasten-ui/core';
 import type { Patch } from '../language/generated/ast.js';
-import { DocumentUpdated, PatchViewReady, type DocumentUpdate } from '../protocol/patch-view.js';
+import {
+    DocumentSaved,
+    DocumentUpdated,
+    PatchViewReady,
+    type DocumentSave,
+    type DocumentUpdate,
+    type Problem,
+} from '../protocol/patch-view.js';
 import { PatchFlow } from './PatchFlow';
+import { PatchSound } from './sound';
+import { SoundContext } from './sound-context';
+import { Transport } from './Transport';
 
 // Provided by VS Code in every webview, and only once per page. The
 // messenger's own `acquireVsCodeApi` is a type declaration, not a function.
@@ -20,18 +30,34 @@ function fileName(uri: string): string {
 }
 
 export function App() {
+    /** The last version of the current file without errors: the one drawn and played. */
     const [document, setDocument] = useState<{ uri: string; patch: Patch }>();
+    const [errors, setErrors] = useState<readonly Problem[]>([]);
+    const [sound] = useState(() => new PatchSound());
+    const current = useRef(document);
+    current.current = document;
 
     useEffect(() => {
-        messenger.onNotification<DocumentUpdate>(DocumentUpdated, ({ uri, content }) => {
+        messenger.onNotification<DocumentUpdate>(DocumentUpdated, ({ uri, content, errors }) => {
+            setErrors(errors);
+            if (errors.length > 0) return;
             try {
-                setDocument({ uri, patch: deserializeAST(content) as Patch });
+                const patch = deserializeAST(content) as Patch;
+                const switched = current.current?.uri !== uri;
+                setDocument({ uri, patch });
+                // Another file, or the first: play it. The same file recompiles on save.
+                if (switched || !sound.loaded) sound.load(patch);
             } catch (error) {
                 console.error('Signalium could not read the patch:', error);
             }
         });
+        messenger.onNotification<DocumentSave>(DocumentSaved, ({ uri }) => {
+            const saved = current.current;
+            if (saved?.uri === uri) sound.load(saved.patch);
+        });
         messenger.sendNotification(PatchViewReady, { type: 'extension' });
-    }, []);
+        return () => sound.dispose();
+    }, [sound]);
 
     if (!document) {
         return (
@@ -44,14 +70,16 @@ export function App() {
 
     return (
         <div className="patch-view">
-            <header className="patch-header">
-                <Icon name="file-code" size="sm" />
-                <span className="patch-header-file">{fileName(document.uri)}</span>
-            </header>
+            <Transport file={fileName(document.uri)} sound={sound} errors={errors} />
             <main className="patch-canvas">
-                <ReactFlowProvider>
-                    <PatchFlow patch={document.patch} />
-                </ReactFlowProvider>
+                <SoundContext.Provider value={sound}>
+                    <ReactFlowProvider>
+                        <PatchFlow
+                            patch={document.patch}
+                            onKnob={(name, value) => sound.setKnob(name, value)}
+                        />
+                    </ReactFlowProvider>
+                </SoundContext.Provider>
             </main>
         </div>
     );

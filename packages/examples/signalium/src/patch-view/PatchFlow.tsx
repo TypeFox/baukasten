@@ -17,9 +17,16 @@ import { nodeTypes } from './nodes';
 
 /**
  * The patch as a graph: modules in layers from patterns to out, cables for
- * notes, sound and modulation. Knobs turn here; their values stay in the view.
+ * notes, sound and modulation. Turning a knob here reports it through onKnob.
  */
-export function PatchFlow({ patch }: { patch: Patch }) {
+export function PatchFlow({
+    patch,
+    onKnob,
+}: {
+    patch: Patch;
+    /** A knob turned: its name and value. */
+    onKnob?: (name: string, value: number) => void;
+}) {
     const flow = useReactFlow();
     const [nodes, setNodes] = useState<PatchNode[]>([]);
     const [edges, setEdges] = useState<Edge[]>([]);
@@ -39,9 +46,14 @@ export function PatchFlow({ patch }: { patch: Patch }) {
         };
     }, [patch, flow]);
 
-    const onKnobChange = useCallback((id: string, value: number) => {
-        setKnobValues((values) => ({ ...values, [id]: value }));
-    }, []);
+    const onKnobChange = useCallback(
+        (id: string, value: number) => {
+            setKnobValues((values) => ({ ...values, [id]: value }));
+            // A knob node's id is the knob's name.
+            onKnob?.(id, value);
+        },
+        [onKnob],
+    );
 
     const shown = useMemo(
         () =>

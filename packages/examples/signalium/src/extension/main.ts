@@ -1,11 +1,17 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import type { LanguageClientOptions, ServerOptions } from 'vscode-languageclient/node';
+import type { Diagnostic, LanguageClientOptions, ServerOptions } from 'vscode-languageclient/node';
 import { LanguageClient, TransportKind } from 'vscode-languageclient/node';
 import { Messenger } from 'vscode-messenger';
 import { PatchPanel } from './patch-panel.js';
 import { ChatPanel } from './chat-panel.js';
-import { DocumentUpdated, PATCH_VIEW_TYPE, type DocumentUpdate } from '../protocol/patch-view.js';
+import {
+    DocumentSaved,
+    DocumentUpdated,
+    PATCH_VIEW_TYPE,
+    type DocumentSave,
+    type DocumentUpdate,
+} from '../protocol/patch-view.js';
 import { describeDiagnostic } from '../language/validation/error-codes.js';
 
 let client: LanguageClient;
@@ -35,14 +41,42 @@ export function activate(context: vscode.ExtensionContext) {
 
     client = startLanguageClient(context);
 
-    client.onNotification('browser/DocumentChange', ({ uri, content }: DocumentUpdate) => {
-        latestDocument = { uri, content };
-        messenger.sendNotification(
-            DocumentUpdated,
-            { type: 'webview', webviewType: PATCH_VIEW_TYPE },
-            latestDocument,
-        );
-    });
+    const patchViews = { type: 'webview', webviewType: PATCH_VIEW_TYPE } as const;
+    client.onNotification(
+        'browser/DocumentChange',
+        ({
+            uri,
+            content,
+            diagnostics,
+        }: {
+            uri: string;
+            content: string;
+            diagnostics: Diagnostic[];
+        }) => {
+            const errors = diagnostics
+                .filter((diagnostic) => diagnostic.severity === 1)
+                .map((diagnostic) => ({
+                    line: diagnostic.range.start.line + 1,
+                    message:
+                        typeof diagnostic.message === 'string'
+                            ? diagnostic.message
+                            : diagnostic.message.value,
+                    code: (diagnostic.data as { code?: string } | undefined)?.code,
+                }));
+            latestDocument = { uri, content, errors };
+            messenger.sendNotification(DocumentUpdated, patchViews, latestDocument);
+        },
+    );
+
+    // Saving is the cue to recompile the sound; the graph follows every edit.
+    context.subscriptions.push(
+        vscode.workspace.onDidSaveTextDocument((document) => {
+            if (document.languageId !== 'signalium') return;
+            messenger.sendNotification<DocumentSave>(DocumentSaved, patchViews, {
+                uri: document.uri.toString(),
+            });
+        }),
+    );
 
     return messenger.diagnosticApi();
 }

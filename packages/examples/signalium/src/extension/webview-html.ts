@@ -17,12 +17,14 @@ export function webviewRoot(extensionUri: Uri): Uri {
  * content security policy allows nothing else: scripts only with the nonce or
  * from the built assets (the bundles import their shared chunks), and styles,
  * fonts and images only from the extension, inline styles included, which
- * Baukasten and React Flow inject at runtime.
+ * Baukasten and React Flow inject at runtime. A page that plays audio also
+ * gets the `blob:` allowances Tone.js needs.
  */
 export async function webviewHtml(
     webview: Webview,
     extensionUri: Uri,
     page: WebviewPage,
+    { audio = false }: { audio?: boolean } = {},
 ): Promise<string> {
     const root = webviewRoot(extensionUri);
     const built = new TextDecoder().decode(
@@ -31,10 +33,14 @@ export async function webviewHtml(
     const nonce = getNonce();
     const csp = [
         "default-src 'none'",
-        `script-src 'nonce-${nonce}' ${webview.cspSource}`,
+        // Tone.js loads its AudioWorklet effects from blob: URLs.
+        `script-src 'nonce-${nonce}' ${webview.cspSource}${audio ? ' blob:' : ''}`,
         `style-src ${webview.cspSource} 'unsafe-inline'`,
         `font-src ${webview.cspSource} data:`,
         `img-src ${webview.cspSource} data:`,
+        // Without these, Tone's clock (a blob Worker) and its worklets fail
+        // silently: the transport runs but nothing plays.
+        ...(audio ? ['worker-src blob:', 'connect-src blob:'] : []),
     ].join('; ');
 
     return built
