@@ -31,7 +31,15 @@ export type Open<TKnown extends string> = TKnown | (string & Record<never, never
 
 // ─── Identity ───────────────────────────────────────────────────────────────
 
-declare const serverIdBrand: unique symbol;
+/*
+ * Brands here are string-keyed properties, not `unique symbol`s. Every entry
+ * point (`agent`, `agent/acp`, `agent/mcp`, `agent/testing`) ships its own
+ * rolled-up declarations, so each of these types exists once per entry. A
+ * unique symbol declared twice is two different symbols, and a class with a
+ * private member is nominal, so either would make one entry's `ServerId` or
+ * `RequestState` foreign to another's. A string-keyed brand is structural and
+ * survives the duplication. `scripts/consumer/agent-interop.ts` guards this.
+ */
 
 /**
  * A client-minted identifier for a server.
@@ -47,7 +55,7 @@ declare const serverIdBrand: unique symbol;
  * Mint one when the application registers a server, and keep it stable across
  * restarts.
  */
-export type ServerId = string & { readonly [serverIdBrand]: true };
+export type ServerId = string & { readonly __brand: 'ServerId' };
 
 /**
  * Mints a {@link ServerId} from an application-controlled string.
@@ -59,7 +67,8 @@ export function serverId(value: string): ServerId {
     return value as ServerId;
 }
 
-declare const requestStateBrand: unique symbol;
+/** Where each {@link RequestState} keeps its payload, out of its type. */
+const sealedRequestStates = new WeakMap<RequestState, string>();
 
 /**
  * Opaque continuation state handed back to a server on a retry.
@@ -75,9 +84,12 @@ declare const requestStateBrand: unique symbol;
  * back on a retry should call {@link RequestState.reveal}.
  */
 export class RequestState {
-    declare private readonly [requestStateBrand]: true;
+    /** Type-only brand; never set. */
+    declare readonly __brand: 'RequestState';
 
-    constructor(private readonly value: string) {}
+    constructor(value: string) {
+        sealedRequestStates.set(this, value);
+    }
 
     /** Redacted. Prevents accidental interpolation into a log line. */
     toString(): string {
@@ -91,7 +103,7 @@ export class RequestState {
 
     /** The sealed payload. Only for echoing back to the server that issued it. */
     reveal(): string {
-        return this.value;
+        return sealedRequestStates.get(this)!;
     }
 }
 
@@ -434,9 +446,7 @@ export type ApprovalScope =
  * Branded so it cannot be confused with a tool name, a server name, or any
  * other string that looks plausible in the same position.
  */
-export type ApprovalScopeKey = string & { readonly [scopeKeyBrand]: true };
-
-declare const scopeKeyBrand: unique symbol;
+export type ApprovalScopeKey = string & { readonly __brand: 'ApprovalScopeKey' };
 
 /**
  * Builds the storage key for a scope.

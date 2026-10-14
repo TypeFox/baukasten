@@ -287,6 +287,13 @@ via `npm run check:protocol`, because vitest transpiles without typechecking.
 When the SDK adds a session update or content block, that check fails until the
 new variant has an entry saying whether it is mapped, routed or ignored.
 
+Each agent entry ships its own rolled-up `.d.ts`, so every shared type exists
+once per entry. Keep those types structural: brand with a string-keyed
+property (`{ readonly __brand: 'ServerId' }`), never a `unique symbol` or a
+class with `private` members, which are nominal and make one entry's type
+foreign to another's. `npm run build` ends with `check:consumer-types`, which
+compiles `scripts/consumer/agent-interop.ts` against `dist` to catch this.
+
 ## Key Technical Details
 
 ### Build System
