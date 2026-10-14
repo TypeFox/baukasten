@@ -103,8 +103,9 @@ export const ServerStatus: React.FC<ServerStatusProps> = ({
                 <div className={styles.mismatch}>
                     <Icon name="warning" size="xs" />
                     <span>
-                        Advertises {server.protocolVersion}; this client speaks{' '}
-                        {server.expectedProtocolVersion}.
+                        Advertises{' '}
+                        {server.supportedProtocolVersions?.join(', ') ?? server.protocolVersion};
+                        this client speaks {server.expectedProtocolVersion}.
                     </span>
                 </div>
             )}

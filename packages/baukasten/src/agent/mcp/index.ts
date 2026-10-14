@@ -11,6 +11,7 @@
 export {
     MCP_PROTOCOL_VERSION,
     McpProtocolVersionError,
+    UNSUPPORTED_PROTOCOL_VERSION,
     assertProtocolVersion,
     declaredClientCapabilities,
 } from './protocol';
@@ -53,6 +54,7 @@ export {
     toToolInvocation,
     toToolOutput,
     toToolResult,
+    toVersionError,
 } from './map';
 
 export type { ToolInvocationContext } from './map';

@@ -7,6 +7,7 @@
  */
 
 import { RequestState, type ServerId } from '../types';
+import { McpProtocolVersionError, UNSUPPORTED_PROTOCOL_VERSION } from './protocol';
 import type {
     CommandItem,
     IconSource,
@@ -220,6 +221,23 @@ function toOutput(block: unknown): ToolOutput | null {
  */
 export function toProtocolError(error: McpProtocolError): ToolError {
     return { scope: 'protocol', message: error.message, code: error.code };
+}
+
+/**
+ * A server's "unsupported protocol version" error, with the revisions it does
+ * support — or undefined for any other error.
+ *
+ * The list is what a client needs to pick a common revision and retry, or to
+ * tell the user there is none; as a plain protocol error it was dropped.
+ */
+export function toVersionError(error: McpProtocolError): McpProtocolVersionError | undefined {
+    if (error.code !== UNSUPPORTED_PROTOCOL_VERSION) return undefined;
+    const supported = (error.data as { supported?: unknown } | undefined)?.supported;
+    return new McpProtocolVersionError(
+        Array.isArray(supported)
+            ? supported.filter((version): version is string => typeof version === 'string')
+            : [],
+    );
 }
 
 /**

@@ -39,8 +39,14 @@ export interface ServerDescriptor {
     readonly version?: string;
     readonly description?: string;
     readonly icons?: readonly IconSource[];
-    /** What the server advertises. */
+    /** What the server advertises, when it names a single revision. */
     readonly protocolVersion?: string;
+    /**
+     * Every revision the server supports, when it lists several — MCP's
+     * `supportedVersions`. Compatible when this includes the expected one, in
+     * whatever order the server listed them.
+     */
+    readonly supportedProtocolVersions?: readonly string[];
     /**
      * What this client requires.
      *
@@ -56,13 +62,16 @@ export interface ServerDescriptor {
     readonly statusMessage?: string;
 }
 
-/** True when the server advertises a revision this client did not ask for. */
+/** True when the server cannot speak the revision this client requires. */
 export function hasProtocolMismatch(server: ServerDescriptor): boolean {
-    return (
-        server.protocolVersion !== undefined &&
-        server.expectedProtocolVersion !== undefined &&
-        server.protocolVersion !== server.expectedProtocolVersion
-    );
+    const expected = server.expectedProtocolVersion;
+    if (expected === undefined) return false;
+    // A server listing several is compatible if ours is among them; checking
+    // one entry called a dual-era server incompatible depending on its order.
+    if (server.supportedProtocolVersions) {
+        return !server.supportedProtocolVersions.includes(expected);
+    }
+    return server.protocolVersion !== undefined && server.protocolVersion !== expected;
 }
 
 /**

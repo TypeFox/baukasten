@@ -4,6 +4,7 @@ import { isFormInputRequest, isToolEntry, isUrlInputRequest, serverId } from '..
 import {
     MCP_PROTOCOL_VERSION,
     McpProtocolVersionError,
+    UNSUPPORTED_PROTOCOL_VERSION,
     assertProtocolVersion,
     declaredClientCapabilities,
     type McpInputRequiredResult,
@@ -21,6 +22,7 @@ import {
     toRetryParams,
     toToolInvocation,
     toToolResult,
+    toVersionError,
 } from './map';
 import { createCommandSource, createMentionSource } from './sources';
 
@@ -42,6 +44,25 @@ describe('protocol version', () => {
 
     it('tolerates an absent version, which is the only ambiguous case', () => {
         expect(() => assertProtocolVersion(undefined)).not.toThrow();
+    });
+
+    it('accepts a supported list that includes ours, in any position', () => {
+        expect(() => assertProtocolVersion(['2025-11-25', MCP_PROTOCOL_VERSION])).not.toThrow();
+        expect(() => assertProtocolVersion(['2025-11-25', '2025-06-18'])).toThrow(
+            McpProtocolVersionError,
+        );
+    });
+
+    it('keeps the supported list from an unsupported-version error', () => {
+        const error = toVersionError({
+            code: UNSUPPORTED_PROTOCOL_VERSION,
+            message: 'Unsupported protocol version',
+            data: { supported: ['2026-07-28', '2025-11-25'], requested: '1900-01-01' },
+        });
+
+        expect(error).toBeInstanceOf(McpProtocolVersionError);
+        expect(error?.supported).toEqual(['2026-07-28', '2025-11-25']);
+        expect(toVersionError({ code: -32602, message: 'Unknown tool' })).toBeUndefined();
     });
 });
 

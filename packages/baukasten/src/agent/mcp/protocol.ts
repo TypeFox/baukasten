@@ -18,18 +18,30 @@
  */
 export const MCP_PROTOCOL_VERSION = '2026-07-28';
 
+/** The JSON-RPC error a server answers with when it lacks the requested revision. */
+export const UNSUPPORTED_PROTOCOL_VERSION = -32022;
+
 /** Thrown when a peer speaks a revision this adapter was not written against. */
 export class McpProtocolVersionError extends Error {
+    /** What the peer reported, as one string for display. */
+    readonly received: string;
+    /** Every revision the peer supports, as it listed them. */
+    readonly supported: readonly string[];
+
     constructor(
-        readonly received: string,
+        received: string | readonly string[],
         readonly expected: string = MCP_PROTOCOL_VERSION,
     ) {
+        const supported = typeof received === 'string' ? [received] : received;
+        const listed = supported.join(', ') || 'none';
         super(
             `MCP protocol version mismatch: this adapter targets ${expected} but the peer ` +
-                `reported ${received}. Field shapes differ between revisions, so continuing ` +
-                `would misread messages rather than fail. Use an adapter built for ${received}.`,
+                `supports ${listed}. Field shapes differ between revisions, so continuing ` +
+                `would misread messages rather than fail.`,
         );
         this.name = 'McpProtocolVersionError';
+        this.received = listed;
+        this.supported = supported;
     }
 }
 
@@ -40,9 +52,11 @@ export class McpProtocolVersionError extends Error {
  * fields line up — turns a protocol problem into a rendering problem several
  * layers away from its cause.
  */
-export function assertProtocolVersion(version: string | undefined): void {
+export function assertProtocolVersion(version: string | readonly string[] | undefined): void {
     if (version === undefined) return;
-    if (version !== MCP_PROTOCOL_VERSION) {
+    // A list is a server's `supportedVersions`: ours has to be in it, anywhere.
+    const supported = typeof version === 'string' ? [version] : version;
+    if (!supported.includes(MCP_PROTOCOL_VERSION)) {
         throw new McpProtocolVersionError(version);
     }
 }

@@ -40,6 +40,33 @@ describe('ServerStatus', () => {
         expect(screen.getByText(/this client speaks 2026-07-28/)).toBeInTheDocument();
     });
 
+    it('is compatible when its supported list includes ours, whatever the order', () => {
+        const { container } = render(
+            <ServerStatus
+                server={server({
+                    health: 'ok',
+                    supportedProtocolVersions: ['2025-11-25', '2026-07-28'],
+                    expectedProtocolVersion: '2026-07-28',
+                })}
+            />,
+        );
+
+        expect(container.firstElementChild).toHaveAttribute('data-health', 'ok');
+    });
+
+    it('lists every supported revision when none is ours', () => {
+        render(
+            <ServerStatus
+                server={server({
+                    supportedProtocolVersions: ['2025-11-25', '2025-06-18'],
+                    expectedProtocolVersion: '2026-07-28',
+                })}
+            />,
+        );
+
+        expect(screen.getByText(/Advertises 2025-11-25, 2025-06-18/)).toBeInTheDocument();
+    });
+
     it('treats a mismatch as the health state, whatever else was reported', () => {
         const { container } = render(
             <ServerStatus
