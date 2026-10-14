@@ -1,4 +1,4 @@
-import { isControl, isLink, isProcessor, isScreen, isSignalGenerator, Link, Processor, Signalium } from '../../../src/language/generated/ast.js';
+import { isControl, isLink, isProcessor, isScreen, isSignalGenerator, Link, Patch, Processor } from '../../../src/language/generated/ast.js';
 import { ControlNode, ProcessorNode, ScreenNode, SignalGeneratorNode } from './evaluators/index.js';
 import { ControlValues, InterpreterOptions, InterpreterResult, SignalNode, SignalSamples, ProcessorOutputRef, InputCapableNode, IProcessorNode as IProcessorNode } from './types.js';
 
@@ -20,7 +20,7 @@ export class SignaliumInterpreter {
      * @param signalium The Signalium model to interpret
      * @param controlValues Optional map of control names to their values
      */
-    interpret(signalium: Signalium, controlValues: ControlValues = {}): InterpreterResult {
+    interpret(signalium: Patch, controlValues: ControlValues = {}): InterpreterResult {
         const nodes: Record<string, SignalNode> = {};
 
         if (!signalium || !signalium.elements) {

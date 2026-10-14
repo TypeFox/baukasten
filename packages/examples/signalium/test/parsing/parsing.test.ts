@@ -1,60 +1,81 @@
-import { beforeAll, describe, expect, test } from "vitest";
-import { EmptyFileSystem, type LangiumDocument } from "langium";
-import { expandToString as s } from "langium/generate";
-import { parseHelper } from "langium/test";
-import { createSignaliumServices } from "../../src/language/signalium-module.js";
-import { Model, isModel } from "../../src/language/generated/ast.js";
+import { beforeAll, describe, expect, test } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { EmptyFileSystem, type LangiumDocument } from 'langium';
+import { parseHelper } from 'langium/test';
+import { createSignaliumServices } from '../../src/language/signalium-module.js';
+import { isBinaryExpression, isPatch, isProcessor, type Patch } from '../../src/language/generated/ast.js';
 
-let services: ReturnType<typeof createSignaliumServices>;
-let parse:    ReturnType<typeof parseHelper<Model>>;
-let document: LangiumDocument<Model> | undefined;
+let parse: ReturnType<typeof parseHelper<Patch>>;
 
-beforeAll(async () => {
-    services = createSignaliumServices(EmptyFileSystem);
-    parse = parseHelper<Model>(services.Signalium);
-
-    // activate the following if your linking test requires elements from a built-in library, for example
-    // await services.shared.workspace.WorkspaceManager.initializeWorkspace([]);
+beforeAll(() => {
+    const services = createSignaliumServices(EmptyFileSystem);
+    parse = parseHelper<Patch>(services.Signalium);
 });
 
-describe('Parsing tests', () => {
+function problems(document: LangiumDocument): string[] {
+    return [
+        ...document.parseResult.lexerErrors.map((error) => error.message),
+        ...document.parseResult.parserErrors.map((error) => error.message),
+    ];
+}
 
-    test('parse simple model', async () => {
-        document = await parse(`
-            person Langium
-            Hello Langium!
+describe('parsing', () => {
+    test('reads every kind of element in a patch', async () => {
+        const document = await parse(`
+            generator osc { type: sine freq: 440 amp: 0.5 }
+            control gain { min: 0 max: 1 default: 0.5 }
+            processor vca {
+                inputs { signal }
+                outputs { out = signal * gain }
+            }
+            screen scope
+            osc -> vca.signal
+            vca.out -> scope
         `);
 
-        // check for absence of parser errors the classic way:
-        //  deactivated, find a much more human readable way below!
-        // expect(document.parseResult.parserErrors).toHaveLength(0);
+        expect(problems(document)).toEqual([]);
+        const patch = document.parseResult.value;
+        expect(isPatch(patch)).toBe(true);
+        expect(patch.elements.map((element) => element.$type)).toEqual([
+            'SignalGenerator',
+            'Control',
+            'Processor',
+            'Screen',
+            'Link',
+            'Link',
+        ]);
+    });
 
-        expect(
-            // here we use a (tagged) template expression to create a human readable representation
-            //  of the AST part we are interested in and that is to be compared to our expectation;
-            // prior to the tagged template expression we check for validity of the parsed document object
-            //  by means of the reusable function 'checkDocumentValid()' to sort out (critical) typos first;
-            checkDocumentValid(document) || s`
-                Persons:
-                  ${document.parseResult.value?.persons?.map(p => p.name)?.join('\n  ')}
-                Greetings to:
-                  ${document.parseResult.value?.greetings?.map(g => g.person.$refText)?.join('\n  ')}
-            `
-        ).toBe(s`
-            Persons:
-              Langium
-            Greetings to:
-              Langium
+    test('gives arithmetic its usual precedence', async () => {
+        const document = await parse(`
+            processor p {
+                inputs { a, b, c }
+                outputs { out = a + b * c }
+            }
         `);
+
+        const processor = document.parseResult.value.elements.find(isProcessor)!;
+        // An output *is* its expression: the grammar calls the rule unassigned.
+        const output = processor.outputs[0];
+        // a + (b * c): the addition is at the top.
+        expect(isBinaryExpression(output) && output.op).toBe('+');
+    });
+
+    test('rejects a generator without its required amplitude', async () => {
+        const document = await parse(`generator osc { type: sine freq: 440 }`);
+        expect(problems(document)).not.toEqual([]);
     });
 });
 
-function checkDocumentValid(document: LangiumDocument): string | undefined {
-    return document.parseResult.parserErrors.length && s`
-        Parser errors:
-          ${document.parseResult.parserErrors.map(e => e.message).join('\n  ')}
-    `
-        || document.parseResult.value === undefined && `ParseResult is 'undefined'.`
-        || !isModel(document.parseResult.value) && `Root AST object is a ${document.parseResult.value.$type}, expected a '${Model}'.`
-        || undefined;
-}
+describe('the samples', () => {
+    const samples = join(__dirname, '..', '..', 'samples');
+
+    test.each(readdirSync(samples).filter((file) => file.endsWith('.sig')))(
+        '%s parses without errors',
+        async (file) => {
+            const document = await parse(readFileSync(join(samples, file), 'utf-8'));
+            expect(problems(document)).toEqual([]);
+        },
+    );
+});

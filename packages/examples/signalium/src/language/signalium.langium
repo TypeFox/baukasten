@@ -1,6 +1,8 @@
 grammar Signalium
 
-entry Signalium:
+// The whole file. Not named after the grammar: since Langium 4 a rule may
+// not share its grammar's name.
+entry Patch:
     elements+=(SignalGenerator | Control | Processor | Screen | Link)*;
 
 /*
@@ -123,11 +125,9 @@ TargetNode:
 SourceNode:
     element=[IdentifiableOutput:ID] ({infer SourceNode.parent=current} '.' field=[ProcessorOutput:ID])?;
 
-IdentifiableInput:
-    Processor | Screen;
+type IdentifiableInput = Processor | Screen;
 
-IdentifiableOutput:
-    SignalGenerator | Processor;
+type IdentifiableOutput = SignalGenerator | Processor;
 
 type Variable = ProcessorInput | Control
 

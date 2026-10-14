@@ -1,12 +1,12 @@
 import { NodeFileSystem } from 'langium/node';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { BinaryExpression, HarmonicObject, isBinaryExpression, isHarmonicObject, isLink, isProcessor, isSignalGenerator, Link, Processor, SignalGenerator, type Signalium } from '../language/generated/ast.js';
+import { BinaryExpression, HarmonicObject, isBinaryExpression, isHarmonicObject, isLink, isProcessor, isSignalGenerator, Link, Processor, SignalGenerator, type Patch } from '../language/generated/ast.js';
 import { createSignaliumServices } from '../language/signalium-module.js';
 import { extractDestinationAndName } from './cli-util.js';
 import { AstUtils } from 'langium';
 
-export function generateJSON(model: Signalium, filePath: string, destination: string | undefined): string {
+export function generateJSON(model: Patch, filePath: string, destination: string | undefined): string {
     const data = extractDestinationAndName(filePath, destination);
     const generatedFilePath = `${path.join(data.destination, data.name)}.json`;
 
@@ -23,7 +23,7 @@ export function generateJSON(model: Signalium, filePath: string, destination: st
     return json;
 }
 
-export function generateHarmonicObjects(model: Signalium, filePath: string, destination: string | undefined): string {
+export function generateHarmonicObjects(model: Patch, filePath: string, destination: string | undefined): string {
     const data = extractDestinationAndName(filePath, destination);
     const generatedFilePath = `${path.join(data.destination, data.name)}-spectral-objects.json`;
     const harmonicObjects: Map<string, Array<number>> = new Map();

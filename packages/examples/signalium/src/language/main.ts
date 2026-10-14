@@ -1,6 +1,6 @@
 import { startLanguageServer } from 'langium/lsp';
 import { NodeFileSystem } from 'langium/node';
-import { createConnection, NotificationType, ProposedFeatures, Diagnostic } from 'vscode-languageserver/node.js';
+import { createConnection, NotificationType, ProposedFeatures, Diagnostic } from 'vscode-languageserver/node';
 import { createSignaliumServices } from './signalium-module.js';
 import { DocumentState } from 'langium';
 

@@ -1,53 +1,73 @@
-import { afterEach, beforeAll, describe, expect, test } from "vitest";
-import { EmptyFileSystem, type LangiumDocument } from "langium";
-import { expandToString as s } from "langium/generate";
-import { clearDocuments, parseHelper } from "langium/test";
-import { createSignaliumServices } from "../../src/language/signalium-module.js";
-import { Model, isModel } from "../../src/language/generated/ast.js";
+import { beforeAll, describe, expect, test } from 'vitest';
+import { EmptyFileSystem } from 'langium';
+import { parseHelper } from 'langium/test';
+import { createSignaliumServices } from '../../src/language/signalium-module.js';
+import {
+    isBinaryExpression,
+    isInputReference,
+    isLink,
+    isProcessor,
+    type Patch,
+} from '../../src/language/generated/ast.js';
 
-let services: ReturnType<typeof createSignaliumServices>;
-let parse:    ReturnType<typeof parseHelper<Model>>;
-let document: LangiumDocument<Model> | undefined;
+let parse: ReturnType<typeof parseHelper<Patch>>;
 
-beforeAll(async () => {
-    services = createSignaliumServices(EmptyFileSystem);
-    parse = parseHelper<Model>(services.Signalium);
-
-    // activate the following if your linking test requires elements from a built-in library, for example
-    // await services.shared.workspace.WorkspaceManager.initializeWorkspace([]);
+beforeAll(() => {
+    const services = createSignaliumServices(EmptyFileSystem);
+    parse = parseHelper<Patch>(services.Signalium);
 });
 
-afterEach(async () => {
-    document && clearDocuments(services.shared, [ document ]);
-});
+const patch = `
+    generator osc { type: sine freq: 220 amp: 0.5 }
+    control gain { min: 0 max: 1 default: 0.5 }
+    processor vca {
+        inputs { signal }
+        outputs { out = signal * gain }
+    }
+    screen scope
+    osc -> vca.signal
+    vca.out -> scope
+`;
 
-describe('Linking tests', () => {
+describe('linking', () => {
+    test("resolves a link to the processor input it names", async () => {
+        const document = await parse(patch);
+        const [into] = document.parseResult.value.elements.filter(isLink);
 
-    test('linking of greetings', async () => {
-        document = await parse(`
-            person Langium
-            Hello Langium!
-        `);
+        expect(into.source.element.ref?.name).toBe('osc');
+        expect(into.target.field?.ref?.name).toBe('signal');
+        expect(into.target.parent?.element.ref?.name).toBe('vca');
+    });
 
+    test("resolves a link from the processor output it names", async () => {
+        const document = await parse(patch);
+        const [, out] = document.parseResult.value.elements.filter(isLink);
+
+        expect(out.source.field?.ref?.name).toBe('out');
+        expect(out.target.element.ref?.name).toBe('scope');
+    });
+
+    test("lets an expression read its processor's inputs and the patch's controls", async () => {
+        const document = await parse(patch);
+        const processor = document.parseResult.value.elements.find(isProcessor)!;
+        const output = processor.outputs[0];
+
+        expect(isBinaryExpression(output)).toBe(true);
+        const references = isBinaryExpression(output) ? [output.left, output.right] : [];
         expect(
-            // here we first check for validity of the parsed document object by means of the reusable function
-            //  'checkDocumentValid()' to sort out (critical) typos first,
-            // and then evaluate the cross references we're interested in by checking
-            //  the referenced AST element as well as for a potential error message;
-            checkDocumentValid(document)
-                || document.parseResult.value.greetings.map(g => g.person.ref?.name || g.person.error?.message).join('\n')
-        ).toBe(s`
-            Langium
+            references.map((node) => (isInputReference(node) ? node.variable.ref?.name : undefined)),
+        ).toEqual(['signal', 'gain']);
+    });
+
+    test('reports a link to an input the processor does not have', async () => {
+        const document = await parse(`
+            generator osc { type: sine freq: 220 amp: 0.5 }
+            processor vca { inputs { signal } outputs { out = signal } }
+            osc -> vca.missing
         `);
+        const [link] = document.parseResult.value.elements.filter(isLink);
+
+        expect(link.target.field?.ref).toBeUndefined();
+        expect(link.target.field?.error?.message).toMatch(/missing/);
     });
 });
-
-function checkDocumentValid(document: LangiumDocument): string | undefined {
-    return document.parseResult.parserErrors.length && s`
-        Parser errors:
-          ${document.parseResult.parserErrors.map(e => e.message).join('\n  ')}
-    `
-        || document.parseResult.value === undefined && `ParseResult is 'undefined'.`
-        || !isModel(document.parseResult.value) && `Root AST object is a ${document.parseResult.value.$type}, expected a '${Model}'.`
-        || undefined;
-}

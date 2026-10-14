@@ -24,8 +24,7 @@
         "dev": "vite",
         "dev:debug": "vite --debug --force",
         "serve": "npm run dev",
-        "//test": "Parked until the Langium 4 migration: the imported tests import the language template's `Model` type rather than Signalium's AST, and need generated sources, so they cannot pass yet. Run them with `npm run test:legacy`.",
-        "test:legacy": "vitest run",
+        "test": "vitest run",
         "cli": "node out/cli/main.js",
         "package": "vsce package --no-dependencies"
     },
@@ -34,13 +33,13 @@
         "@codingame/monaco-vscode-keybindings-service-override": "~3.2.3",
         "chalk": "~5.3.0",
         "commander": "~11.0.0",
-        "langium": "~3.4.0",
+        "langium": "~4.4.0",
         "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@~3.2.3",
         "monaco-editor-wrapper": "~4.0.2",
         "monaco-languageclient": "~8.1.1",
         "signalium-interpreter": "file:packages/signalium-interpreter",
         "vscode-languageclient": "~9.0.1",
-        "vscode-languageserver": "~9.0.1",
+        "vscode-languageserver": "~10.1.0",
         "vscode-messenger": "^0.5.1"
     },
     "devDependencies": {
@@ -54,12 +53,11 @@
         "esbuild": "^0.20.2",
         "eslint": "~8.57.0",
         "http-server": "~14.1.1",
-        "langium-cli": "~3.4.0",
+        "langium-cli": "~4.4.0",
         "shx": "^0.4.0",
         "ts-node": "^10.9.2",
-        "typescript": "~5.1.6",
         "vite": "~5.2.7",
-        "vitest": "~1.4.0",
+        "vitest": "^4.0.1",
         "vscode": "npm:@codingame/monaco-vscode-api@~3.2.3"
     },
     "volta": {

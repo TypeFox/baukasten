@@ -1,4 +1,4 @@
-import type { Signalium } from '../language/generated/ast.js';
+import type { Patch } from '../language/generated/ast.js';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import { SignaliumLanguageMetaData } from '../language/generated/module.js';
@@ -18,7 +18,7 @@ const packageContent = await fs.readFile(packagePath, 'utf-8');
 
 export const generateAction = async (fileName: string, opts: GenerateOptions): Promise<void> => {
         const services = createSignaliumServices(NodeFileSystem).Signalium;
-        const model = await extractAstNode<Signalium>(fileName, services);
+        const model = await extractAstNode<Patch>(fileName, services);
         const harmonicObjects = generateHarmonicObjects(model, fileName, opts.destination);
         console.log(chalk.green(`Spectral objects generated successfully: ${harmonicObjects}`));
 };

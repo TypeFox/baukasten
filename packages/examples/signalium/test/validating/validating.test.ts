@@ -1,66 +1,79 @@
-import { beforeAll, describe, expect, test } from "vitest";
-import { EmptyFileSystem, type LangiumDocument } from "langium";
-import { expandToString as s } from "langium/generate";
-import { parseHelper } from "langium/test";
-import type { Diagnostic } from "vscode-languageserver-types";
-import { createSignaliumServices } from "../../src/language/signalium-module.js";
-import { Model, isModel } from "../../src/language/generated/ast.js";
+import { beforeAll, describe, expect, test } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { EmptyFileSystem } from 'langium';
+import { parseHelper } from 'langium/test';
+import type { Diagnostic } from 'vscode-languageserver';
+import { createSignaliumServices } from '../../src/language/signalium-module.js';
+import type { Patch } from '../../src/language/generated/ast.js';
+import { SignaliumErrorCodes } from '../../src/language/validation/error-codes.js';
 
-let services: ReturnType<typeof createSignaliumServices>;
-let parse:    ReturnType<typeof parseHelper<Model>>;
-let document: LangiumDocument<Model> | undefined;
+let parse: ReturnType<typeof parseHelper<Patch>>;
 
-beforeAll(async () => {
-    services = createSignaliumServices(EmptyFileSystem);
-    const doParse = parseHelper<Model>(services.Signalium);
-    parse = (input: string) => doParse(input, { validation: true });
-
-    // activate the following if your linking test requires elements from a built-in library, for example
-    // await services.shared.workspace.WorkspaceManager.initializeWorkspace([]);
+beforeAll(() => {
+    const services = createSignaliumServices(EmptyFileSystem);
+    parse = parseHelper<Patch>(services.Signalium);
 });
 
-describe('Validating', () => {
-  
-    test('check no errors', async () => {
-        document = await parse(`
-            person Langium
-        `);
+async function diagnostics(text: string): Promise<Diagnostic[]> {
+    const document = await parse(text, { validation: true });
+    return document.diagnostics ?? [];
+}
 
-        expect(
-            // here we first check for validity of the parsed document object by means of the reusable function
-            //  'checkDocumentValid()' to sort out (critical) typos first,
-            // and then evaluate the diagnostics by converting them into human readable strings;
-            // note that 'toHaveLength()' works for arrays and strings alike ;-)
-            checkDocumentValid(document) || document?.diagnostics?.map(diagnosticToString)?.join('\n')
-        ).toHaveLength(0);
+const codes = (found: Diagnostic[]) => found.map((diagnostic) => diagnostic.code);
+
+describe('validation', () => {
+    test("rejects a control whose default lies outside its range", async () => {
+        const found = await diagnostics(`control gain { min: 0 max: 1 default: 2 }`);
+
+        expect(codes(found)).toContain(SignaliumErrorCodes.CONTROL_VALUE_NOT_IN_RANGE);
+        expect(found.find((d) => d.code === SignaliumErrorCodes.CONTROL_VALUE_NOT_IN_RANGE)?.severity).toBe(1);
     });
 
-    test('check capital letter validation', async () => {
-        document = await parse(`
-            person langium
-        `);
-
-        expect(
-            checkDocumentValid(document) || document?.diagnostics?.map(diagnosticToString)?.join('\n')
-        ).toEqual(
-            // 'expect.stringContaining()' makes our test robust against future additions of further validation rules
-            expect.stringContaining(s`
-                [1:19..1:26]: Person name should start with a capital.
-            `)
+    test('warns about a generator amplitude outside 0 to 1', async () => {
+        expect(codes(await diagnostics(`generator g { type: sine freq: 1 amp: 2 }`))).toContain(
+            SignaliumErrorCodes.GENERATOR_AMPLITUDE_NOT_IN_RANGE,
+        );
+        expect(codes(await diagnostics(`generator g { type: sine freq: 1 amp: -1 }`))).toContain(
+            SignaliumErrorCodes.GENERATOR_AMPLITUDE_NOT_IN_RANGE,
         );
     });
+
+    test('warns about a harmonic object missing or repeating attributes', async () => {
+        const found = await diagnostics(`
+            processor h {
+                inputs { x }
+                outputs { o = harmonic { base: 1, base: 2 } }
+            }
+        `);
+
+        expect(codes(found)).toContain(SignaliumErrorCodes.HARM_OBJ_MANDATORY_ATTR_MISSING);
+        expect(codes(found)).toContain(SignaliumErrorCodes.HARM_OBJ_ATTR_NOT_UNIQUE);
+    });
+
+    test('raises nothing for a correct patch', async () => {
+        const found = await diagnostics(`
+            generator osc { type: sine freq: 440 amp: 0.5 }
+            control gain { min: 0 max: 1 default: 0.5 }
+            processor vca { inputs { signal } outputs { out = signal * gain } }
+            screen scope
+            osc -> vca.signal
+            vca.out -> scope
+        `);
+
+        expect(found).toEqual([]);
+    });
 });
 
-function checkDocumentValid(document: LangiumDocument): string | undefined {
-    return document.parseResult.parserErrors.length && s`
-        Parser errors:
-          ${document.parseResult.parserErrors.map(e => e.message).join('\n  ')}
-    `
-        || document.parseResult.value === undefined && `ParseResult is 'undefined'.`
-        || !isModel(document.parseResult.value) && `Root AST object is a ${document.parseResult.value.$type}, expected a '${Model}'.`
-        || undefined;
-}
+describe('the samples', () => {
+    const samples = join(__dirname, '..', '..', 'samples');
 
-function diagnosticToString(d: Diagnostic) {
-    return `[${d.range.start.line}:${d.range.start.character}..${d.range.end.line}:${d.range.end.character}]: ${d.message}`;
-}
+    test.each(readdirSync(samples).filter((file) => file.endsWith('.sig')))(
+        '%s has no errors',
+        async (file) => {
+            const found = await diagnostics(readFileSync(join(samples, file), 'utf-8'));
+            // Warnings (an amplitude above 1, say) are the samples' own business.
+            expect(found.filter((diagnostic) => diagnostic.severity === 1)).toEqual([]);
+        },
+    );
+});

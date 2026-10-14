@@ -7,7 +7,7 @@ import type { LanguageClientOptions, ServerOptions } from 'vscode-languageclient
 import { LanguageClient, TransportKind } from 'vscode-languageclient/node.js';
 import { Messenger } from 'vscode-messenger';
 import { extractAstNode } from '../cli/cli-util.js';
-import { Signalium } from '../language/generated/ast.js';
+import { Patch } from '../language/generated/ast.js';
 import { createSignaliumServices } from '../language/signalium-module.js';
 import { SprottyPanel } from './sprotty-panel.js';
 import { SignaliumCodeDescription } from '../language/validation/error-codes.js';
@@ -118,7 +118,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
 
         const services = createSignaliumServices(NodeFileSystem).Signalium;
-        const model = await extractAstNode<Signalium>(editor.document.uri.fsPath, services);
+        const model = await extractAstNode<Patch>(editor.document.uri.fsPath, services);
         // serialize the model
         const jsonSerializer = services.serializer.JsonSerializer;
         const json = jsonSerializer.serialize(model);
@@ -142,7 +142,7 @@ export function activate(context: vscode.ExtensionContext) {
             }
 
             const services = createSignaliumServices(NodeFileSystem).Signalium;
-            const model = await extractAstNode<Signalium>(editor.document.uri.fsPath, services);
+            const model = await extractAstNode<Patch>(editor.document.uri.fsPath, services);
             
             const interpreter = new SignaliumInterpreter({
                 sampleRate
@@ -167,7 +167,7 @@ export function activate(context: vscode.ExtensionContext) {
     const buildFileCommand = vscode.commands.registerCommand("signalium.buildFile", async (params : {content: string} | undefined) => {
         const services = createSignaliumServices(NodeFileSystem);
         const initialized = await services.shared.workspace.WorkspaceManager.initializeWorkspace([]);
-        const parseHelp = parseHelper<Signalium>(services.Signalium);
+        const parseHelp = parseHelper<Patch>(services.Signalium);
 
         // wait until the workspace is initialized
         await initialized;
