@@ -26,7 +26,12 @@ interface Round {
     readonly requests: readonly InputRequest[];
     /** Bumped per round, and mixed into child keys so a form starts empty. */
     readonly index: number;
-    readonly answers: Readonly<Record<string, InputResponse>>;
+    /**
+     * By position in `requests`, not by key. Keys are the caller's and can
+     * repeat; keyed answers let one reply mark two questions answered, and the
+     * second was never shown.
+     */
+    readonly answers: Readonly<Record<number, InputResponse>>;
     readonly reported: boolean;
 }
 
@@ -150,21 +155,20 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
     const retain = useFocusRetention();
 
     const record = useCallback(
-        (response: InputResponse) => {
+        (position: number, response: InputResponse) => {
             // Answering replaces the form with a resolved line, so the control
             // that was focused — the submit button — ceases to exist.
             retain.capture();
 
             setRound((current) => ({
                 ...current,
-                answers: { ...current.answers, [response.key]: response },
+                answers: { ...current.answers, [position]: response },
             }));
         },
         [retain],
     );
 
-    const done =
-        requests.length > 0 && requests.every((request) => answers[request.key] !== undefined);
+    const done = requests.length > 0 && requests.every((_, position) => position in answers);
 
     // Held in a ref so an inline arrow — which is how every caller writes this —
     // does not make the effect re-run and report twice.
@@ -180,13 +184,13 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
         // component (`%s`)" — captured here as BlockedCall / InputRequired —
         // and makes no promise about under concurrent rendering.
         setRound((current) => ({ ...current, reported: true }));
-        onCompleteRef.current?.(requests.map((request) => round.answers[request.key]));
+        onCompleteRef.current?.(requests.map((_, position) => round.answers[position]));
     }, [done, round, requests]);
 
     if (requests.length === 0) return null;
 
     /**
-     * Scoped to the round, so a repeated key remounts rather than reuses.
+     * Scoped to the round, so a repeated question remounts rather than reuses.
      *
      * `ElicitationForm` reads its initial values once at mount, by design.
      * Without the round in the key, React sees the same element type under the
@@ -194,16 +198,17 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
      * would arrive with the previous round's answers already typed into it, and
      * `missingRequired` would pass against values the user never saw.
      */
-    const keyFor = (request: InputRequest) => `${round.index}:${request.key}`;
+    const keyFor = (position: number) => `${round.index}:${position}`;
 
     return (
         <div ref={retain.containerRef} className={clsx(styles.card, className)} {...props}>
-            {requests.map((request) => {
-                const answered = answers[request.key];
+            {requests.map((request, position) => {
+                const answered = answers[position];
+                const respond = (response: InputResponse) => record(position, response);
 
                 if (answered) {
                     return (
-                        <div key={keyFor(request)} className={styles.resolved}>
+                        <div key={keyFor(position)} className={styles.resolved}>
                             <Icon
                                 name={answered.action === 'accept' ? 'check' : 'close'}
                                 size="xs"
@@ -216,9 +221,9 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
                 if (isFormInputRequest(request)) {
                     return (
                         <ElicitationForm
-                            key={keyFor(request)}
+                            key={keyFor(position)}
                             request={request}
-                            onRespond={record}
+                            onRespond={respond}
                             orientation={orientation}
                         />
                     );
@@ -230,19 +235,19 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
                     // a button that does nothing.
                     return onOpenUrl ? (
                         <UrlElicitation
-                            key={keyFor(request)}
+                            key={keyFor(position)}
                             request={request}
                             onOpenUrl={onOpenUrl}
-                            onRespond={record}
+                            onRespond={respond}
                         />
                     ) : (
-                        <div key={keyFor(request)} className={styles.unsupported}>
+                        <div key={keyFor(position)} className={styles.unsupported}>
                             <Icon name="warning" size="xs" />
                             This client cannot open external links.
                             <Button
                                 size="xs"
                                 variant="secondary"
-                                onClick={() => record({ key: request.key, action: 'decline' })}
+                                onClick={() => respond({ key: request.key, action: 'decline' })}
                             >
                                 Decline
                             </Button>
@@ -251,13 +256,13 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
                 }
 
                 return (
-                    <div key={keyFor(request)} className={styles.unsupported}>
+                    <div key={keyFor(position)} className={styles.unsupported}>
                         <Icon name="warning" size="xs" />
                         This client cannot answer a “{request.kind}” request.
                         <Button
                             size="xs"
                             variant="secondary"
-                            onClick={() => record({ key: request.key, action: 'decline' })}
+                            onClick={() => respond({ key: request.key, action: 'decline' })}
                         >
                             Decline
                         </Button>
