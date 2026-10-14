@@ -31,5 +31,14 @@ export interface DocumentSave {
     readonly uri: string;
 }
 
+/** Sent by the view when a node is clicked: show where it is declared. */
+export const RevealDeclaration = { method: 'signalium/RevealDeclaration' };
+export interface Reveal {
+    readonly uri: string;
+    /** 0-based, as in the language server's ranges. */
+    readonly line: number;
+    readonly character: number;
+}
+
 /** The patch view's webview panel type. */
 export const PATCH_VIEW_TYPE = 'signalium.patchView';

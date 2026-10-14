@@ -226,6 +226,12 @@ body {
     background: var(--bk-color-info);
 }
 
+/* The step playing now. */
+.patch-step[data-current] {
+    outline: var(--bk-border-width-2) solid var(--bk-color-focus);
+    outline-offset: var(--bk-border-width-1);
+}
+
 /* Cables: sound solid, notes dashed, modulation dotted, screens faint. */
 
 .react-flow__edge.patch-edge-notes .react-flow__edge-path {

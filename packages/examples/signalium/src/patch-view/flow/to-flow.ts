@@ -78,6 +78,20 @@ export type PatchNode = ModuleNode | KnobNode | ScreenNode;
 export interface PatchFlow {
     readonly nodes: PatchNode[];
     readonly edges: Edge[];
+    /** Where each node's module is written, by node id (0-based). */
+    readonly positions?: Readonly<Record<string, SourcePosition>>;
+}
+
+/** A place in the source text. */
+export interface SourcePosition {
+    readonly line: number;
+    readonly character: number;
+}
+
+/** Where an AST node starts, from the text regions the language server sends. */
+function startOf(node: unknown): SourcePosition | undefined {
+    return (node as { $textRegion?: { range?: { start: SourcePosition } } } | undefined)
+        ?.$textRegion?.range?.start;
 }
 
 /** The size each kind of node is laid out at; the cards are drawn to fit. */
@@ -171,6 +185,14 @@ export function toFlow(patch: Patch): PatchFlow {
     /** A screen on out needs a socket to tap from. */
     let outTapped = false;
     let inlineCount = 0;
+
+    const positions: Record<string, SourcePosition> = {};
+    for (const statement of patch.statements) {
+        const at = startOf(statement);
+        if (at && 'name' in statement && typeof statement.name === 'string') {
+            positions[statement.name] = at;
+        }
+    }
 
     const add = (node: PatchNode) => {
         nodes.push(node);
@@ -321,10 +343,15 @@ export function toFlow(patch: Patch): PatchFlow {
                 id,
                 stage.args.map((arg) => arg.value),
             );
+            const at = startOf(stage);
+            if (at) positions[id] = at;
             return { node: id, socket: INPUT };
         }
         if (isMixEndpoint(stage)) {
             usesMix = true;
+            // mix and out are revealed where they're first cabled.
+            const at = startOf(stage);
+            if (at) positions.mix ??= at;
             if (stage.port === undefined) return { node: 'mix', socket: INPUT };
             const input = String(stage.port).replace(/^0?\./, '');
             mixInputs.add(input);
@@ -332,6 +359,8 @@ export function toFlow(patch: Patch): PatchFlow {
         }
         if (isOutEndpoint(stage)) {
             usesOut = true;
+            const at = startOf(stage);
+            if (at) positions.out ??= at;
             return { node: 'out', socket: INPUT };
         }
         if (isRefEndpoint(stage) && stage.target.ref && ids.has(stage.target.ref.name)) {
@@ -403,5 +432,5 @@ export function toFlow(patch: Patch): PatchFlow {
         });
     }
 
-    return { nodes, edges };
+    return { nodes, edges, positions };
 }

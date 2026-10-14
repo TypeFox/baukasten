@@ -1,10 +1,12 @@
-import { Disposable, Uri, ViewColumn, WebviewPanel, window } from 'vscode';
+import { Disposable, Range, Uri, ViewColumn, WebviewPanel, window } from 'vscode';
 import type { Messenger } from 'vscode-messenger';
 import {
     DocumentUpdated,
     PATCH_VIEW_TYPE,
     PatchViewReady,
+    RevealDeclaration,
     type DocumentUpdate,
+    type Reveal,
 } from '../protocol/patch-view.js';
 import { webviewHtml, webviewRoot } from './webview-html.js';
 
@@ -61,6 +63,18 @@ export class PatchPanel {
                 () => {
                     const update = latest();
                     if (update) messenger.sendNotification(DocumentUpdated, view, update);
+                },
+                { sender: view },
+            ),
+            // A clicked node: open its file beside the view, at its declaration.
+            messenger.onNotification<Reveal>(
+                RevealDeclaration,
+                ({ uri, line, character }) => {
+                    const at = new Range(line, character, line, character);
+                    void window.showTextDocument(Uri.parse(uri), {
+                        selection: at,
+                        viewColumn: ViewColumn.One,
+                    });
                 },
                 { sender: view },
             ),

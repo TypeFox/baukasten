@@ -1,5 +1,7 @@
+import { useContext, useEffect, useState } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { INPUT, MODULATION, OUTPUT, type ModuleNode as ModuleFlowNode } from '../flow/to-flow';
+import { SoundContext } from '../sound-context';
 import { NodeCard, Socket } from './NodeCard';
 
 const CELL_LABELS = {
@@ -19,6 +21,7 @@ const CELL_LABELS = {
 export function ModuleNode({ data }: NodeProps<ModuleFlowNode>) {
     const { name, kind, detail, facts, inputs, output, modulated, steps } = data;
     const numbered = inputs.length > 1 || (inputs.length === 1 && inputs[0] !== INPUT);
+    const current = useCurrentStep(steps ? name : undefined);
 
     return (
         <NodeCard kind={kind} name={name}>
@@ -32,6 +35,7 @@ export function ModuleNode({ data }: NodeProps<ModuleFlowNode>) {
                             key={index}
                             className="patch-step"
                             data-cell={cell}
+                            data-current={index === current || undefined}
                             title={CELL_LABELS[cell]}
                         />
                     ))}
@@ -65,4 +69,19 @@ export function ModuleNode({ data }: NodeProps<ModuleFlowNode>) {
             {output && <Socket id={OUTPUT} side="out" />}
         </NodeCard>
     );
+}
+
+/** The step a pattern is on while the patch plays, followed once a frame. */
+function useCurrentStep(pattern: string | undefined): number | undefined {
+    const sound = useContext(SoundContext);
+    const [step, setStep] = useState<number>();
+    useEffect(() => {
+        if (!sound || !pattern) return;
+        let frame = requestAnimationFrame(function follow() {
+            setStep(sound.step(pattern));
+            frame = requestAnimationFrame(follow);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [sound, pattern]);
+    return step;
 }

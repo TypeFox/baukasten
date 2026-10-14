@@ -120,10 +120,10 @@ export async function layoutFlow(flow: PatchFlow): Promise<PatchFlow> {
 
     const placed = new Map((laidOut.children ?? []).map((child) => [child.id, child]));
     return {
+        ...flow,
         nodes: flow.nodes.map((node) => {
             const child = placed.get(node.id);
             return child ? { ...node, position: { x: child.x!, y: child.y! } } : node;
         }),
-        edges: flow.edges,
     };
 }

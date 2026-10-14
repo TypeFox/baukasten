@@ -26,7 +26,10 @@ services.Signalium.shared.workspace.DocumentBuilder.onBuildPhase(
     DocumentState.Validated,
     (documents) => {
         for (const document of documents) {
-            const json = jsonSerializer.serialize(document.parseResult.value);
+            // With text regions, the patch view can reveal where each module is declared.
+            const json = jsonSerializer.serialize(document.parseResult.value, {
+                textRegions: true,
+            });
             connection.sendNotification<DocumentChange>(documentChangeNotification, {
                 uri: document.uri.toString(),
                 content: json,

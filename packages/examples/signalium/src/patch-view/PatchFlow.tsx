@@ -12,7 +12,7 @@ import {
 import { Icon, IconButton } from 'baukasten-ui/core';
 import type { Patch } from '../language/generated/ast.js';
 import { layoutFlow } from './flow/layout';
-import { toFlow, type PatchNode } from './flow/to-flow';
+import { toFlow, type PatchNode, type SourcePosition } from './flow/to-flow';
 import { nodeTypes } from './nodes';
 
 /**
@@ -22,14 +22,18 @@ import { nodeTypes } from './nodes';
 export function PatchFlow({
     patch,
     onKnob,
+    onReveal,
 }: {
     patch: Patch;
     /** A knob turned: its name and value. */
     onKnob?: (name: string, value: number) => void;
+    /** A node clicked: where its module is written. */
+    onReveal?: (at: SourcePosition) => void;
 }) {
     const flow = useReactFlow();
     const [nodes, setNodes] = useState<PatchNode[]>([]);
     const [edges, setEdges] = useState<Edge[]>([]);
+    const [positions, setPositions] = useState<Readonly<Record<string, SourcePosition>>>({});
     const [knobValues, setKnobValues] = useState<Record<string, number>>({});
 
     // A new patch is laid out afresh; dragging moves nodes until the next one.
@@ -39,6 +43,7 @@ export function PatchFlow({
             if (!current) return;
             setNodes(laidOut.nodes);
             setEdges(laidOut.edges);
+            setPositions(laidOut.positions ?? {});
             requestAnimationFrame(() => flow.fitView({ padding: 0.2 }));
         });
         return () => {
@@ -84,6 +89,12 @@ export function PatchFlow({
             edges={edges}
             nodeTypes={nodeTypes}
             onNodesChange={onNodesChange}
+            onNodeClick={(event, node) => {
+                // Turning a knob is a click too; it shouldn't jump to the editor.
+                if ((event.target as Element).closest('.nodrag')) return;
+                const at = positions[node.id];
+                if (at) onReveal?.(at);
+            }}
             nodesConnectable={false}
             fitView
             minZoom={0.1}

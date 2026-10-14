@@ -8,9 +8,11 @@ import {
     DocumentSaved,
     DocumentUpdated,
     PatchViewReady,
+    RevealDeclaration,
     type DocumentSave,
     type DocumentUpdate,
     type Problem,
+    type Reveal,
 } from '../protocol/patch-view.js';
 import { PatchFlow } from './PatchFlow';
 import { PatchSound } from './sound';
@@ -77,6 +79,13 @@ export function App() {
                         <PatchFlow
                             patch={document.patch}
                             onKnob={(name, value) => sound.setKnob(name, value)}
+                            onReveal={(at) =>
+                                messenger.sendNotification<Reveal>(
+                                    RevealDeclaration,
+                                    { type: 'extension' },
+                                    { uri: document.uri, ...at },
+                                )
+                            }
                         />
                     </ReactFlowProvider>
                 </SoundContext.Provider>

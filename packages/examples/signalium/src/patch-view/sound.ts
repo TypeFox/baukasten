@@ -76,6 +76,17 @@ export class PatchSound {
         return `${bars + 1}.${beats + 1}.${Math.floor(sixteenths) + 1}`;
     }
 
+    /** The step a pattern is on, while playing. */
+    step(pattern: string): number | undefined {
+        if (!this.playing) return undefined;
+        const sequence = this.description?.sequences.find((candidate) =>
+            candidate.id.startsWith(`${pattern}>`),
+        );
+        if (!sequence || sequence.events.length === 0) return undefined;
+        const perStep = Tone.Time(sequence.subdivision).toTicks();
+        return Math.floor(Tone.getTransport().ticks / perStep) % sequence.events.length;
+    }
+
     /** What a screen shows now. */
     trace(name: string): ScreenTrace | undefined {
         const spectrum = this.isSpectrum(name);
