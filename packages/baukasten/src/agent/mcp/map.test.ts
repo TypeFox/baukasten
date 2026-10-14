@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { serverId } from '../types';
+import { createTranscriptState, transcriptReducer, type TranscriptAction } from '../transcript';
+import { isToolEntry, serverId } from '../types';
 import {
     MCP_PROTOCOL_VERSION,
     McpProtocolVersionError,
@@ -17,6 +18,7 @@ import {
     toProtocolError,
     toRequestState,
     toToolInvocation,
+    toToolResult,
 } from './map';
 import { createCommandSource, createMentionSource } from './sources';
 
@@ -171,6 +173,97 @@ describe('errors', () => {
             message: 'Unknown tool',
             code: -32602,
         });
+    });
+
+    it('explains a failure from an embedded resource when there is no text', () => {
+        const error = toExecutionError({
+            isError: true,
+            content: [{ type: 'resource', resource: { uri: 'log://1', text: 'disk full' } }],
+            structuredContent: { reason: 'quota' },
+        });
+
+        expect(error?.message).toBe('disk full');
+    });
+
+    it('falls back to the structured result, then to a generic line', () => {
+        expect(
+            toExecutionError({ isError: true, content: [], structuredContent: { reason: 'quota' } })
+                ?.message,
+        ).toBe('{"reason":"quota"}');
+        expect(toExecutionError({ isError: true })?.message).toBe('The tool reported an error.');
+    });
+});
+
+describe('tool results', () => {
+    it('settles a successful call with its output and structured result', () => {
+        expect(
+            toToolResult({
+                resultType: 'complete',
+                content: [
+                    { type: 'text', text: 'Sunny, 21°C' },
+                    { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+                    { type: 'audio', data: 'BBBB', mimeType: 'audio/wav' },
+                    {
+                        type: 'resource_link',
+                        uri: 'file:///forecast.json',
+                        name: 'forecast.json',
+                        title: 'Forecast',
+                        mimeType: 'application/json',
+                    },
+                    {
+                        type: 'resource',
+                        resource: { uri: 'file:///raw.txt', mimeType: 'text/plain', text: 'raw' },
+                    },
+                    { type: 'something-new' },
+                ],
+                structuredContent: { temperature: 21 },
+            }),
+        ).toEqual({
+            status: 'completed',
+            result: { temperature: 21 },
+            // Audio has no visible form here and an unknown kind is skipped.
+            output: [
+                { type: 'text', text: 'Sunny, 21°C' },
+                { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+                {
+                    type: 'resource',
+                    uri: 'file:///forecast.json',
+                    name: 'Forecast',
+                    mimeType: 'application/json',
+                },
+                { type: 'resource', uri: 'file:///raw.txt', mimeType: 'text/plain', text: 'raw' },
+            ],
+            error: undefined,
+        });
+    });
+
+    it('settles a failed call as failed, with its reason', () => {
+        const result = toToolResult({
+            isError: true,
+            content: [{ type: 'text', text: 'Invalid departure date' }],
+        });
+
+        expect(result.status).toBe('failed');
+        expect(result.error).toEqual({ scope: 'execution', message: 'Invalid departure date' });
+    });
+
+    it('is shaped to patch the invocation it settles', () => {
+        const actions: TranscriptAction[] = [
+            {
+                type: 'agent/tool-call',
+                tool: toToolInvocation({ name: 'get_weather' }, { correlationId: 'c1' }),
+            },
+            {
+                type: 'agent/tool-update',
+                correlationId: 'c1',
+                patch: toToolResult({ content: [{ type: 'text', text: 'ok' }] }),
+            },
+        ];
+        const state = actions.reduce(transcriptReducer, createTranscriptState());
+
+        const [entry] = state.entries;
+        expect(isToolEntry(entry) && entry.tool.status).toBe('completed');
+        expect(isToolEntry(entry) && entry.tool.output).toEqual([{ type: 'text', text: 'ok' }]);
     });
 });
 

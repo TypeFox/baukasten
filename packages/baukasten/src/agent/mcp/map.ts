@@ -15,10 +15,12 @@ import type {
     ToolError,
     ToolInvocation,
     ToolKind,
+    ToolOutput,
     ToolStatus,
 } from '../types';
 import type {
     McpCallToolResult,
+    McpCompleteResult,
     McpIcon,
     McpInputRequest,
     McpInputRequiredResult,
@@ -133,7 +135,75 @@ export function toToolInvocation(tool: McpTool, context: ToolInvocationContext):
  */
 export function toExecutionError(result: McpCallToolResult): ToolError | undefined {
     if (!('isError' in result) || !result.isError) return undefined;
-    return { scope: 'execution', message: describeContent(result.content) };
+    return {
+        scope: 'execution',
+        message: describeFailure(toToolOutput(result.content), result.structuredContent),
+    };
+}
+
+/**
+ * A finished call, as the fields it settles on its invocation.
+ *
+ * Shaped as a patch so it goes straight into an `agent/tool-update`. The
+ * content is what the user sees and `structuredContent` the raw value for a
+ * program, which is the split {@link ToolOutput} exists for.
+ */
+export function toToolResult(
+    result: McpCompleteResult,
+): Pick<ToolInvocation, 'status' | 'result' | 'output' | 'error'> {
+    return {
+        status: result.isError ? 'failed' : 'completed',
+        result: result.structuredContent,
+        output: toToolOutput(result.content),
+        error: toExecutionError(result),
+    };
+}
+
+/** What a tool produced for the user to see, from its result's content blocks. */
+export function toToolOutput(content: readonly unknown[] | undefined): readonly ToolOutput[] {
+    return (content ?? []).map(toOutput).filter((output): output is ToolOutput => output !== null);
+}
+
+/**
+ * One content block, for the kinds that have a visible form. Audio has none
+ * here, and a kind this version does not know is skipped rather than shown
+ * wrong.
+ */
+function toOutput(block: unknown): ToolOutput | null {
+    if (typeof block !== 'object' || block === null) return null;
+    const value = block as Record<string, unknown>;
+    const text = (field: unknown) => (typeof field === 'string' ? field : undefined);
+
+    switch (value.type) {
+        case 'text':
+            return typeof value.text === 'string' ? { type: 'text', text: value.text } : null;
+        case 'image':
+            return typeof value.data === 'string' && typeof value.mimeType === 'string'
+                ? { type: 'image', data: value.data, mimeType: value.mimeType }
+                : null;
+        case 'resource_link':
+            return typeof value.uri === 'string'
+                ? {
+                      type: 'resource',
+                      uri: value.uri,
+                      name: text(value.title) ?? text(value.name),
+                      mimeType: text(value.mimeType),
+                  }
+                : null;
+        case 'resource': {
+            const resource = value.resource as Record<string, unknown> | null | undefined;
+            return resource && typeof resource.uri === 'string'
+                ? {
+                      type: 'resource',
+                      uri: resource.uri,
+                      mimeType: text(resource.mimeType),
+                      text: text(resource.text),
+                  }
+                : null;
+        }
+        default:
+            return null;
+    }
 }
 
 /**
@@ -148,21 +218,30 @@ export function toProtocolError(error: McpProtocolError): ToolError {
     return { scope: 'protocol', message: error.message, code: error.code };
 }
 
-/** Best-effort human-readable text from a content array. */
-function describeContent(content: readonly unknown[] | undefined): string {
-    if (!content || content.length === 0) return 'The tool reported an error.';
+/**
+ * Why a call failed, in the best words the result offers: its text, then the
+ * text of an embedded resource, then the structured result. The spec wants
+ * execution errors passed to the model, so whatever the tool said is worth
+ * more than a generic line.
+ */
+function describeFailure(output: readonly ToolOutput[], structured: unknown): string {
+    const texts = output.flatMap((block) => (block.type === 'text' ? [block.text] : []));
+    if (texts.length > 0) return texts.join('\n');
 
-    const texts = content
-        .filter(
-            (block): block is { type: 'text'; text: string } =>
-                typeof block === 'object' &&
-                block !== null &&
-                (block as { type?: unknown }).type === 'text' &&
-                typeof (block as { text?: unknown }).text === 'string',
-        )
-        .map((block) => block.text);
+    const embedded = output.flatMap((block) =>
+        block.type === 'resource' && block.text ? [block.text] : [],
+    );
+    if (embedded.length > 0) return embedded.join('\n');
 
-    return texts.length > 0 ? texts.join('\n') : 'The tool reported an error.';
+    if (structured !== undefined && structured !== null) {
+        try {
+            return JSON.stringify(structured);
+        } catch {
+            // A value that cannot be shown falls through to the generic line.
+        }
+    }
+
+    return 'The tool reported an error.';
 }
 
 export function isInputRequired(result: McpCallToolResult): result is McpInputRequiredResult {

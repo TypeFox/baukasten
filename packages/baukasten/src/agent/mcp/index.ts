@@ -47,6 +47,8 @@ export {
     toRequestState,
     toTemplateMentionItem,
     toToolInvocation,
+    toToolOutput,
+    toToolResult,
 } from './map';
 
 export type { ToolInvocationContext } from './map';
