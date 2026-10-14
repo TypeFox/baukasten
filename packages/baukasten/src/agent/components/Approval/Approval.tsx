@@ -301,7 +301,17 @@ export const Approval: React.FC<ApprovalProps> = ({
                     size="sm"
                     className={styles.severityIcon({ severity })}
                 />
-                <span className={styles.title}>{request.title}</span>
+                {/*
+                 * Never an empty heading: a request may name its call and
+                 * nothing else, and with no call on record to fill it in,
+                 * the user still needs to know what they are answering.
+                 */}
+                <span className={styles.title}>
+                    {request.title ||
+                        (request.toolName
+                            ? `Permission to use ${request.toolName}`
+                            : 'Permission requested')}
+                </span>
             </div>
 
             {request.description && <div className={styles.description}>{request.description}</div>}

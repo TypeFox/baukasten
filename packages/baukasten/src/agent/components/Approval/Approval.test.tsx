@@ -346,6 +346,20 @@ describe('shortcuts do not hijack other controls', () => {
     });
 });
 
+describe('heading', () => {
+    it('is never empty, naming the tool when it can', () => {
+        const untitled = (toolName?: string) =>
+            entry({ request: { id: '1', title: '', toolName, options: OPTIONS } });
+
+        const { unmount } = render(<Approval entry={untitled('write_file')} />);
+        expect(screen.getByText('Permission to use write_file')).toBeInTheDocument();
+        unmount();
+
+        render(<Approval entry={untitled()} />);
+        expect(screen.getByText('Permission requested')).toBeInTheDocument();
+    });
+});
+
 describe('resolved state', () => {
     it('keeps the card, showing what was decided', () => {
         render(

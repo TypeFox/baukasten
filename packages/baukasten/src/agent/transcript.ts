@@ -203,6 +203,36 @@ function replaceById(
     return { ...state, entries: replaceAt(state.entries, at, next(state.entries[at])) };
 }
 
+/**
+ * An approval, completed from the call it is about.
+ *
+ * A permission request may say almost nothing about its call — ACP's own
+ * example sends only the call's id — because the call was already reported.
+ * Rendered as given, the user was asked to approve a card with no title. So
+ * whatever the request leaves blank (no title, kind `other`, no target, no
+ * arguments) comes from the call's record in this transcript, and whatever it
+ * does say takes precedence. Status always comes from the record, which is
+ * the live one.
+ */
+function withCall(state: TranscriptState, request: ApprovalRequest): ApprovalRequest {
+    const at = request.tool ? state.toolIndex[request.tool.correlationId] : undefined;
+    if (at === undefined || !request.tool) return request;
+
+    const call = (state.entries[at] as ToolEntry).tool;
+    const own = request.tool;
+    return {
+        ...request,
+        title: request.title || own.title || call.title,
+        tool: {
+            ...call,
+            title: own.title || call.title,
+            kind: own.kind !== 'other' ? own.kind : call.kind,
+            target: own.target ?? call.target,
+            arguments: own.arguments !== undefined ? own.arguments : call.arguments,
+        },
+    };
+}
+
 // ─── Reducer ────────────────────────────────────────────────────────────────
 
 export function transcriptReducer(
@@ -513,6 +543,7 @@ export function transcriptReducer(
 
         case 'agent/approval': {
             const id = `a:${action.request.id}`;
+            const request = withCall(state, action.request);
 
             // The same request delivered again updates its card rather than
             // adding a second one — a duplicate could never be resolved,
@@ -524,7 +555,7 @@ export function transcriptReducer(
                 kind: 'approval',
                 // The original position in time, not the moment it was re-asked.
                 at: existing.at,
-                request: action.request,
+                request,
                 // A decision already taken stands. Re-asking must not silently
                 // reopen something the user has answered.
                 decision: isApprovalEntry(existing) ? existing.decision : undefined,
@@ -534,10 +565,7 @@ export function transcriptReducer(
             const settled = settleOpen(state);
             return {
                 ...settled,
-                entries: [
-                    ...settled.entries,
-                    { id, kind: 'approval', at: action.at, request: action.request },
-                ],
+                entries: [...settled.entries, { id, kind: 'approval', at: action.at, request }],
             };
         }
 

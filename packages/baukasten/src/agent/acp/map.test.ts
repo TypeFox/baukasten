@@ -622,6 +622,59 @@ describe('a second permission request about the same tool call', () => {
     });
 });
 
+describe('a permission request that names only its call', () => {
+    const call = toTranscriptAction({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_001',
+        title: 'Reading configuration file',
+        kind: 'read',
+        status: 'pending',
+        rawInput: { path: 'config.json' },
+    });
+    // The spec's own example: the tool call carries nothing but its id.
+    const minimal = toApprovalRequest(
+        {
+            sessionId: 'sess_abc123def456',
+            toolCall: { toolCallId: 'call_001' },
+            options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }],
+        },
+        5,
+    );
+
+    it('is completed from the call already in the transcript', () => {
+        const actions: TranscriptAction[] = [call!, { type: 'agent/approval', request: minimal }];
+        const state = actions.reduce(transcriptReducer, createTranscriptState());
+
+        const approval = state.entries.find(isApprovalEntry);
+        expect(approval?.request.title).toBe('Reading configuration file');
+        expect(approval?.request.tool).toMatchObject({
+            kind: 'read',
+            title: 'Reading configuration file',
+            arguments: { path: 'config.json' },
+        });
+    });
+
+    it('keeps what the request does say over the call record', () => {
+        const specific = toApprovalRequest(
+            {
+                sessionId: 's1',
+                toolCall: { toolCallId: 'call_001', title: 'Read config.json', kind: 'fetch' },
+                options: [],
+            },
+            6,
+        );
+        const actions: TranscriptAction[] = [call!, { type: 'agent/approval', request: specific }];
+        const state = actions.reduce(transcriptReducer, createTranscriptState());
+
+        const approval = state.entries.find(isApprovalEntry);
+        expect(approval?.request.title).toBe('Read config.json');
+        expect(approval?.request.tool).toMatchObject({
+            kind: 'fetch',
+            arguments: { path: 'config.json' },
+        });
+    });
+});
+
 describe('the tool name a standing permission keys on', () => {
     it('comes from the call’s programmatic name when the agent sends one', () => {
         const approval = toApprovalRequest({
