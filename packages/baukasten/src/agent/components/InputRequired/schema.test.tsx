@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { ElicitationForm } from './ElicitationForm';
 import { initialValues, missingRequired, readElicitationSchema } from './schema';
-import { inspectUrl } from './UrlElicitation';
+import { inspectUrl, UrlElicitation } from './UrlElicitation';
 
 describe('readElicitationSchema', () => {
     it('reads a string with its constraints and format', () => {
@@ -295,5 +295,40 @@ describe('inspectUrl', () => {
 
     it('raises nothing for an ordinary https address', () => {
         expect(inspectUrl('https://example.com/a').hazards).toEqual([]);
+    });
+
+    it.each([
+        'javascript:alert(1)',
+        'data:text/html,<script>alert(1)</script>',
+        'file:///etc/passwd',
+        'command:workbench.action.terminal.new',
+    ])('refuses %s, which is not a web address', (url) => {
+        const { host, hazards } = inspectUrl(url);
+
+        expect(host).toBeNull();
+        expect(hazards.map((hazard) => hazard.kind)).toEqual(['unsafe-scheme']);
+    });
+});
+
+describe('UrlElicitation', () => {
+    const request = (url: string) => ({ key: 'k', kind: 'url', message: 'Sign in', url }) as const;
+
+    it('cannot open a non-web address', () => {
+        const onOpenUrl = vi.fn();
+        render(<UrlElicitation request={request('command:evil')} onOpenUrl={onOpenUrl} />);
+
+        const open = screen.getByRole('button', { name: /open in browser/i });
+        expect(open).toBeDisabled();
+        fireEvent.click(open);
+        expect(onOpenUrl).not.toHaveBeenCalled();
+    });
+
+    it('can open an http address, with its warning', () => {
+        const onOpenUrl = vi.fn();
+        render(<UrlElicitation request={request('http://example.com')} onOpenUrl={onOpenUrl} />);
+
+        expect(screen.getByText(/not secure/i)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /open in browser/i }));
+        expect(onOpenUrl).toHaveBeenCalledWith('http://example.com');
     });
 });

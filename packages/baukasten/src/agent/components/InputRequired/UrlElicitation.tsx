@@ -6,7 +6,7 @@ import type { InputResponse, UrlInputRequest } from '../../types';
 import * as styles from './InputRequired.css';
 
 export interface UrlHazard {
-    readonly kind: 'punycode' | 'insecure' | 'unparseable';
+    readonly kind: 'punycode' | 'insecure' | 'unparseable' | 'unsafe-scheme';
     readonly message: string;
 }
 
@@ -33,6 +33,21 @@ export function inspectUrl(raw: string): { host: string | null; hazards: readonl
         };
     }
 
+    // Only the web is somewhere to send a user. `javascript:` and `data:` run
+    // in the page, `file:` reads the user's own disk, and in a VS Code webview
+    // `command:` runs an editor command, so none of them is a destination.
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return {
+            host: null,
+            hazards: [
+                {
+                    kind: 'unsafe-scheme',
+                    message: `This is not a web address (${parsed.protocol.replace(':', '')}). Do not open it.`,
+                },
+            ],
+        };
+    }
+
     const hazards: UrlHazard[] = [];
 
     if (parsed.hostname.split('.').some((part) => part.startsWith('xn--'))) {
@@ -43,7 +58,7 @@ export function inspectUrl(raw: string): { host: string | null; hazards: readonl
         });
     }
 
-    if (parsed.protocol !== 'https:') {
+    if (parsed.protocol === 'http:') {
         hazards.push({
             kind: 'insecure',
             message: `This address is not secure (${parsed.protocol.replace(':', '')}).`,
@@ -83,6 +98,7 @@ export interface UrlElicitationProps extends React.HTMLAttributes<HTMLDivElement
  * - the host is called out separately, so a lookalike subdomain is visible
  * - a punycode address is flagged, because it can imitate a trusted name
  *   convincingly enough that showing it is not by itself enough
+ * - only `http:` and `https:` addresses can be opened at all
  * - the address is never rendered as a link, because a clickable target
  *   invites the reflexive click that consent is supposed to interrupt
  *
@@ -109,7 +125,9 @@ export const UrlElicitation: React.FC<UrlElicitationProps> = ({
     ...props
 }) => {
     const { host, hazards } = inspectUrl(request.url);
-    const unparseable = hazards.some((hazard) => hazard.kind === 'unparseable');
+    const unopenable = hazards.some(
+        (hazard) => hazard.kind === 'unparseable' || hazard.kind === 'unsafe-scheme',
+    );
 
     return (
         <div className={clsx(styles.urlCard, className)} {...props}>
@@ -142,7 +160,7 @@ export const UrlElicitation: React.FC<UrlElicitationProps> = ({
                 <Button
                     size="sm"
                     variant="primary"
-                    disabled={unparseable}
+                    disabled={unopenable}
                     onClick={() => {
                         onOpenUrl(request.url);
                         onRespond?.({ key: request.key, action: 'accept' });
