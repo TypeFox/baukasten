@@ -507,6 +507,13 @@ export function Select<T = string>(props: SelectProps<T>) {
         [isControlled, onChange, closeDropdown, multiple, currentValues],
     );
 
+    // Opened by keyboard, the list starts on the selected option, as a listbox should.
+    const openFromKeyboard = useCallback(() => {
+        setIsOpen(true);
+        const selected = selectedOption ? filteredOptions.indexOf(selectedOption) : -1;
+        setHighlightedIndex(Math.max(0, selected));
+    }, [filteredOptions, selectedOption]);
+
     // Keyboard navigation for trigger
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent) => {
@@ -515,9 +522,10 @@ export function Select<T = string>(props: SelectProps<T>) {
             switch (e.key) {
                 case 'Enter':
                 case ' ':
+                    // Prevented, so the button's native click doesn't toggle it back.
                     if (!isOpen) {
                         e.preventDefault();
-                        setIsOpen(true);
+                        openFromKeyboard();
                     } else if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
                         e.preventDefault();
                         selectOption(filteredOptions[highlightedIndex]);
@@ -534,7 +542,7 @@ export function Select<T = string>(props: SelectProps<T>) {
                 case 'ArrowDown':
                     e.preventDefault();
                     if (!isOpen) {
-                        setIsOpen(true);
+                        openFromKeyboard();
                     } else {
                         const nextIndex = Math.min(
                             highlightedIndex + 1,
@@ -580,7 +588,15 @@ export function Select<T = string>(props: SelectProps<T>) {
                     break;
             }
         },
-        [disabled, isOpen, highlightedIndex, filteredOptions, closeDropdown, selectOption],
+        [
+            disabled,
+            isOpen,
+            highlightedIndex,
+            filteredOptions,
+            closeDropdown,
+            selectOption,
+            openFromKeyboard,
+        ],
     );
 
     // Keyboard navigation for search input (no space/enter to select)
@@ -672,7 +688,6 @@ export function Select<T = string>(props: SelectProps<T>) {
                     isOpen,
                 })}
                 disabled={disabled}
-                onKeyDown={handleKeyDown}
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
                 // A generic name only when nothing else names the control: it
@@ -683,7 +698,9 @@ export function Select<T = string>(props: SelectProps<T>) {
                     (id === undefined && ariaLabelledBy === undefined ? 'Select' : undefined)
                 }
                 aria-labelledby={ariaLabelledBy}
-                {...getReferenceProps()}
+                // Through getReferenceProps, which merges it with useClick's own
+                // onKeyDown; a plain prop before the spread was replaced by it.
+                {...getReferenceProps({ onKeyDown: handleKeyDown })}
             >
                 <span className={selectOptionClassName}>
                     {hasMultipleValues ? (
