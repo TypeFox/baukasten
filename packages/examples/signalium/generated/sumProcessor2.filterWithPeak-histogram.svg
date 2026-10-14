@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="800" height="400" viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg">
+    <style>
+        .bar { fill: #4a90e2; }
+        .axis { stroke: #333; stroke-width: 2; }
+        .label { font-family: Arial; font-size: 14px; }
+    </style>
+    
+    <!-- Draw bars -->
+    <rect class="bar" x="40" y="136" width="5.625" height="224" />
+    <rect class="bar" x="47.625" y="136.0052876036514" width="5.625" height="223.9947123963486" />
+    <rect class="bar" x="55.25" y="136.02989825118738" width="5.625" height="223.97010174881262" />
+    <rect class="bar" x="62.875" y="136.08236902103275" width="5.625" height="223.91763097896725" />
+    <rect class="bar" x="70.5" y="136.16905681344474" width="5.625" height="223.83094318655526" />
+    <rect class="bar" x="78.125" y="136.2952889241933" width="5.625" height="223.7047110758067" />
+    <rect class="bar" x="85.75" y="136.46574778354406" width="5.625" height="223.53425221645594" />
+    <rect class="bar" x="93.375" y="136.68466155101186" width="5.625" height="223.31533844898814" />
+    <rect class="bar" x="101" y="136.95591564847646" width="5.625" height="223.04408435152354" />
+    <rect class="bar" x="108.625" y="137.28312484694482" width="5.625" height="222.71687515305518" />
+    <rect class="bar" x="116.25" y="137.66968309473353" width="5.625" height="222.33031690526647" />
+    <rect class="bar" x="123.875" y="138.1187996814116" width="5.625" height="221.8812003185884" />
+    <rect class="bar" x="131.5" y="138.63352647823706" width="5.625" height="221.36647352176294" />
+    <rect class="bar" x="139.125" y="139.21677906730608" width="5.625" height="220.78322093269392" />
+    <rect class="bar" x="146.75" y="139.87135352421922" width="5.625" height="220.12864647578078" />
+    <rect class="bar" x="154.375" y="140.59994001275493" width="5.625" height="219.40005998724507" />
+    <rect class="bar" x="162" y="141.40513398060182" width="5.625" height="218.59486601939818" />
+    <rect class="bar" x="169.625" y="142.2894455103999" width="5.625" height="217.7105544896001" />
+    <rect class="bar" x="177.25" y="143.25530722572583" width="5.625" height="216.74469277427417" />
+    <rect class="bar" x="184.875" y="144.30508104673206" width="5.625" height="215.69491895326794" />
+    <rect class="bar" x="192.5" y="145.44106401706486" width="5.625" height="214.55893598293514" />
+    <rect class="bar" x="200.125" y="146.66549337161374" width="5.625" height="213.33450662838626" />
+    <rect class="bar" x="207.75" y="147.98055097679253" width="5.625" height="212.01944902320747" />
+    <rect class="bar" x="215.375" y="149.38836724704768" width="5.625" height="210.61163275295232" />
+    <rect class="bar" x="223" y="150.89102462023789" width="5.625" height="209.10897537976211" />
+    <rect class="bar" x="230.625" y="152.33600077953855" width="5.625" height="207.66399922046145" />
+    <rect class="bar" x="238.25" y="153.4917544670212" width="5.625" height="206.5082455329788" />
+    <rect class="bar" x="245.875" y="154.30518256921917" width="5.625" height="205.69481743078083" />
+    <rect class="bar" x="253.5" y="154.745071408811" width="5.625" height="205.254928591189" />
+    <rect class="bar" x="261.125" y="154.78863642581666" width="5.625" height="205.21136357418334" />
+    <rect class="bar" x="268.75" y="154.41781677610072" width="5.625" height="205.58218322389928" />
+    <rect class="bar" x="276.375" y="153.6176172082145" width="5.625" height="206.3823827917855" />
+    <rect class="bar" x="284" y="152.3752074937662" width="5.625" height="207.6247925062338" />
+    <rect class="bar" x="291.625" y="150.67937421195478" width="5.625" height="209.32062578804522" />
+    <rect class="bar" x="299.25" y="148.52016045943998" width="5.625" height="211.47983954056002" />
+    <rect class="bar" x="306.875" y="145.8886155737588" width="5.625" height="214.1113844262412" />
+    <rect class="bar" x="314.5" y="142.7766138003185" width="5.625" height="217.2233861996815" />
+    <rect class="bar" x="322.125" y="139.1767184820684" width="5.625" height="220.8232815179316" />
+    <rect class="bar" x="329.75" y="135.08207757899106" width="5.625" height="224.91792242100894" />
+    <rect class="bar" x="337.375" y="130.48634148918993" width="5.625" height="229.51365851081007" />
+    <rect class="bar" x="345" y="125.38359719605546" width="5.625" height="234.61640280394454" />
+    <rect class="bar" x="352.625" y="137.1581436561815" width="5.625" height="222.8418563438185" />
+    <rect class="bar" x="360.25" y="148.42880423398768" width="5.625" height="211.57119576601232" />
+    <rect class="bar" x="367.875" y="159.20461573563173" width="5.625" height="200.79538426436827" />
+    <rect class="bar" x="375.5" y="169.49505449769924" width="5.625" height="190.50494550230076" />
+    <rect class="bar" x="383.125" y="179.31010373291411" width="5.625" height="180.68989626708589" />
+    <rect class="bar" x="390.75" y="188.66033722664983" width="5.625" height="171.33966277335017" />
+    <rect class="bar" x="398.375" y="197.55702536860952" width="5.625" height="162.44297463139048" />
+    <rect class="bar" x="406" y="206.0122725572863" width="5.625" height="153.9877274427137" />
+    <rect class="bar" x="413.625" y="214.03920018017072" width="5.625" height="145.96079981982928" />
+    <rect class="bar" x="421.25" y="221.65219860160818" width="5.625" height="138.34780139839182" />
+    <rect class="bar" x="428.875" y="228.8672892404137" width="5.625" height="131.1327107595863" />
+    <rect class="bar" x="436.5" y="235.7026746625597" width="5.625" height="124.2973253374403" />
+    <rect class="bar" x="444.125" y="242.17964113299928" width="5.625" height="117.8203588670007" />
+    <rect class="bar" x="451.75" y="248.32421884331688" width="5.625" height="111.67578115668312" />
+    <rect class="bar" x="459.375" y="254.17088955990846" width="5.625" height="105.82911044009153" />
+    <rect class="bar" x="467" y="259.7760493547034" width="5.625" height="100.22395064529663" />
+    <rect class="bar" x="474.625" y="265.3745599175653" width="5.625" height="94.62544008243472" />
+    <rect class="bar" x="482.25" y="271.12229429873344" width="5.625" height="88.87770570126654" />
+    <rect class="bar" x="489.875" y="277.02055418495263" width="5.625" height="82.97944581504737" />
+    <rect class="bar" x="497.5" y="283.070630074338" width="5.625" height="76.929369925662" />
+    <rect class="bar" x="505.125" y="289.27380155980796" width="5.625" height="70.72619844019204" />
+    <rect class="bar" x="512.75" y="295.6313376007498" width="5.625" height="64.3686623992502" />
+    <rect class="bar" x="520.375" y="302.14449678359114" width="5.625" height="57.85550321640885" />
+    <rect class="bar" x="528" y="308.8145275719011" width="5.625" height="51.1854724280989" />
+    <rect class="bar" x="535.625" y="315.6426685466015" width="5.625" height="44.357331453398494" />
+    <rect class="bar" x="543.25" y="322.6301486368263" width="5.625" height="37.369851363173716" />
+    <rect class="bar" x="550.875" y="329.77818734193147" width="5.625" height="30.2218126580685" />
+    <rect class="bar" x="558.5" y="337.0879949451236" width="5.625" height="22.91200505487638" />
+    <rect class="bar" x="566.125" y="344.56077271914245" width="5.625" height="15.439227280857562" />
+    <rect class="bar" x="573.75" y="352.1977131244061" width="5.625" height="7.802286875593904" />
+    <rect class="bar" x="581.375" y="360" width="5.625" height="0" />
+    <rect class="bar" x="589" y="360" width="5.625" height="0" />
+    <rect class="bar" x="596.625" y="360" width="5.625" height="0" />
+    <rect class="bar" x="604.25" y="360" width="5.625" height="0" />
+    <rect class="bar" x="611.875" y="360" width="5.625" height="0" />
+    <rect class="bar" x="619.5" y="360" width="5.625" height="0" />
+    <rect class="bar" x="627.125" y="360" width="5.625" height="0" />
+    <rect class="bar" x="634.75" y="360" width="5.625" height="0" />
+    <rect class="bar" x="642.375" y="360" width="5.625" height="0" />
+    <rect class="bar" x="650" y="360" width="5.625" height="0" />
+    <rect class="bar" x="657.625" y="360" width="5.625" height="0" />
+    <rect class="bar" x="665.25" y="360" width="5.625" height="0" />
+    <rect class="bar" x="672.875" y="360" width="5.625" height="0" />
+    <rect class="bar" x="680.5" y="360" width="5.625" height="0" />
+    <rect class="bar" x="688.125" y="360" width="5.625" height="0" />
+    <rect class="bar" x="695.75" y="360" width="5.625" height="0" />
+    <rect class="bar" x="703.375" y="360" width="5.625" height="0" />
+    <rect class="bar" x="711" y="360" width="5.625" height="0" />
+    <rect class="bar" x="718.625" y="360" width="5.625" height="0" />
+    <rect class="bar" x="726.25" y="360" width="5.625" height="0" />
+    <rect class="bar" x="733.875" y="360" width="5.625" height="0" />
+    <rect class="bar" x="741.5" y="360" width="5.625" height="0" />
+    <rect class="bar" x="749.125" y="360" width="5.625" height="0" />
+    <rect class="bar" x="756.75" y="360" width="5.625" height="0" />
+    <rect class="bar" x="764.375" y="360" width="5.625" height="0" />
+    <rect class="bar" x="772" y="360" width="5.625" height="0" />
+    <rect class="bar" x="779.625" y="360" width="5.625" height="0" />
+    <rect class="bar" x="787.25" y="360" width="5.625" height="0" />
+    <rect class="bar" x="794.875" y="360" width="5.625" height="0" />
+    <rect class="bar" x="802.5" y="360" width="5.625" height="0" />
+    <rect class="bar" x="810.125" y="360" width="5.625" height="0" />
+    <rect class="bar" x="817.75" y="360" width="5.625" height="0" />
+    <rect class="bar" x="825.375" y="360" width="5.625" height="0" />
+    <rect class="bar" x="833" y="360" width="5.625" height="0" />
+    <rect class="bar" x="840.625" y="360" width="5.625" height="0" />
+    <rect class="bar" x="848.25" y="360" width="5.625" height="0" />
+    <rect class="bar" x="855.875" y="360" width="5.625" height="0" />
+    <rect class="bar" x="863.5" y="360" width="5.625" height="0" />
+    <rect class="bar" x="871.125" y="360" width="5.625" height="0" />
+    <rect class="bar" x="878.75" y="360" width="5.625" height="0" />
+    <rect class="bar" x="886.375" y="360" width="5.625" height="0" />
+    <rect class="bar" x="894" y="360" width="5.625" height="0" />
+    <rect class="bar" x="901.625" y="360" width="5.625" height="0" />
+    <rect class="bar" x="909.25" y="360" width="5.625" height="0" />
+    <rect class="bar" x="916.875" y="360" width="5.625" height="0" />
+    <rect class="bar" x="924.5" y="360" width="5.625" height="0" />
+    <rect class="bar" x="932.125" y="360" width="5.625" height="0" />
+    <rect class="bar" x="939.75" y="360" width="5.625" height="0" />
+    <rect class="bar" x="947.375" y="360" width="5.625" height="0" />
+    <rect class="bar" x="955" y="360" width="5.625" height="0" />
+    <rect class="bar" x="962.625" y="360" width="5.625" height="0" />
+    <rect class="bar" x="970.25" y="360" width="5.625" height="0" />
+    <rect class="bar" x="977.875" y="360" width="5.625" height="0" />
+    <rect class="bar" x="985.5" y="360" width="5.625" height="0" />
+    <rect class="bar" x="993.125" y="360" width="5.625" height="0" />
+    <rect class="bar" x="1000.75" y="360" width="5.625" height="0" />
+    <rect class="bar" x="1008.375" y="360" width="5.625" height="0" />
+    
+    <!-- Draw axes -->
+    <line class="axis" x1="40" y1="360" x2="760" y2="360" />
+    <line class="axis" x1="40" y1="40" x2="40" y2="360" />
+    
+    <!-- Add labels -->
+    <text class="label" x="400" y="390" text-anchor="middle">Frequency Bins</text>
+    <text class="label" x="20" y="200" text-anchor="middle" transform="rotate(-90, 20, 200)">Amplitude</text>
+    <text class="label" x="400" y="30" text-anchor="middle">sumProcessor2.filterWithPeak</text>
+</svg>

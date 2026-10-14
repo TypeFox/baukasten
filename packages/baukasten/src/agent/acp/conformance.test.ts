@@ -202,8 +202,7 @@ export const _receivesUrlElicitation: AcpUrlElicitation = {} as Variant<
  * to an elicitation and to a permission request are what goes the other way.
  */
 
-export const _sendsElicitationResponse: CreateElicitationResponse =
-    {} as AcpElicitationResponse;
+export const _sendsElicitationResponse: CreateElicitationResponse = {} as AcpElicitationResponse;
 export const _sendsPermissionResponse: RequestPermissionResponse =
     {} as AcpRequestPermissionResponse;
 
@@ -410,7 +409,10 @@ describe('the coverage records', () => {
         for (const [name, handling] of Object.entries(SESSION_UPDATES)) {
             if (handling.status !== 'ignored') continue;
 
-            const reason = handling.because.trim().toLowerCase().replace(/[.!]+$/, '');
+            const reason = handling.because
+                .trim()
+                .toLowerCase()
+                .replace(/[.!]+$/, '');
             expect(placeholders, `${name} is ignored without a reason`).not.toContain(reason);
         }
     });

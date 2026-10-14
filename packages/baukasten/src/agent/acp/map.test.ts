@@ -404,15 +404,18 @@ describe('updates that are not transcript entries', () => {
 
 describe('permission requests', () => {
     it('maps a tool call and its options onto an approval', () => {
-        const approval = toApprovalRequest({
-            sessionId: 's1',
-            toolCall: { toolCallId: 'call_1', title: 'Delete file' },
-            options: [
-                { optionId: 'o1', name: 'Allow', kind: 'allow_once' },
-                { optionId: 'o2', name: 'Always allow', kind: 'allow_always' },
-                { optionId: 'o3', name: 'Reject', kind: 'reject_once' },
-            ],
-        }, 5);
+        const approval = toApprovalRequest(
+            {
+                sessionId: 's1',
+                toolCall: { toolCallId: 'call_1', title: 'Delete file' },
+                options: [
+                    { optionId: 'o1', name: 'Allow', kind: 'allow_once' },
+                    { optionId: 'o2', name: 'Always allow', kind: 'allow_always' },
+                    { optionId: 'o3', name: 'Reject', kind: 'reject_once' },
+                ],
+            },
+            5,
+        );
 
         // Identified by the request; linked to the call.
         expect(approval.id).toBe('5');
@@ -425,11 +428,14 @@ describe('permission requests', () => {
     });
 
     it("never sets severity, which is the application's call", () => {
-        const approval = toApprovalRequest({
-            sessionId: 's1',
-            toolCall: { toolCallId: 'call_1', title: 'rm -rf' },
-            options: [],
-        }, 5);
+        const approval = toApprovalRequest(
+            {
+                sessionId: 's1',
+                toolCall: { toolCallId: 'call_1', title: 'rm -rf' },
+                options: [],
+            },
+            5,
+        );
 
         expect(approval.severity).toBeUndefined();
     });
@@ -624,9 +630,9 @@ describe('file changes', () => {
     });
 
     it('is empty for a call that changed no files', () => {
-        expect(toSessionChanges({ sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'Read' })).toEqual(
-            [],
-        );
+        expect(
+            toSessionChanges({ sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'Read' }),
+        ).toEqual([]);
     });
 
     it('recognises a diff by its payload, not its tag alone', () => {
@@ -788,15 +794,18 @@ describe('a permission request that names only its call', () => {
 
 describe('the tool name a standing permission keys on', () => {
     it('comes from the call’s programmatic name when the agent sends one', () => {
-        const approval = toApprovalRequest({
-            sessionId: 's1',
-            toolCall: {
-                toolCallId: 'call_1',
-                name: 'write_file',
-                title: 'Write src/a.ts',
+        const approval = toApprovalRequest(
+            {
+                sessionId: 's1',
+                toolCall: {
+                    toolCallId: 'call_1',
+                    name: 'write_file',
+                    title: 'Write src/a.ts',
+                },
+                options: [],
             },
-            options: [],
-        }, 5);
+            5,
+        );
 
         expect(approval.toolName).toBe('write_file');
     });
@@ -804,11 +813,14 @@ describe('the tool name a standing permission keys on', () => {
     it('is absent when the agent omits it, so a standing grant degrades to once', () => {
         // The title is a sentence that changes per call; scoping a persistent
         // grant to it would be worse than not persisting at all.
-        const approval = toApprovalRequest({
-            sessionId: 's1',
-            toolCall: { toolCallId: 'call_1', title: 'Write src/a.ts' },
-            options: [],
-        }, 5);
+        const approval = toApprovalRequest(
+            {
+                sessionId: 's1',
+                toolCall: { toolCallId: 'call_1', title: 'Write src/a.ts' },
+                options: [],
+            },
+            5,
+        );
 
         expect(approval.toolName).toBeUndefined();
     });

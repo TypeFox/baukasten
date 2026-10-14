@@ -1,0 +1,41 @@
+{
+  "name": "sprotty-webview",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "build:vscode": "tsc -b && vite build --outDir dist --base ./",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.0.13",
+    "@xyflow/react": "^12.5.3",
+    "graphviz-react": "^1.2.5",
+    "langium-ast-helper": "^0.1.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "signalium-interpreter": "0.1.0",
+    "vscode-messenger-webview": "^0.5.1",
+    "elkjs": "^0.8.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "@tailwindcss/postcss": "^4.0.13",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.21",
+    "eslint": "^9.21.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.19",
+    "globals": "^15.15.0",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^4.0.13",
+    "typescript": "~5.7.2",
+    "typescript-eslint": "^8.24.1",
+    "vite": "^6.2.0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+    "projectName": "Signalium",
+    "languages": [{
+        "id": "signalium",
+        "grammar": "src/language/signalium.langium",
+        "fileExtensions": [".sig"],
+        "textMate": {
+            "out": "syntaxes/signalium.tmLanguage.json"
+        },
+        "monarch": {
+            "out": "src/syntaxes/signalium.monarch.ts"
+        }
+    }],
+    "out": "src/language/generated"
+}
