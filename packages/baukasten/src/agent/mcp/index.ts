@@ -24,6 +24,7 @@ export type {
     McpIcon,
     McpInputRequest,
     McpInputRequiredResult,
+    McpInputResponse,
     McpOtherInputRequest,
     McpListPromptsResult,
     McpListResourcesResult,
@@ -34,6 +35,7 @@ export type {
     McpProtocolError,
     McpResource,
     McpResourceTemplate,
+    McpRetryParams,
     McpTool,
 } from './protocol';
 
@@ -46,6 +48,7 @@ export {
     toMentionItem,
     toProtocolError,
     toRequestState,
+    toRetryParams,
     toTemplateMentionItem,
     toToolInvocation,
     toToolOutput,

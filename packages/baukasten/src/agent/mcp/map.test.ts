@@ -18,6 +18,7 @@ import {
     toMentionItem,
     toProtocolError,
     toRequestState,
+    toRetryParams,
     toToolInvocation,
     toToolResult,
 } from './map';
@@ -265,6 +266,72 @@ describe('tool results', () => {
         const [entry] = state.entries;
         expect(isToolEntry(entry) && entry.tool.status).toBe('completed');
         expect(isToolEntry(entry) && entry.tool.output).toEqual([{ type: 'text', text: 'ok' }]);
+    });
+});
+
+describe('the retry', () => {
+    const result: McpInputRequiredResult = {
+        resultType: 'input_required',
+        inputRequests: {
+            github_login: {
+                method: 'elicitation/create',
+                params: { mode: 'form', message: 'Your username?', requestedSchema: {} },
+            },
+            authorize: {
+                method: 'elicitation/create',
+                params: { mode: 'url', message: 'Sign in', url: 'https://example.com' },
+            },
+        },
+        requestState: 'eyJsb2NhdGlvbiI6Ik5ldyBZb3JrIn0',
+    };
+
+    it('answers every request by key and echoes the state exactly', () => {
+        expect(
+            toRetryParams(result, [
+                { key: 'github_login', action: 'accept', content: { name: 'octocat' } },
+                { key: 'authorize', action: 'accept' },
+            ]),
+        ).toEqual({
+            inputResponses: {
+                github_login: { action: 'accept', content: { name: 'octocat' } },
+                authorize: { action: 'accept' },
+            },
+            requestState: 'eyJsb2NhdGlvbiI6Ik5ldyBZb3JrIn0',
+        });
+    });
+
+    it('never sends content for a URL request or for anything but an accept', () => {
+        const params = toRetryParams(result, [
+            { key: 'github_login', action: 'decline', content: { name: 'x' } },
+            { key: 'authorize', action: 'accept', content: { leaked: true } },
+        ]);
+
+        expect(params.inputResponses).toEqual({
+            github_login: { action: 'decline' },
+            authorize: { action: 'accept' },
+        });
+    });
+
+    it('sends no requestState when the server sent none, or sent null', () => {
+        const answers = [
+            { key: 'github_login', action: 'cancel' as const },
+            { key: 'authorize', action: 'cancel' as const },
+        ];
+        const stateless: McpInputRequiredResult = {
+            resultType: 'input_required',
+            inputRequests: result.inputRequests,
+        };
+
+        expect(toRetryParams(stateless, answers)).not.toHaveProperty('requestState');
+        expect(
+            toRetryParams({ ...stateless, requestState: null as unknown as string }, answers),
+        ).not.toHaveProperty('requestState');
+    });
+
+    it('refuses to build a retry with an unanswered request', () => {
+        expect(() =>
+            toRetryParams(result, [{ key: 'github_login', action: 'accept', content: {} }]),
+        ).toThrow(/authorize/);
     });
 });
 

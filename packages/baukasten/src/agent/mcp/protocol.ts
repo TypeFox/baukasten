@@ -181,6 +181,20 @@ export interface McpInputRequiredResult {
     readonly requestState?: string;
 }
 
+/** One answer, under the key its request came with. */
+export interface McpInputResponse {
+    readonly action: 'accept' | 'decline' | 'cancel';
+    /** Only on `accept`, and never for a URL request. */
+    readonly content?: unknown;
+}
+
+/** What a retry adds to the original request's params. */
+export interface McpRetryParams {
+    readonly inputResponses: Readonly<Record<string, McpInputResponse>>;
+    /** Echoed exactly, and only if the server sent one. */
+    readonly requestState?: string;
+}
+
 export interface McpCompleteResult {
     readonly resultType?: 'complete';
     readonly content?: readonly unknown[];

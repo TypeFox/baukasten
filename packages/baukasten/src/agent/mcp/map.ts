@@ -11,6 +11,7 @@ import type {
     CommandItem,
     IconSource,
     InputRequest,
+    InputResponse,
     MentionItem,
     ToolError,
     ToolInvocation,
@@ -24,6 +25,8 @@ import type {
     McpIcon,
     McpInputRequest,
     McpInputRequiredResult,
+    McpInputResponse,
+    McpRetryParams,
     McpPrompt,
     McpProtocolError,
     McpResource,
@@ -320,5 +323,53 @@ function toInputRequest(key: string, request: McpInputRequest, server?: ServerId
  * crosses into our types.
  */
 export function toRequestState(result: McpInputRequiredResult): RequestState | undefined {
-    return result.requestState === undefined ? undefined : new RequestState(result.requestState);
+    // `== null`: a null is a server saying "none", not a state to echo back.
+    return result.requestState == null ? undefined : new RequestState(result.requestState);
+}
+
+/**
+ * The params a retry adds, built from the user's answers.
+ *
+ * Spread over the original request's params. Applies the rules every client
+ * would otherwise re-implement: an answer for every request, `requestState`
+ * echoed exactly and only when the server sent one, and no `content` on a URL
+ * request or on anything but an accept.
+ *
+ * Throws if a request has no answer — `InputRequired` always supplies all of
+ * them, so a gap is a wiring mistake, and a retry missing one would only be
+ * asked again.
+ *
+ * @example
+ * ```ts
+ * <InputRequired
+ *   requests={toInputRequests(result)}
+ *   onComplete={(responses) =>
+ *     client.callTool({ ...original, ...toRetryParams(result, responses) })}
+ * />
+ * ```
+ */
+export function toRetryParams(
+    result: McpInputRequiredResult,
+    responses: readonly InputResponse[],
+): McpRetryParams {
+    const requests = result.inputRequests ?? {};
+    const answers = new Map(responses.map((response) => [response.key, response]));
+
+    const missing = Object.keys(requests).filter((key) => !answers.has(key));
+    if (missing.length > 0) {
+        throw new Error(`No answer for input request(s): ${missing.join(', ')}`);
+    }
+
+    const inputResponses: Record<string, McpInputResponse> = {};
+    for (const [key, request] of Object.entries(requests)) {
+        const { action, content } = answers.get(key)!;
+        const isUrl = (request.params as { mode?: unknown } | undefined)?.mode === 'url';
+        inputResponses[key] =
+            action === 'accept' && !isUrl && content !== undefined
+                ? { action, content }
+                : { action };
+    }
+
+    const state = toRequestState(result);
+    return state ? { inputResponses, requestState: state.reveal() } : { inputResponses };
 }
