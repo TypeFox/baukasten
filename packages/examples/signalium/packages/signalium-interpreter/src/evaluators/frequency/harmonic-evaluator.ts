@@ -8,7 +8,7 @@ import { EvaluationContext, SignalSamples } from '../../types.js';
 export class HarmonicObjectEvaluator {
     /**
      * Transform a HarmonicObject into a time-domain signal
-     * 
+     *
      * @param harmonicObject The HarmonicObject AST node
      * @param context The evaluation context
      * @returns The value at the specified time
@@ -28,7 +28,7 @@ export class HarmonicObjectEvaluator {
 
         // Calculate how many harmonics go to the left and right of base frequency
         const totalHarmonics = harmonicNumber;
-        const rightHarmonics = Math.round((distribution + 1) * totalHarmonics / 2);
+        const rightHarmonics = Math.round(((distribution + 1) * totalHarmonics) / 2);
         const leftHarmonics = totalHarmonics - rightHarmonics;
 
         // Add harmonics to the right (higher frequencies)
@@ -59,7 +59,7 @@ export class HarmonicObjectEvaluator {
 
     /**
      * Generate samples for a HarmonicObject over a time range
-     * 
+     *
      * @param harmonicObject The HarmonicObject to evaluate
      * @param startTime The start time
      * @param endTime The end time
@@ -72,7 +72,7 @@ export class HarmonicObjectEvaluator {
         startTime: number,
         endTime: number,
         sampleCount: number,
-        context: Omit<EvaluationContext, 'time'>
+        context: Omit<EvaluationContext, 'time'>,
     ): SignalSamples {
         const times: number[] = [];
         const values: number[] = [];
@@ -85,7 +85,7 @@ export class HarmonicObjectEvaluator {
             // Create a context with the current time
             const timeContext: EvaluationContext = {
                 ...context,
-                time
+                time,
             };
 
             values.push(this.evaluateAtTime(harmonicObject, timeContext));
@@ -97,16 +97,20 @@ export class HarmonicObjectEvaluator {
     /**
      * Helper to get a numeric attribute value with a default fallback
      */
-    private getAttributeValue(harmonicObject: HarmonicObject, attributeName: string, defaultValue: number, context: EvaluationContext): number {
-        const attribute = harmonicObject.attributes.find(attr => attr.name === attributeName);
+    private getAttributeValue(
+        harmonicObject: HarmonicObject,
+        attributeName: string,
+        defaultValue: number,
+        context: EvaluationContext,
+    ): number {
+        const attribute = harmonicObject.attributes.find((attr) => attr.name === attributeName);
         if (!attribute) {
             return defaultValue;
         }
 
-        if(attribute.value) {
+        if (attribute.value) {
             return attribute.value;
-        }
-        else if (attribute.control) {
+        } else if (attribute.control) {
             // get the value from the control
             const control = context.controls[attribute.control.$refText];
             return control ?? defaultValue;
@@ -114,4 +118,4 @@ export class HarmonicObjectEvaluator {
 
         return defaultValue;
     }
-} 
+}

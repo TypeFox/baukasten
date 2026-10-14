@@ -90,4 +90,4 @@ export class ControlNode implements SignalNode {
     getDefaultValue(): number {
         return this.defaultValue;
     }
-} 
+}

@@ -52,7 +52,11 @@ export function App() {
 
     return (
         <div className="patch-view">
-            <Toolbar file={fileName(document.uri)} playback={playback} onChange={onPlaybackChange} />
+            <Toolbar
+                file={fileName(document.uri)}
+                playback={playback}
+                onChange={onPlaybackChange}
+            />
             <main className="patch-canvas">
                 <ReactFlowProvider>
                     <PatchFlow

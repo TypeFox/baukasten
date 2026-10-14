@@ -9,47 +9,35 @@
             "name": "Run Extension",
             "type": "extensionHost",
             "request": "launch",
-            "args": [
-                "--extensionDevelopmentPath=${workspaceFolder}"
-            ],
+            "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
             "sourceMaps": true,
-            "outFiles": [
-                "${workspaceFolder}/out/**/*.js"
-            ]
+            "outFiles": ["${workspaceFolder}/out/**/*.cjs"],
+            "preLaunchTask": "Build signalium"
         },
         {
             "name": "Attach to Language Server",
             "type": "node",
             "port": 6009,
             "request": "attach",
-            "skipFiles": [
-                "<node_internals>/**"
-            ],
+            "skipFiles": ["<node_internals>/**"],
             "sourceMaps": true,
-            "outFiles": [
-                "${workspaceFolder}/out/**/*.js",
-                "${workspaceFolder}/node_modules/langium"
-            ]
+            "outFiles": ["${workspaceFolder}/out/**/*.cjs"]
         },
         {
             "name": "Debug Generate Command",
             "type": "node",
             "request": "launch",
-            "skipFiles": [
-                "<node_internals>/**"
-            ],
+            "skipFiles": ["<node_internals>/**"],
             "program": "${workspaceFolder}/bin/cli.js",
             "args": [
                 "generate",
-                "${workspaceFolder}/example/test.sig",
+                "${workspaceFolder}/samples/harmonics.sig",
                 "-d",
                 "${workspaceFolder}/generated"
             ],
             "sourceMaps": true,
-            "outFiles": [
-                "${workspaceFolder}/out/**/*.js"
-            ],
-            "preLaunchTask": "npm: build",
+            "outFiles": ["${workspaceFolder}/out/**/*.js"],
+            "preLaunchTask": "Build signalium",
             "runtimeExecutable": "node"
         }
     ]

@@ -7,8 +7,9 @@ out/
 src/language/generated/
 syntaxes/
 build/
+# Written by the CLI's generate and watch commands
+generated/
 .DS_Store
 dist/
 package-lock.json
 yarn.lock
-package-lock.json

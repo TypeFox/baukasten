@@ -2,7 +2,12 @@
  * Types for the Signalium Interpreter
  */
 
-import type { Control, Processor, Screen, SignalGenerator } from '../../../src/language/generated/ast.js';
+import type {
+    Control,
+    Processor,
+    Screen,
+    SignalGenerator,
+} from '../../../src/language/generated/ast.js';
 
 /**
  * Signal value provider function
@@ -62,10 +67,10 @@ export interface ProcessorOutputRef {
  */
 export function isProcessorOutputRef(obj: unknown): obj is ProcessorOutputRef {
     return (
-        typeof obj === 'object' && 
-        obj !== null && 
-        'node' in obj && 
-        'output' in obj && 
+        typeof obj === 'object' &&
+        obj !== null &&
+        'node' in obj &&
+        'output' in obj &&
         typeof (obj as ProcessorOutputRef).output === 'string'
     );
 }
@@ -83,7 +88,12 @@ export interface InputCapableNode extends SignalNode {
  */
 export interface IProcessorNode extends SignalNode, InputCapableNode {
     getValue(time: number, outputName?: string): number;
-    getSamples(startTime: number, endTime: number, sampleCount: number, outputName?: string): SignalSamples;
+    getSamples(
+        startTime: number,
+        endTime: number,
+        sampleCount: number,
+        outputName?: string,
+    ): SignalSamples;
     hasOutput(outputName: string): boolean;
     getOutputNames(): string[];
     getInputNames(): string[];
@@ -121,6 +131,6 @@ export interface InterpreterResult {
         nodeName: string,
         startTime?: number,
         endTime?: number,
-        sampleCount?: number
+        sampleCount?: number,
     ): SignalSamples | null;
-} 
+}

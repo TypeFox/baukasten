@@ -1,12 +1,14 @@
 {
     "projectName": "Signalium",
-    "languages": [{
-        "id": "signalium",
-        "grammar": "src/language/signalium.langium",
-        "fileExtensions": [".sig"],
-        "textMate": {
-            "out": "syntaxes/signalium.tmLanguage.json"
+    "languages": [
+        {
+            "id": "signalium",
+            "grammar": "src/language/signalium.langium",
+            "fileExtensions": [".sig"],
+            "textMate": {
+                "out": "syntaxes/signalium.tmLanguage.json"
+            }
         }
-    }],
+    ],
     "out": "src/language/generated"
 }

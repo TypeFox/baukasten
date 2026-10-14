@@ -77,7 +77,8 @@ export function Toolbar({
                             value={playback[key]}
                             onChange={(event) => {
                                 const value = Number(event.target.value);
-                                if (Number.isFinite(value) && value >= min) onChange({ [key]: value });
+                                if (Number.isFinite(value) && value >= min)
+                                    onChange({ [key]: value });
                             }}
                         />
                     </Label>

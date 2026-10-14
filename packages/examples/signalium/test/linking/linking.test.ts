@@ -30,7 +30,7 @@ const patch = `
 `;
 
 describe('linking', () => {
-    test("resolves a link to the processor input it names", async () => {
+    test('resolves a link to the processor input it names', async () => {
         const document = await parse(patch);
         const [into] = document.parseResult.value.elements.filter(isLink);
 
@@ -39,7 +39,7 @@ describe('linking', () => {
         expect(into.target.parent?.element.ref?.name).toBe('vca');
     });
 
-    test("resolves a link from the processor output it names", async () => {
+    test('resolves a link from the processor output it names', async () => {
         const document = await parse(patch);
         const [, out] = document.parseResult.value.elements.filter(isLink);
 
@@ -55,7 +55,9 @@ describe('linking', () => {
         expect(isBinaryExpression(output)).toBe(true);
         const references = isBinaryExpression(output) ? [output.left, output.right] : [];
         expect(
-            references.map((node) => (isInputReference(node) ? node.variable.ref?.name : undefined)),
+            references.map((node) =>
+                isInputReference(node) ? node.variable.ref?.name : undefined,
+            ),
         ).toEqual(['signal', 'gain']);
     });
 

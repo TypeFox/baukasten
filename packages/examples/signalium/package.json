@@ -1,7 +1,8 @@
 {
     "name": "signalium",
-    "description": "Please enter a brief description here",
+    "description": "Signalium, a small language for signal patches, as a VS Code extension: Langium language server, live patch view, and the testbed for Baukasten's agent components.",
     "version": "0.0.1",
+    "private": true,
     "files": [
         "bin",
         "out",
@@ -54,14 +55,10 @@
         "vite": "^6.4.4",
         "vitest": "~4.0.18"
     },
-    "volta": {
-        "node": "18.19.1",
-        "npm": "10.2.4"
-    },
-    "displayName": "signalium",
+    "displayName": "Signalium",
     "engines": {
         "vscode": "^1.91.0",
-        "node": ">=18.0.0"
+        "node": ">=20.0.0"
     },
     "categories": [
         "Programming Languages"

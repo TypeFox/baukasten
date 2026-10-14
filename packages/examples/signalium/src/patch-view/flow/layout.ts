@@ -71,7 +71,9 @@ function toElkNode(node: PatchNode): ElkNode {
 function staggerLastLayer(graph: ElkNode, screens: ReadonlySet<string>): void {
     const MARGIN_X = 40;
     const children = graph.children ?? [];
-    const lastX = Math.max(...children.filter((node) => screens.has(node.id)).map((node) => node.x!));
+    const lastX = Math.max(
+        ...children.filter((node) => screens.has(node.id)).map((node) => node.x!),
+    );
     const lastLayer = children.filter((node) => node.x === lastX).sort((a, b) => a.y! - b.y!);
 
     lastLayer.slice(1, Math.floor(lastLayer.length / 2) + 1).forEach((node, index) => {
@@ -96,7 +98,10 @@ export async function layoutFlow(flow: PatchFlow): Promise<PatchFlow> {
     };
 
     const laidOut = await elk.layout(graph);
-    staggerLastLayer(laidOut, new Set(flow.nodes.filter((n) => n.type === 'screen').map((n) => n.id)));
+    staggerLastLayer(
+        laidOut,
+        new Set(flow.nodes.filter((n) => n.type === 'screen').map((n) => n.id)),
+    );
 
     const placed = new Map((laidOut.children ?? []).map((child) => [child.id, child]));
     return {

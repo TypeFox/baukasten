@@ -11,7 +11,13 @@ export function ProcessorNode({ data }: NodeProps<ProcessorFlowNode>) {
             <div className="patch-sockets">
                 <div>
                     {inputs.map((input) => (
-                        <Socket key={input} id={input} side="in" label={input} detail={`Input ${input}`} />
+                        <Socket
+                            key={input}
+                            id={input}
+                            side="in"
+                            label={input}
+                            detail={`Input ${input}`}
+                        />
                     ))}
                 </div>
                 <div>

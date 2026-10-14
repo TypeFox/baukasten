@@ -2,11 +2,7 @@
     "compilerOptions": {
         "target": "ES2017",
         "module": "Node16",
-        "lib": [
-            "ESNext",
-            "DOM",
-            "WebWorker"
-        ],
+        "lib": ["ESNext", "DOM", "WebWorker"],
         "sourceMap": true,
         "outDir": "out",
         "strict": true,
@@ -20,13 +16,6 @@
         "rootDir": ".",
         "noEmit": true
     },
-    "include": [
-        "src/**/*.ts",
-        "test/**/*.ts",
-        "packages/**/*.ts"
-    ],
-    "exclude": [
-        "node_modules",
-        "src/patch-view"
-    ]
+    "include": ["src/**/*.ts", "test/**/*.ts", "packages/**/*.ts"],
+    "exclude": ["node_modules", "src/patch-view"]
 }

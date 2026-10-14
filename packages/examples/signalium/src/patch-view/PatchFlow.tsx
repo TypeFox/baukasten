@@ -94,14 +94,21 @@ export function PatchFlow({
                 if (node.type === 'control') {
                     return {
                         ...node,
-                        data: { ...node.data, value: controlValues[node.id], onChange: onControlChange },
+                        data: {
+                            ...node.data,
+                            value: controlValues[node.id],
+                            onChange: onControlChange,
+                        },
                     };
                 }
                 const nodeSamples = samples[node.id];
                 if ((node.type === 'generator' || node.type === 'screen') && nodeSamples) {
                     return {
                         ...node,
-                        data: { ...node.data, samples: windowAt(nodeSamples, currentTime, windowSize) },
+                        data: {
+                            ...node.data,
+                            samples: windowAt(nodeSamples, currentTime, windowSize),
+                        },
                     } as PatchNode;
                 }
                 return node;

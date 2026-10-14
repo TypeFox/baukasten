@@ -19,5 +19,7 @@ package-lock.json
 # vanilla-extract build cache
 *.vanilla.css
 
-# Imported as-is; formatted when it is migrated
-packages/examples/signalium/
+# Written by langium generate (git-ignored in the package)
+packages/examples/signalium/src/language/generated/
+packages/examples/signalium/syntaxes/
+

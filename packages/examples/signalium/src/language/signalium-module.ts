@@ -1,5 +1,12 @@
 import { type Module, inject } from 'langium';
-import { createDefaultModule, createDefaultSharedModule, type DefaultSharedModuleContext, type LangiumServices, type LangiumSharedServices, type PartialLangiumServices } from 'langium/lsp';
+import {
+    createDefaultModule,
+    createDefaultSharedModule,
+    type DefaultSharedModuleContext,
+    type LangiumServices,
+    type LangiumSharedServices,
+    type PartialLangiumServices,
+} from 'langium/lsp';
 import { SignaliumGeneratedModule, SignaliumGeneratedSharedModule } from './generated/module.js';
 import { SignaliumValidator, registerValidationChecks } from './signalium-validator.js';
 import { SignaliumScopeProvider } from './scoping/signalium-scope-provider.js';
@@ -9,28 +16,31 @@ import { SignaliumScopeProvider } from './scoping/signalium-scope-provider.js';
  */
 export type SignaliumAddedServices = {
     validation: {
-        SignaliumValidator: SignaliumValidator
-    }
-}
+        SignaliumValidator: SignaliumValidator;
+    };
+};
 
 /**
  * Union of Langium default services and your custom services - use this as constructor parameter
  * of custom service classes.
  */
-export type SignaliumServices = LangiumServices & SignaliumAddedServices
+export type SignaliumServices = LangiumServices & SignaliumAddedServices;
 
 /**
  * Dependency injection module that overrides Langium default services and contributes the
  * declared custom services. The Langium defaults can be partially specified to override only
  * selected services, while the custom services must be fully specified.
  */
-export const SignaliumModule: Module<SignaliumServices, PartialLangiumServices & SignaliumAddedServices> = {
+export const SignaliumModule: Module<
+    SignaliumServices,
+    PartialLangiumServices & SignaliumAddedServices
+> = {
     validation: {
-        SignaliumValidator: () => new SignaliumValidator()
+        SignaliumValidator: () => new SignaliumValidator(),
     },
     references: {
-        ScopeProvider: (services) => new SignaliumScopeProvider(services)
-    }
+        ScopeProvider: (services) => new SignaliumScopeProvider(services),
+    },
 };
 
 /**
@@ -49,17 +59,14 @@ export const SignaliumModule: Module<SignaliumServices, PartialLangiumServices &
  * @returns An object wrapping the shared services and the language-specific services
  */
 export function createSignaliumServices(context: DefaultSharedModuleContext): {
-    shared: LangiumSharedServices,
-    Signalium: SignaliumServices
+    shared: LangiumSharedServices;
+    Signalium: SignaliumServices;
 } {
-    const shared = inject(
-        createDefaultSharedModule(context),
-        SignaliumGeneratedSharedModule
-    );
+    const shared = inject(createDefaultSharedModule(context), SignaliumGeneratedSharedModule);
     const Signalium = inject(
         createDefaultModule({ shared }),
         SignaliumGeneratedModule,
-        SignaliumModule
+        SignaliumModule,
     );
     shared.ServiceRegistry.register(Signalium);
     registerValidationChecks(Signalium);

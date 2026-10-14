@@ -19,10 +19,10 @@ The Signalium Interpreter consists of several key components:
 
 - **Interpreter Core**: Manages the evaluation pipeline and node connections
 - **Node Evaluators**: Specialized handlers for different node types:
-  - `GeneratorEvaluator`: Creates signal sources (sine, square, etc.)
-  - `ProcessorEvaluator`: Transforms input signals based on expressions
-  - `ScreenEvaluator`: Captures output signals for visualization
-  - `ControlEvaluator`: Provides user-adjustable parameter values
+    - `GeneratorEvaluator`: Creates signal sources (sine, square, etc.)
+    - `ProcessorEvaluator`: Transforms input signals based on expressions
+    - `ScreenEvaluator`: Captures output signals for visualization
+    - `ControlEvaluator`: Provides user-adjustable parameter values
 - **Expression Evaluator**: Calculates mathematical expressions
 - **Sample Cache**: Optimizes performance for visualization and playback
 
@@ -41,9 +41,9 @@ import { SignaliumInterpreter } from 'signalium-interpreter';
 import { deserializeAST } from 'langium-ast-helper';
 
 // Create a signal interpreter with 44.1 kHz sample rate
-const interpreter = new SignaliumInterpreter({ 
-  sampleRate: 44.1,
-  defaultDuration: 1.0  // Default to 1 second of signal
+const interpreter = new SignaliumInterpreter({
+    sampleRate: 44.1,
+    defaultDuration: 1.0, // Default to 1 second of signal
 });
 
 // Parse and interpret a Signalium program
@@ -64,7 +64,13 @@ Processor nodes can have multiple inputs and outputs:
 
 ```typescript
 // Get samples from a specific processor output
-const processorSamples = result.getSamplesForProcessorOutput('processorName', 'outputName', 0, 1, 100);
+const processorSamples = result.getSamplesForProcessorOutput(
+    'processorName',
+    'outputName',
+    0,
+    1,
+    100,
+);
 
 // Check if a processor has a specific output
 const hasOutput = (result.nodes['processorName'] as ProcessorNode).hasOutput('outputName');
@@ -88,8 +94,8 @@ const currentValues = interpreter.getControlValues();
 
 // Set multiple control values at once
 interpreter.setControlValues({
-  control1: 0.5,
-  control2: 0.8
+    control1: 0.5,
+    control2: 0.8,
 });
 ```
 
@@ -109,9 +115,9 @@ The interpreter includes robust error handling:
 
 ```typescript
 try {
-  const result = interpreter.interpret(signaliumModel);
+    const result = interpreter.interpret(signaliumModel);
 } catch (error) {
-  console.error('Interpretation error:', error.message);
+    console.error('Interpretation error:', error.message);
 }
 ```
 
@@ -121,9 +127,9 @@ Fine-tune the interpreter's behavior:
 
 ```typescript
 const interpreter = new SignaliumInterpreter({
-  sampleRate: 48.0, // 48 kHz sampling rate
-  defaultDuration: 5.0, // 5 seconds default duration
-  debug: true, // Enable detailed logging
+    sampleRate: 48.0, // 48 kHz sampling rate
+    defaultDuration: 5.0, // 5 seconds default duration
+    debug: true, // Enable detailed logging
 });
 ```
 

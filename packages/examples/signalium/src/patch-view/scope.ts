@@ -74,7 +74,8 @@ export function drawScope(
     const { values, times, currentIndex } = window;
     const [min, max] = range(values);
     const x = (index: number) => (index / (values.length - 1)) * width;
-    const y = (value: number) => height - (((value - min) / (max - min)) * height * 0.8 + height * 0.1);
+    const y = (value: number) =>
+        height - (((value - min) / (max - min)) * height * 0.8 + height * 0.1);
 
     context.strokeStyle = colors.signal;
     context.lineWidth = 2;
@@ -103,7 +104,11 @@ export function drawScope(
         context.fillText(max.toFixed(2), 4, 12);
         context.fillText(min.toFixed(2), 4, height - 4);
         context.textAlign = 'right';
-        context.fillText(`${times[0].toFixed(2)}–${times[times.length - 1].toFixed(2)}s`, width - 4, height - 4);
+        context.fillText(
+            `${times[0].toFixed(2)}–${times[times.length - 1].toFixed(2)}s`,
+            width - 4,
+            height - 4,
+        );
     }
 }
 

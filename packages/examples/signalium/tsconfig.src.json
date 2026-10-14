@@ -2,13 +2,8 @@
     "extends": "./tsconfig.json",
     "compilerOptions": {
         "noEmit": false,
-        "rootDir": "src",
+        "rootDir": "src"
     },
-    "include": [
-      "src/**/*.ts"
-    ],
-    "exclude": [
-      "src/patch-view"
-    ]
-  }
-  
+    "include": ["src/**/*.ts"],
+    "exclude": ["src/patch-view"]
+}

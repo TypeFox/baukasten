@@ -1,7 +1,12 @@
-import { AstUtils, DefaultScopeProvider, ReferenceInfo, Scope } from "langium";
-import { isControl, isExpression, isSourceNode, isTargetNode, isProcessor } from "../generated/ast.js";
-import { SignaliumServices } from "../signalium-module.js";
-
+import { AstUtils, DefaultScopeProvider, ReferenceInfo, Scope } from 'langium';
+import {
+    isControl,
+    isExpression,
+    isSourceNode,
+    isTargetNode,
+    isProcessor,
+} from '../generated/ast.js';
+import { SignaliumServices } from '../signalium-module.js';
 
 export class SignaliumScopeProvider extends DefaultScopeProvider {
     constructor(services: SignaliumServices) {
@@ -9,17 +14,17 @@ export class SignaliumScopeProvider extends DefaultScopeProvider {
     }
 
     override getScope(context: ReferenceInfo): Scope {
-        if(isTargetNode(context.container) && context.container.parent !== undefined) {
-            if(isProcessor(context.container.parent!.element.ref!)) {
+        if (isTargetNode(context.container) && context.container.parent !== undefined) {
+            if (isProcessor(context.container.parent!.element.ref!)) {
                 return this.createScopeForNodes(context.container.parent!.element.ref!.inputs);
             }
         }
-        if(isSourceNode(context.container) && context.container.parent !== undefined) {
-            if(isProcessor(context.container.parent!.element.ref!)) {
+        if (isSourceNode(context.container) && context.container.parent !== undefined) {
+            if (isProcessor(context.container.parent!.element.ref!)) {
                 return this.createScopeForNodes(context.container.parent!.element.ref!.outputs);
             }
         }
-        if(isExpression(context.container)) {
+        if (isExpression(context.container)) {
             // return the inputs of the processor
             const processor = AstUtils.getContainerOfType(context.container, isProcessor);
             const root = AstUtils.getDocument(context.container);

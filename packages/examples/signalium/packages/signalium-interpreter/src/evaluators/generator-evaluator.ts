@@ -122,4 +122,4 @@ export class SignalGeneratorNode implements SignalNode {
     private noise(): number {
         return this.amplitude * (2 * Math.random() - 1);
     }
-} 
+}

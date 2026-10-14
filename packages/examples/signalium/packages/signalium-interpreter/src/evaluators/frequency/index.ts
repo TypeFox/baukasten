@@ -1,1 +1,1 @@
-export * from './harmonic-evaluator.js'; 
+export * from './harmonic-evaluator.js';

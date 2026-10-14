@@ -1,5 +1,14 @@
 import { Expression, isHarmonicObject, Processor } from '../../../../src/language/generated/ast.js';
-import { ControlValues, EvaluationContext, isProcessorOutputRef, SignalNode, SignalSamples, IProcessorNode, ProcessorOutputRef, InputCapableNode } from '../types.js';
+import {
+    ControlValues,
+    EvaluationContext,
+    isProcessorOutputRef,
+    SignalNode,
+    SignalSamples,
+    IProcessorNode,
+    ProcessorOutputRef,
+    InputCapableNode,
+} from '../types.js';
 import { ExpressionEvaluator } from './expression-evaluator.js';
 import { HarmonicObjectEvaluator } from './frequency/harmonic-evaluator.js';
 
@@ -80,7 +89,9 @@ export class ProcessorNode implements IProcessorNode, InputCapableNode {
         }
 
         if (!outputName || !this.outputExpressions[outputName]) {
-            console.warn(`ProcessorNode ${this.name}: getValue called with invalid output name: ${outputName}`);
+            console.warn(
+                `ProcessorNode ${this.name}: getValue called with invalid output name: ${outputName}`,
+            );
             return 0;
         }
 
@@ -99,18 +110,23 @@ export class ProcessorNode implements IProcessorNode, InputCapableNode {
 
         // Debug the input variables and control values
         if (time === 0 || time === 0.5) {
-            console.log(`ProcessorNode ${this.name}: Input variables at time ${time}:`,
+            console.log(
+                `ProcessorNode ${this.name}: Input variables at time ${time}:`,
                 JSON.stringify(variables),
-                'Input keys:', Object.keys(this.inputs),
-                'Control values:', JSON.stringify(this.controlValues),
-                'Output expression:', this.outputExpressions[outputName]);
+                'Input keys:',
+                Object.keys(this.inputs),
+                'Control values:',
+                JSON.stringify(this.controlValues),
+                'Output expression:',
+                this.outputExpressions[outputName],
+            );
         }
 
         // Create evaluation context
         const context: EvaluationContext = {
             time,
             variables,
-            controls: this.controlValues // Use the current control values
+            controls: this.controlValues, // Use the current control values
         };
 
         // Get the output definition
@@ -124,7 +140,10 @@ export class ProcessorNode implements IProcessorNode, InputCapableNode {
 
         // Debug the expression object
         if (time === 0) {
-            console.log(`ProcessorNode ${this.name}: Using expression for output ${outputName}:`, outputDef);
+            console.log(
+                `ProcessorNode ${this.name}: Using expression for output ${outputName}:`,
+                outputDef,
+            );
         }
 
         // Determine how to evaluate based on the output type
@@ -136,7 +155,9 @@ export class ProcessorNode implements IProcessorNode, InputCapableNode {
 
                 // Debug the output for the first few samples
                 if (time === 0 || time === 0.5) {
-                    console.log(`ProcessorNode ${this.name}: HarmonicObject output ${outputName} = ${result} at time ${time}`);
+                    console.log(
+                        `ProcessorNode ${this.name}: HarmonicObject output ${outputName} = ${result} at time ${time}`,
+                    );
                 }
 
                 return result;
@@ -146,13 +167,18 @@ export class ProcessorNode implements IProcessorNode, InputCapableNode {
 
                 // Debug the output for the first few samples
                 if (time === 0 || time === 0.5) {
-                    console.log(`ProcessorNode ${this.name}: Expression output ${outputName} = ${result} at time ${time}`);
+                    console.log(
+                        `ProcessorNode ${this.name}: Expression output ${outputName} = ${result} at time ${time}`,
+                    );
                 }
 
                 return result;
             }
         } catch (error) {
-            console.error(`ProcessorNode ${this.name}: Error evaluating output ${outputName}:`, error);
+            console.error(
+                `ProcessorNode ${this.name}: Error evaluating output ${outputName}:`,
+                error,
+            );
             return 0;
         }
     }
@@ -160,14 +186,21 @@ export class ProcessorNode implements IProcessorNode, InputCapableNode {
     /**
      * Get samples for a specific output over a time range
      */
-    getSamples(startTime: number, endTime: number, sampleCount: number, outputName?: string): SignalSamples {
+    getSamples(
+        startTime: number,
+        endTime: number,
+        sampleCount: number,
+        outputName?: string,
+    ): SignalSamples {
         // Default to first output if none specified
         if (!outputName && this.element.outputs && this.element.outputs.length > 0) {
             outputName = this.element.outputs[0].name;
         }
 
         if (!outputName || !this.outputExpressions[outputName]) {
-            console.warn(`ProcessorNode ${this.name}: getSamples called with invalid output name: ${outputName}`);
+            console.warn(
+                `ProcessorNode ${this.name}: getSamples called with invalid output name: ${outputName}`,
+            );
             // Return zeros if no valid output
             const times: number[] = [];
             const values: number[] = [];
@@ -179,7 +212,9 @@ export class ProcessorNode implements IProcessorNode, InputCapableNode {
             return { times, values };
         }
 
-        console.log(`ProcessorNode ${this.name}: getSamples for output ${outputName}, sample count: ${sampleCount}`);
+        console.log(
+            `ProcessorNode ${this.name}: getSamples for output ${outputName}, sample count: ${sampleCount}`,
+        );
 
         // Get the output definition
         const outputDef = this.outputExpressions[outputName];
@@ -201,11 +236,17 @@ export class ProcessorNode implements IProcessorNode, InputCapableNode {
             // Create context without time (will be added in the evaluator)
             const context = {
                 variables,
-                controls: this.controlValues
+                controls: this.controlValues,
             };
 
             // Use the harmonic evaluator directly for better performance
-            return this.harmonicEvaluator.getSamples(outputDef, startTime, endTime, sampleCount, context);
+            return this.harmonicEvaluator.getSamples(
+                outputDef,
+                startTime,
+                endTime,
+                sampleCount,
+                context,
+            );
         } else {
             // Regular time-domain expression - sample at each time point
             const times: number[] = [];
@@ -243,4 +284,4 @@ export class ProcessorNode implements IProcessorNode, InputCapableNode {
     hasOutput(outputName: string): boolean {
         return outputName in this.outputExpressions;
     }
-} 
+}

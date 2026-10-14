@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { EmptyFileSystem, type LangiumDocument } from 'langium';
 import { parseHelper } from 'langium/test';
 import { createSignaliumServices } from '../../src/language/signalium-module.js';
-import { isBinaryExpression, isPatch, isProcessor, type Patch } from '../../src/language/generated/ast.js';
+import {
+    isBinaryExpression,
+    isPatch,
+    isProcessor,
+    type Patch,
+} from '../../src/language/generated/ast.js';
 
 let parse: ReturnType<typeof parseHelper<Patch>>;
 

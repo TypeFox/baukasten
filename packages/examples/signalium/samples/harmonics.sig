@@ -1,15 +1,15 @@
 generator testTone{
-    type: triangle
-    freq: 20
+    type: sine
+    freq: 440
     amp: 1
 }
 
 processor harmonicsProcessor{
     inputs {
-        input1 
-    } 
+        input1
+    }
     outputs {
-        sawtooths = {
+        saw = harmonic {
            base: 0,
            amplitude: 1,
            harmonicNumber: 127,
@@ -17,7 +17,7 @@ processor harmonicsProcessor{
            gap: 1,
            distribution: 1       
         },
-        overtones = {
+        overtones = harmonic {
            base: 90,
            amplitude: 0.5,
            harmonicNumber: 80,
@@ -25,7 +25,7 @@ processor harmonicsProcessor{
            gap: 2,
            distribution: -0.5       
         },
-        filter = {
+        filter = harmonic {
            base: 0,
            amplitude: 0.7,
            harmonicNumber: 70,
@@ -33,7 +33,7 @@ processor harmonicsProcessor{
            gap: 1,
            distribution: 1       
         },
-        filterResonance = {
+        filterResonance = harmonic {
            base: 40,
            amplitude: 0.2,
            harmonicNumber: 30,
@@ -67,16 +67,17 @@ processor multiplyProcessor {
         i1, i2
     }
     outputs {
-        sawAndOvertonesFiltered = i1 * i2 
+        sawAndOvertonesFiltered = i1 * i2
     }
 }
 
 screen testScreen
-screen testScreen2
-screen testScreen3
-screen testScreen4
+
 testTone -> harmonicsProcessor.input1
-harmonicsProcessor.sawtooths -> testScreen
-harmonicsProcessor.overtones -> testScreen2
-harmonicsProcessor.filter -> testScreen3
-harmonicsProcessor.filterResonance -> testScreen4
+harmonicsProcessor.saw -> sumProcessor1.i1
+harmonicsProcessor.overtones -> sumProcessor1.i2
+harmonicsProcessor.filter -> sumProcessor2.i1
+harmonicsProcessor.filterResonance -> sumProcessor2.i2
+sumProcessor1.sawAndOvertones -> multiplyProcessor.i1
+sumProcessor2.filterWithPeak -> multiplyProcessor.i2
+multiplyProcessor.sawAndOvertonesFiltered -> testScreen

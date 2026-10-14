@@ -23,11 +23,13 @@ async function diagnostics(text: string): Promise<Diagnostic[]> {
 const codes = (found: Diagnostic[]) => found.map((diagnostic) => diagnostic.code);
 
 describe('validation', () => {
-    test("rejects a control whose default lies outside its range", async () => {
+    test('rejects a control whose default lies outside its range', async () => {
         const found = await diagnostics(`control gain { min: 0 max: 1 default: 2 }`);
 
         expect(codes(found)).toContain(SignaliumErrorCodes.CONTROL_VALUE_NOT_IN_RANGE);
-        expect(found.find((d) => d.code === SignaliumErrorCodes.CONTROL_VALUE_NOT_IN_RANGE)?.severity).toBe(1);
+        expect(
+            found.find((d) => d.code === SignaliumErrorCodes.CONTROL_VALUE_NOT_IN_RANGE)?.severity,
+        ).toBe(1);
     });
 
     test('warns about a generator amplitude outside 0 to 1', async () => {

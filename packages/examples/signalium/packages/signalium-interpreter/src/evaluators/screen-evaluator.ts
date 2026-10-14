@@ -1,5 +1,11 @@
 import { Screen } from '../../../../src/language/generated/ast.js';
-import { SignalNode, SignalSamples, ProcessorOutputRef, InputCapableNode, isProcessorOutputRef } from '../types.js';
+import {
+    SignalNode,
+    SignalSamples,
+    ProcessorOutputRef,
+    InputCapableNode,
+    isProcessorOutputRef,
+} from '../types.js';
 
 /**
  * Implementation of a screen node
@@ -65,8 +71,11 @@ export class ScreenNode implements InputCapableNode {
         if (isProcessorOutputRef(this.inputNode)) {
             const { node, output } = this.inputNode;
             const samples = node.getSamples(startTime, endTime, sampleCount, output);
-            console.log(`ScreenNode ${this.name} got samples from processor output:`,
-                output, samples ? samples.values.slice(0, 5) : 'No samples');
+            console.log(
+                `ScreenNode ${this.name} got samples from processor output:`,
+                output,
+                samples ? samples.values.slice(0, 5) : 'No samples',
+            );
             return { times: samples.times, values: samples.values };
         }
 
@@ -88,4 +97,4 @@ export class ScreenNode implements InputCapableNode {
     getInput(_inputName?: string): SignalNode | ProcessorOutputRef | null {
         return this.inputNode;
     }
-} 
+}

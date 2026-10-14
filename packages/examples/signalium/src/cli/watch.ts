@@ -1,17 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as http from 'node:http';
-// import { generateAction } from './main.js';
 import { fileURLToPath } from 'url';
 import { generateAction } from './main.js';
-
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = 3000;
-const WATCH_FILE = path.resolve(__dirname, '..', '..', 'example', 'test.sig');
-// const GENERATOR_TS = path.resolve(__dirname, '..', '..', 'src', 'cli', 'generator.ts');
-// const GENERATOR_JS = path.resolve(__dirname, '..', '..', 'out', 'cli', 'generator.js');
 const GENERATED_DIR = path.resolve(__dirname, '..', '..', 'generated');
 
 // Store connected clients
@@ -130,19 +125,20 @@ const server = http.createServer((req, res) => {
         `);
     } else if (req.url === '/svgs') {
         // Serve all SVG files
-        const svgFiles = fs.readdirSync(GENERATED_DIR)
-            .filter(file => file.endsWith('-histogram.svg'))
+        const svgFiles = fs
+            .readdirSync(GENERATED_DIR)
+            .filter((file) => file.endsWith('-histogram.svg'))
             .sort();
-        
-        const svgs = svgFiles.map(file => {
+
+        const svgs = svgFiles.map((file) => {
             const svgPath = path.resolve(GENERATED_DIR, file);
             const svgContent = fs.readFileSync(svgPath, 'utf-8');
             return {
                 name: file,
-                content: svgContent
+                content: svgContent,
             };
         });
-        
+
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(svgs));
     } else if (req.url === '/events') {
@@ -150,7 +146,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, {
             'Content-Type': 'text/event-stream',
             'Cache-Control': 'no-cache',
-            'Connection': 'keep-alive'
+            Connection: 'keep-alive',
         });
 
         // Add this client to the set of connected clients
@@ -171,7 +167,7 @@ const server = http.createServer((req, res) => {
 
 // Function to notify all clients about updates
 function notifyClients() {
-    clients.forEach(client => {
+    clients.forEach((client) => {
         try {
             client.write('data: update\n\n');
         } catch (error) {
@@ -181,76 +177,52 @@ function notifyClients() {
     });
 }
 
-// Watch for changes in test.sig and generated SVG files
-const watcher = fs.watch(WATCH_FILE, (eventType, filename) => {
-    console.log(`File ${filename} changed with event type: ${eventType}`);
-    console.log(__dirname);
-    generateAction(WATCH_FILE, { destination: GENERATED_DIR });
-    if (eventType === 'change') {
-        notifyClients();
-    }
-});
-
-// const generatorWatcher = fs.watch(GENERATOR_JS, async (eventType, filename) => {
-//     if (filename && filename === 'generator.js') {
-//         console.log(`Generator file ${filename} changed with event type: ${eventType}`);
-//         // Clear the module cache by using dynamic import
-//         const modulePath = path.resolve(GENERATOR_JS);
-//         const moduleUrl = new URL(`file://${modulePath}`).href;
-//         try {
-//             // Force a reload by appending a query parameter
-//             await import(`${moduleUrl}?t=${Date.now()}`);
-//             generateAction(WATCH_FILE, { destination: GENERATED_DIR });
-//             notifyClients();
-//         } catch (error) {
-//             console.error('Error reloading generator module:', error);
-//         }
-//     }
-// });
-
-const svgWatcher = fs.watch(GENERATED_DIR, (eventType, filename) => {
-    if (filename && filename.endsWith('-histogram.svg')) {
-        console.log(`SVG file ${filename} changed with event type: ${eventType}`);
-        notifyClients();
-    }
-});
-
-// Handle cleanup on process exit
-process.on('SIGINT', () => {
-    console.log('Closing watchers and shutting down server...');
-    watcher.close();
-    svgWatcher.close();
-    // generatorWatcher.close();
-    server.close(() => {
-        console.log('Server closed');
-        process.exit(0);
-    });
-    process.exit(0);
-});
-
-export function watch() {
+/**
+ * Serves the harmonic visualizer and regenerates the spectral objects of
+ * `file` whenever it changes, reloading the page as new histograms appear.
+ * The watchers only start here: importing this module must not touch disk,
+ * since every CLI command imports it.
+ */
+export function watch(file: string) {
+    const watchFile = path.resolve(file);
     console.log('Starting watch server...');
-    console.log('WATCH_FILE:', WATCH_FILE);
-    console.log('GENERATED_DIR:', GENERATED_DIR);
-    
+
     // Ensure the generated directory exists
     if (!fs.existsSync(GENERATED_DIR)) {
         console.log('Creating generated directory...');
         fs.mkdirSync(GENERATED_DIR, { recursive: true });
     }
 
-    server.listen(PORT, (err?: Error) => {
-        if (err) {
-            console.error('Error starting server:', err);
-            return;
+    const watcher = fs.watch(watchFile, (eventType, filename) => {
+        console.log(`File ${filename} changed with event type: ${eventType}`);
+        generateAction(watchFile, { destination: GENERATED_DIR });
+        if (eventType === 'change') {
+            notifyClients();
         }
+    });
+
+    const svgWatcher = fs.watch(GENERATED_DIR, (eventType, filename) => {
+        if (filename && filename.endsWith('-histogram.svg')) {
+            console.log(`SVG file ${filename} changed with event type: ${eventType}`);
+            notifyClients();
+        }
+    });
+
+    process.on('SIGINT', () => {
+        console.log('Closing watchers and shutting down server...');
+        watcher.close();
+        svgWatcher.close();
+        server.close(() => process.exit(0));
+    });
+
+    server.listen(PORT, () => {
         console.log(`Server running at http://localhost:${PORT}`);
         console.log(`Watching files:`);
-        console.log(`- ${WATCH_FILE}`);
+        console.log(`- ${watchFile}`);
         console.log(`- ${GENERATED_DIR}/*-histogram.svg`);
         console.log('Ready for changes...');
     });
 
     // Keep the process alive
     process.stdin.resume();
-} 
+}

@@ -1,6 +1,11 @@
 import { Disposable, Uri, ViewColumn, Webview, WebviewPanel, window } from 'vscode';
 import type { Messenger } from 'vscode-messenger';
-import { DocumentUpdated, PATCH_VIEW_TYPE, PatchViewReady, type DocumentUpdate } from '../protocol/patch-view.js';
+import {
+    DocumentUpdated,
+    PATCH_VIEW_TYPE,
+    PatchViewReady,
+    type DocumentUpdate,
+} from '../protocol/patch-view.js';
 import { getNonce } from './utilities/getNonce.js';
 import { getUri } from './utilities/getUri.js';
 
@@ -24,17 +29,26 @@ export class PatchPanel {
      * Shows the panel, opening it if it isn't open. `latest` is asked for the
      * patch to show whenever the view (re)starts listening.
      */
-    static show(extensionUri: Uri, messenger: Messenger, latest: () => DocumentUpdate | undefined): void {
+    static show(
+        extensionUri: Uri,
+        messenger: Messenger,
+        latest: () => DocumentUpdate | undefined,
+    ): void {
         if (PatchPanel.current) {
             PatchPanel.current.panel.reveal(ViewColumn.Beside);
             return;
         }
 
-        const panel = window.createWebviewPanel(PATCH_VIEW_TYPE, 'Signalium Patch', ViewColumn.Beside, {
-            enableScripts: true,
-            retainContextWhenHidden: true,
-            localResourceRoots: [Uri.joinPath(extensionUri, 'out', 'patch-view')],
-        });
+        const panel = window.createWebviewPanel(
+            PATCH_VIEW_TYPE,
+            'Signalium Patch',
+            ViewColumn.Beside,
+            {
+                enableScripts: true,
+                retainContextWhenHidden: true,
+                localResourceRoots: [Uri.joinPath(extensionUri, 'out', 'patch-view')],
+            },
+        );
         PatchPanel.current = new PatchPanel(panel, extensionUri);
 
         const view = messenger.registerWebviewPanel(panel);
@@ -62,7 +76,8 @@ export class PatchPanel {
      * inline: Baukasten's global styles and React Flow inject them at runtime.
      */
     private static html(webview: Webview, extensionUri: Uri): string {
-        const asset = (name: string) => getUri(webview, extensionUri, ['out', 'patch-view', 'assets', name]);
+        const asset = (name: string) =>
+            getUri(webview, extensionUri, ['out', 'patch-view', 'assets', name]);
         const nonce = getNonce();
         const csp = [
             "default-src 'none'",

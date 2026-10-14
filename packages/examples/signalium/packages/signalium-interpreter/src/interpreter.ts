@@ -1,6 +1,24 @@
-import { isControl, isLink, isProcessor, isScreen, isSignalGenerator, Link, Patch, Processor } from '../../../src/language/generated/ast.js';
+import {
+    isControl,
+    isLink,
+    isProcessor,
+    isScreen,
+    isSignalGenerator,
+    Link,
+    Patch,
+    Processor,
+} from '../../../src/language/generated/ast.js';
 import { ControlNode, ProcessorNode, ScreenNode, SignalGeneratorNode } from './evaluators/index.js';
-import { ControlValues, InterpreterOptions, InterpreterResult, SignalNode, SignalSamples, ProcessorOutputRef, InputCapableNode, IProcessorNode as IProcessorNode } from './types.js';
+import {
+    ControlValues,
+    InterpreterOptions,
+    InterpreterResult,
+    SignalNode,
+    SignalSamples,
+    ProcessorOutputRef,
+    InputCapableNode,
+    IProcessorNode as IProcessorNode,
+} from './types.js';
 
 /**
  * Main interpreter class for Signalium
@@ -11,7 +29,7 @@ export class SignaliumInterpreter {
     constructor(options: InterpreterOptions) {
         this.options = {
             sampleRate: options.sampleRate || 44.1, // Default to 44.1 kHz
-            defaultDuration: options.defaultDuration || 1.0 // Default to 1 second
+            defaultDuration: options.defaultDuration || 1.0, // Default to 1 second
         };
     }
 
@@ -28,7 +46,7 @@ export class SignaliumInterpreter {
             return {
                 nodes: {},
                 getValuesAtTime: () => ({}),
-                getSamplesForNode: () => null
+                getSamplesForNode: () => null,
             };
         }
 
@@ -46,12 +64,12 @@ export class SignaliumInterpreter {
         const graph = new Map<string, string[]>();
 
         // Initialize the graph with all processors
-        processors.forEach(processor => {
+        processors.forEach((processor) => {
             graph.set(processor.name, []);
         });
 
         // Build dependency graph from links
-        links.forEach(link => {
+        links.forEach((link) => {
             // Skip links that don't connect to processors
             if (!link.target?.element?.ref || !link.source?.element?.ref) {
                 return;
@@ -109,45 +127,48 @@ export class SignaliumInterpreter {
             visited.add(nodeName);
 
             // Find the processor object by name
-            const processor = processors.find(p => p.name === nodeName);
+            const processor = processors.find((p) => p.name === nodeName);
             if (processor) {
                 sortedProcessors.push(processor);
             }
         };
 
         // Start DFS from each unvisited processor
-        processors.forEach(processor => {
+        processors.forEach((processor) => {
             if (!visited.has(processor.name)) {
                 visit(processor.name);
             }
         });
 
-        console.log("Processing order:", sortedProcessors.map(p => p.name));
+        console.log(
+            'Processing order:',
+            sortedProcessors.map((p) => p.name),
+        );
 
         // First pass: Create generators, controls, and screens
-        generators.forEach(element => {
+        generators.forEach((element) => {
             nodes[element.name] = new SignalGeneratorNode(element);
         });
 
         // Create control nodes with provided values or defaults
-        controls.forEach(element => {
+        controls.forEach((element) => {
             // Check if a value is provided for this control
             const controlValue = controlValues[element.name];
             nodes[element.name] = new ControlNode(element, controlValue);
         });
 
-        screens.forEach(element => {
+        screens.forEach((element) => {
             nodes[element.name] = new ScreenNode(element);
         });
 
         // Second pass: Create processors with empty inputs for now
         // We'll create them in the topologically sorted order
-        sortedProcessors.forEach(element => {
+        sortedProcessors.forEach((element) => {
             nodes[element.name] = new ProcessorNode(element, {});
         });
 
         // Third pass: Connect links
-        links.forEach(element => {
+        links.forEach((element) => {
             this.connectLink(element, nodes);
         });
 
@@ -175,13 +196,15 @@ export class SignaliumInterpreter {
                 nodeName: string,
                 startTime?: number,
                 endTime?: number,
-                sampleCount?: number
+                sampleCount?: number,
             ): SignalSamples | null => {
                 // Use defaults if parameters not provided
                 const start = startTime !== undefined ? startTime : 0;
                 const end = endTime !== undefined ? endTime : this.options.defaultDuration || 1.0;
-                const samples = sampleCount !== undefined ? sampleCount :
-                    Math.ceil((end - start) * this.options.sampleRate * 1000);
+                const samples =
+                    sampleCount !== undefined
+                        ? sampleCount
+                        : Math.ceil((end - start) * this.options.sampleRate * 1000);
 
                 const node = nodes[nodeName];
                 if (!node) {
@@ -193,7 +216,7 @@ export class SignaliumInterpreter {
                 this.updateProcessorControls(nodes, controlsMap);
 
                 return node.getSamples(start, end, samples);
-            }
+            },
         };
     }
 
@@ -217,7 +240,10 @@ export class SignaliumInterpreter {
     /**
      * Update all processor nodes with current control values
      */
-    private updateProcessorControls(nodes: Record<string, SignalNode>, controlsMap: ControlValues): void {
+    private updateProcessorControls(
+        nodes: Record<string, SignalNode>,
+        controlsMap: ControlValues,
+    ): void {
         console.log(`SignaliumInterpreter: Updating processors with control values:`, controlsMap);
 
         // Make the control values available to all processor nodes
@@ -283,14 +309,18 @@ export class SignaliumInterpreter {
                     // Pass both the node and the specific output name
                     const outputSourceNode: ProcessorOutputRef = {
                         node: sourceNode as IProcessorNode,
-                        output: sourceOutput
+                        output: sourceOutput,
                     };
                     (targetNode as InputCapableNode).setInput(outputSourceNode);
-                    console.log(`Connected screen ${targetNode.name} to processor ${sourceNode.name}, output ${sourceOutput}`);
+                    console.log(
+                        `Connected screen ${targetNode.name} to processor ${sourceNode.name}, output ${sourceOutput}`,
+                    );
                 } else {
                     // Otherwise, pass the source node directly
                     (targetNode as InputCapableNode).setInput(sourceNode);
-                    console.log(`Connected screen ${targetNode.name} to ${sourceNode.name} (${sourceNode.type})`);
+                    console.log(
+                        `Connected screen ${targetNode.name} to ${sourceNode.name} (${sourceNode.type})`,
+                    );
                 }
             } else if (targetNode.type === 'processor' && sourceNode) {
                 // We need to rebuild the processor with its inputs
@@ -318,13 +348,17 @@ export class SignaliumInterpreter {
                             // Store reference to specific output when connecting from processor
                             const outputSourceNode: ProcessorOutputRef = {
                                 node: sourceNode as IProcessorNode,
-                                output: sourceOutput
+                                output: sourceOutput,
                             };
                             inputNodes[targetInput] = outputSourceNode;
-                            console.log(`Connected processor ${targetNode.name} input ${targetInput} to processor ${sourceNode.name}, output ${sourceOutput}`);
+                            console.log(
+                                `Connected processor ${targetNode.name} input ${targetInput} to processor ${sourceNode.name}, output ${sourceOutput}`,
+                            );
                         } else {
                             inputNodes[targetInput] = sourceNode;
-                            console.log(`Connected processor ${targetNode.name} input ${targetInput} to ${sourceNode.name} (${sourceNode.type})`);
+                            console.log(
+                                `Connected processor ${targetNode.name} input ${targetInput} to ${sourceNode.name} (${sourceNode.type})`,
+                            );
                         }
                     }
 
@@ -341,15 +375,21 @@ export class SignaliumInterpreter {
 
                     // Apply control values if any exist
                     if (Object.keys(currentControlValues).length > 0) {
-                        console.log(`Setting control values for new processor ${newProcessor.name}:`, currentControlValues);
+                        console.log(
+                            `Setting control values for new processor ${newProcessor.name}:`,
+                            currentControlValues,
+                        );
                         newProcessor._setControlValues(currentControlValues);
                     }
 
                     nodes[newProcessor.name] = newProcessor;
 
-                    console.log(`Rebuilt processor ${newProcessor.name} with inputs:`, Object.keys(inputNodes));
+                    console.log(
+                        `Rebuilt processor ${newProcessor.name} with inputs:`,
+                        Object.keys(inputNodes),
+                    );
                 }
             }
         }
     }
-} 
+}

@@ -5,13 +5,13 @@
     "tasks": [
         {
             "label": "Build signalium",
-            "command": "npm run langium:generate && npm run build",
+            "command": "npm run build",
             "type": "shell",
             "group": {
                 "kind": "build",
                 "isDefault": true
             },
-            "detail": "Langium: Generate grammar and build the signalium language",
+            "detail": "Generate the parser, then build the language server, extension, CLI and patch view",
             "icon": {
                 "color": "terminal.ansiGreen",
                 "id": "server-process"
