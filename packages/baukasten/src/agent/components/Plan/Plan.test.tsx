@@ -50,7 +50,8 @@ describe('Plan', () => {
             />,
         );
 
-        expect(screen.getByLabelText('High priority')).toBeInTheDocument();
+        // As text a screen reader reads: the icon's own label was on a hidden icon.
+        expect(screen.getByText('(high priority)')).toBeInTheDocument();
     });
 
     it('stops flagging priority once the step is done', () => {
@@ -58,7 +59,7 @@ describe('Plan', () => {
             <Plan entry={plan([{ id: '1', text: 'Fix it', status: 'done', priority: 'high' }])} />,
         );
 
-        expect(screen.queryByLabelText('High priority')).not.toBeInTheDocument();
+        expect(screen.queryByText('(high priority)')).not.toBeInTheDocument();
     });
 
     it('renders an empty plan without a count', () => {

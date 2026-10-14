@@ -76,6 +76,12 @@ export interface SelectBaseProps<T = string> {
      */
     id?: string;
 
+    /** Accessible name, when no visible label names the select. */
+    'aria-label'?: string;
+
+    /** Id of the element that names the select. */
+    'aria-labelledby'?: string;
+
     /**
      * Array of options to display
      */
@@ -305,6 +311,8 @@ export type SelectProps<T = string> = SelectBaseProps<T> &
 export function Select<T = string>(props: SelectProps<T>) {
     const {
         id,
+        'aria-label': ariaLabel,
+        'aria-labelledby': ariaLabelledBy,
         options,
         onOpen,
         onClose,
@@ -667,7 +675,14 @@ export function Select<T = string>(props: SelectProps<T>) {
                 onKeyDown={handleKeyDown}
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
-                aria-label="Select"
+                // A generic name only when nothing else names the control: it
+                // used to override the field's own `<label for>`, so every
+                // labelled select was announced as just "Select".
+                aria-label={
+                    ariaLabel ??
+                    (id === undefined && ariaLabelledBy === undefined ? 'Select' : undefined)
+                }
+                aria-labelledby={ariaLabelledBy}
                 {...getReferenceProps()}
             >
                 <span className={selectOptionClassName}>

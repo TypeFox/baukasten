@@ -18,6 +18,8 @@ import { Transcript } from './components/Transcript';
 import { Approval } from './components/Approval';
 import { AttachmentList } from './components/Attachment';
 import { PromptEditor } from './components/PromptEditor';
+import { Plan } from './components/Plan';
+import { ElicitationForm } from './components/InputRequired';
 
 function toolEntry(status: string, overrides: Record<string, unknown> = {}): ToolEntry {
     return {
@@ -352,5 +354,50 @@ describe('focus survives a control removing itself', () => {
         await waitFor(() => expect(screen.queryByText('a.png')).not.toBeInTheDocument());
         expect(document.activeElement).not.toBe(document.body);
         expect(container.firstElementChild?.contains(document.activeElement)).toBe(true);
+    });
+});
+
+describe('state shown by icons is also said in words', () => {
+    it('reads a plan step as done, in progress or to do', () => {
+        render(
+            <Plan
+                entry={{
+                    id: 'p',
+                    kind: 'plan',
+                    items: [
+                        { id: '1', text: 'Read', status: 'done' },
+                        { id: '2', text: 'Edit', status: 'active' },
+                        { id: '3', text: 'Test', status: 'pending' },
+                    ],
+                }}
+            />,
+        );
+
+        // Each status was an aria-hidden icon: all three steps read alike.
+        const steps = screen.getAllByRole('listitem').map((item) => item.textContent);
+        expect(steps).toEqual(['Done: Read', 'In progress: Edit', 'To do: Test']);
+    });
+});
+
+describe('a choice field is named by its label', () => {
+    it('is found by its title, not announced as "Select"', () => {
+        render(
+            <ElicitationForm
+                request={{
+                    key: 'k',
+                    kind: 'form',
+                    message: 'Pick',
+                    schema: {
+                        type: 'object',
+                        properties: { level: { type: 'string', title: 'Level', enum: ['a', 'b'] } },
+                    },
+                }}
+            />,
+        );
+
+        // By accessible name, which is what a screen reader announces — a
+        // `<label for>` alone was found by a label query even while a forced
+        // aria-label overrode it.
+        expect(screen.getByRole('combobox', { name: 'Level' })).toBeInTheDocument();
     });
 });

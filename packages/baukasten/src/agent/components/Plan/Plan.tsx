@@ -3,12 +3,23 @@ import clsx from 'clsx';
 import { Icon } from '../../../components/Icon';
 import type { CodiconName } from '../../../components/Icon';
 import type { PlanEntry, PlanItemStatus } from '../../types';
+import { visuallyHidden } from '../../a11y.css';
 import * as styles from './Plan.css';
 
 const STATUS_ICONS: Record<PlanItemStatus, CodiconName> = {
     pending: 'circle-outline',
     active: 'chevron-right',
     done: 'pass-filled',
+};
+
+/**
+ * What the icon says, for a screen reader. The icons are hidden from it, so
+ * without this a finished step and an untouched one read exactly the same.
+ */
+const STATUS_TEXT: Record<PlanItemStatus, string> = {
+    pending: 'To do',
+    active: 'In progress',
+    done: 'Done',
 };
 
 export interface PlanProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -73,16 +84,18 @@ export const Plan: React.FC<PlanProps> = ({
                         <span className={styles.itemIcon({ status: item.status })}>
                             <Icon name={STATUS_ICONS[item.status] ?? 'circle-outline'} size="xs" />
                         </span>
+                        <span className={visuallyHidden}>
+                            {STATUS_TEXT[item.status] ?? item.status}:{' '}
+                        </span>
 
                         <span className={styles.itemText}>{item.text}</span>
 
                         {item.priority === 'high' && item.status !== 'done' && (
-                            <Icon
-                                name="arrow-up"
-                                size="xs"
-                                className={styles.priority}
-                                aria-label="High priority"
-                            />
+                            <>
+                                {/* The icon is hidden from screen readers, so its label was never read. */}
+                                <Icon name="arrow-up" size="xs" className={styles.priority} />
+                                <span className={visuallyHidden}> (high priority)</span>
+                            </>
                         )}
                     </li>
                 ))}
