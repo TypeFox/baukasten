@@ -51,7 +51,7 @@ const SESSION: TranscriptEntry[] = [
     message('m1', 'Done'),
 ];
 
-describe('filtering (T-37)', () => {
+describe('filtering', () => {
     it('is a no-op when nothing is set, so a caller can skip the work', () => {
         expect(isEmptyFilter({})).toBe(true);
         expect(filterEntries(SESSION, {})).toBe(SESSION);
@@ -120,7 +120,7 @@ describe('isProblem', () => {
     });
 });
 
-describe('marks (T-38)', () => {
+describe('marks', () => {
     it('separates a protocol failure from one the agent routed around', () => {
         const marks = marksFor(SESSION);
 
@@ -176,7 +176,7 @@ describe('nextMark', () => {
     });
 });
 
-describe('checkpoints (T-39)', () => {
+describe('checkpoints', () => {
     it('marks everything after the checkpoint, and keeps the checkpoint itself', () => {
         const undone = undoneAfter(SESSION, 't2');
 

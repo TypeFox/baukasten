@@ -25,7 +25,7 @@ function controllableSource() {
     };
 }
 
-describe('useSourceQuery (T-86)', () => {
+describe('useSourceQuery', () => {
     it('does not let a request abandoned by a cache hit overwrite the cached results', async () => {
         const source = controllableSource();
 

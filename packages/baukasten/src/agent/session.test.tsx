@@ -98,7 +98,7 @@ function approval(id: string, title: string, labels: [string, string]): Approval
 const first = approval('call-1', 'Run the test suite', ['Allow', 'Deny']);
 const second = approval('call-2', 'Delete the build directory', ['Approve', 'Decline']);
 
-describe('a re-asked approval (T-84)', () => {
+describe('a re-asked approval', () => {
     beforeEach(startSession);
 
     /** The shape an agent produces when it asks about one call twice. */
@@ -267,7 +267,7 @@ function caretAt(node: Text, offset: number): void {
     selection.addRange(range);
 }
 
-describe('the composer keeps the caret (T-82)', () => {
+describe('the composer keeps the caret', () => {
     let composer: ComposerHandle;
 
     beforeEach(() => {
@@ -390,7 +390,7 @@ function BlockedCall({ handle, completed }: { handle: Handle; completed: InputRe
     return <Transcript entries={entries} renderers={renderers} />;
 }
 
-describe('a call that blocks for input twice (T-83)', () => {
+describe('a call that blocks for input twice', () => {
     let completed: InputResponse[][];
     let errors: string[];
 
@@ -549,7 +549,7 @@ function withFakeLayout(run: () => void): void {
     }
 }
 
-describe("the transcript's own machinery (T-85)", () => {
+describe("the transcript's own machinery", () => {
     it('keeps a row expanded when the list grows past the windowing threshold', () => {
         withFakeLayout(() => {
             const { rerender } = render(
@@ -705,7 +705,7 @@ function FullSession({ handle }: { handle: RunHandle }) {
     );
 }
 
-describe('a whole scripted run (T-88)', () => {
+describe('a whole scripted run', () => {
     let run: RunHandle;
 
     beforeEach(async () => {
@@ -827,7 +827,7 @@ describe('a whole scripted run (T-88)', () => {
 
 // ─── The trigger menu against a slow source ─────────────────────────────────
 
-describe('the trigger menu shows the query it is on (T-86)', () => {
+describe('the trigger menu shows the query it is on', () => {
     it('does not paint an abandoned query’s results over the current ones', async () => {
         const pending = new Map<string, (result: { items: readonly MentionItem[] }) => void>();
 

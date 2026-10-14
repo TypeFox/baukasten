@@ -19,7 +19,7 @@ function entry(tool: Partial<ToolInvocation> = {}, rest: Partial<ToolEntry> = {}
     };
 }
 
-describe('status (T-31)', () => {
+describe('status', () => {
     it('distinguishes all four statuses, not just running and done', () => {
         for (const status of ['pending', 'running', 'completed', 'failed'] as const) {
             const { container, unmount } = render(<ToolCall entry={entry({ status })} />);
@@ -67,7 +67,7 @@ describe('expansion', () => {
     });
 });
 
-describe('long-running calls (T-32)', () => {
+describe('long-running calls', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
 
@@ -129,7 +129,7 @@ describe('formatElapsed', () => {
     });
 });
 
-describe('error taxonomy (T-33)', () => {
+describe('error taxonomy', () => {
     it('shows an execution failure without dressing it as a breakage', () => {
         const { container } = render(
             <ToolCall

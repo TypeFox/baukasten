@@ -66,7 +66,7 @@ function Harness(props: Partial<React.ComponentProps<typeof ProtocolLog>> = {}) 
     );
 }
 
-describe('ProtocolLog (T-61)', () => {
+describe('ProtocolLog', () => {
     it('lists the traffic', () => {
         render(<Harness />);
         expect(screen.getAllByRole('button', { name: /tools\/call/ })).toHaveLength(2);

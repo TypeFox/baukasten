@@ -43,6 +43,10 @@ export default defineConfig({
                 index: resolve(import.meta.dirname, 'src/index.ts'),
                 core: resolve(import.meta.dirname, 'src/core.ts'),
                 extra: resolve(import.meta.dirname, 'src/extra.ts'),
+                agent: resolve(import.meta.dirname, 'src/agent/index.ts'),
+                'agent-mcp': resolve(import.meta.dirname, 'src/agent/mcp/index.ts'),
+                'agent-acp': resolve(import.meta.dirname, 'src/agent/acp/index.ts'),
+                'agent-testing': resolve(import.meta.dirname, 'src/agent/testing/index.ts'),
                 /**
                  * DataTable is the only code that touches @tanstack/react-table, and is
                  * deliberately NOT re-exported from `extra` or the root barrel: Rollup
@@ -70,6 +74,7 @@ export default defineConfig({
                 'react/jsx-runtime',
                 'react/jsx-dev-runtime',
                 '@tanstack/react-table',
+                '@tanstack/react-virtual',
             ],
             output: {
                 globals: {

@@ -53,7 +53,7 @@ describe('roles', () => {
     });
 });
 
-describe('delivery (T-23 / T-30)', () => {
+describe('delivery', () => {
     it('marks a message still in flight', () => {
         const { container } = render(
             <Message entry={entry({ role: 'user', delivery: 'pending' })} />,
@@ -107,7 +107,7 @@ describe('attachments', () => {
     });
 });
 
-describe('editing a past message (T-41)', () => {
+describe('editing a past message', () => {
     const value: PromptValue = [
         { type: 'text', text: 'compare ' },
         { type: 'mention', id: 'file:a.ts', kind: 'file', label: 'a.ts' },

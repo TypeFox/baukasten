@@ -8,7 +8,7 @@ import { Spinner, Button, Heading } from 'baukasten-ui/core';
 const spinnerProps: PropDefinition[] = [
     {
         name: 'size',
-        type: '"xs" | "sm" | "md" | "lg" | "xl"',
+        type: '"xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl"',
         default: '"md"',
         description: 'Size of the spinner',
     },
@@ -158,7 +158,7 @@ function App() {
 
             <Showcase
                 title="Sizes"
-                description="Five size options available: xs, sm, md (default), lg, and xl. The spinner automatically adjusts border width for larger sizes."
+                description='Seven sizes, on the same scale as Icon: xs, sm, md (default), lg, xl, 2xl and 3xl. A spinner is sized as a glyph, so <Spinner size="sm" /> sits beside <Icon size="sm" /> without either moving. Use 2xl or 3xl for a panel-level loading state.'
                 preview={
                     <div
                         style={{
@@ -169,103 +169,36 @@ function App() {
                             justifyContent: 'center',
                         }}
                     >
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: 'var(--bk-spacing-2)',
-                            }}
-                        >
-                            <Spinner size="xs" />
-                            <span
+                        {(['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl'] as const).map((size) => (
+                            <div
+                                key={size}
                                 style={{
-                                    fontSize: 'var(--bk-font-size-xs)',
-                                    color: 'var(--vscode-descriptionForeground)',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    gap: 'var(--bk-spacing-2)',
                                 }}
                             >
-                                xs
-                            </span>
-                        </div>
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: 'var(--bk-spacing-2)',
-                            }}
-                        >
-                            <Spinner size="sm" />
-                            <span
-                                style={{
-                                    fontSize: 'var(--bk-font-size-xs)',
-                                    color: 'var(--vscode-descriptionForeground)',
-                                }}
-                            >
-                                sm
-                            </span>
-                        </div>
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: 'var(--bk-spacing-2)',
-                            }}
-                        >
-                            <Spinner size="md" />
-                            <span
-                                style={{
-                                    fontSize: 'var(--bk-font-size-xs)',
-                                    color: 'var(--vscode-descriptionForeground)',
-                                }}
-                            >
-                                md
-                            </span>
-                        </div>
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: 'var(--bk-spacing-2)',
-                            }}
-                        >
-                            <Spinner size="lg" />
-                            <span
-                                style={{
-                                    fontSize: 'var(--bk-font-size-xs)',
-                                    color: 'var(--vscode-descriptionForeground)',
-                                }}
-                            >
-                                lg
-                            </span>
-                        </div>
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: 'var(--bk-spacing-2)',
-                            }}
-                        >
-                            <Spinner size="xl" />
-                            <span
-                                style={{
-                                    fontSize: 'var(--bk-font-size-xs)',
-                                    color: 'var(--vscode-descriptionForeground)',
-                                }}
-                            >
-                                xl
-                            </span>
-                        </div>
+                                <Spinner size={size} />
+                                <span
+                                    style={{
+                                        fontSize: 'var(--bk-font-size-xs)',
+                                        color: 'var(--vscode-descriptionForeground)',
+                                    }}
+                                >
+                                    {size}
+                                </span>
+                            </div>
+                        ))}
                     </div>
                 }
                 code={`<Spinner size="xs" />
 <Spinner size="sm" />
 <Spinner size="md" /> {/* Default */}
 <Spinner size="lg" />
-<Spinner size="xl" />`}
+<Spinner size="xl" />
+<Spinner size="2xl" />
+<Spinner size="3xl" /> {/* Panel-level loading */}`}
             />
 
             <Showcase
@@ -615,7 +548,7 @@ function App() {
                         }}
                     >
                         <div style={{ textAlign: 'center' }}>
-                            <Spinner size="lg" />
+                            <Spinner size="3xl" />
                             <p
                                 style={{
                                     marginTop: 'var(--bk-spacing-3)',
@@ -635,7 +568,7 @@ function App() {
   minHeight: '250px',
 }}>
   <div style={{ textAlign: 'center' }}>
-    <Spinner size="lg" />
+    <Spinner size="3xl" />
     <p style={{ marginTop: 'var(--bk-spacing-3)' }}>
       Loading content...
     </p>

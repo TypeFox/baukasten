@@ -156,7 +156,7 @@ export const ToolkitGallery: React.FC = () => {
 
                 {/* Spinner */}
                 <div>
-                    <Spinner size="lg" />
+                    <Spinner size="2xl" />
                 </div>
             </div>
 

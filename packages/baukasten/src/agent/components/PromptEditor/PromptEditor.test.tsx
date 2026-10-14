@@ -253,7 +253,7 @@ describe('deleting a pinned token', () => {
     });
 });
 
-describe('Enter with no matches (T-81)', () => {
+describe('Enter with no matches', () => {
     function HarnessWithSubmit({ onSubmit }: { onSubmit: (value: PromptValue) => void }) {
         const [value, setValue] = useState<PromptValue>([]);
         return (

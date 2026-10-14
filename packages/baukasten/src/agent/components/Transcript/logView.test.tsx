@@ -43,7 +43,7 @@ function Filters({ counts }: { counts?: Record<string, number> }) {
     );
 }
 
-describe('TranscriptFilter (T-37)', () => {
+describe('TranscriptFilter', () => {
     it('starts with everything on', () => {
         render(<Filters />);
 
@@ -118,7 +118,7 @@ describe('TranscriptFilter (T-37)', () => {
     });
 });
 
-describe('OverviewRuler (T-38)', () => {
+describe('OverviewRuler', () => {
     it('gives every mark a real button, so the ruler works by keyboard', () => {
         render(<OverviewRuler marks={marksFor(entries)} />);
 
@@ -152,7 +152,7 @@ describe('OverviewRuler (T-38)', () => {
     });
 });
 
-describe('checkpoints in the transcript (T-39)', () => {
+describe('checkpoints in the transcript', () => {
     it('dims what a rewind would undo rather than removing it', () => {
         const { container } = render(
             <Transcript entries={entries} renderers={renderers} checkpointId="t0" />,

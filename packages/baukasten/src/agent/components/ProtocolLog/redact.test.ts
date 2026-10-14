@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hasSensitive, redact, REDACTED, SENSITIVE_KEYS } from './redact';
 
-describe('redact (T-61)', () => {
+describe('redact', () => {
     it('removes requestState, which is the one the specification requires', () => {
         // Servers are told to put integrity-protected authorization context
         // here — the spec's own example is an AEAD-protected blob — and clients

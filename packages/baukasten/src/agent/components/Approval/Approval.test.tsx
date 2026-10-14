@@ -48,7 +48,7 @@ describe('options', () => {
     });
 });
 
-describe('scopes (T-44)', () => {
+describe('scopes', () => {
     it('scopes an always-allow to the tool on its server', () => {
         const onDecide = vi.fn();
         render(<Approval entry={entry()} onDecide={onDecide} />);
@@ -130,7 +130,7 @@ describe('keyboard', () => {
     });
 });
 
-describe('shortcuts do not hijack typing (T-80)', () => {
+describe('shortcuts do not hijack typing', () => {
     /**
      * The setup that would have caught this: an approval mounted *beside*
      * something the user types into, which is the only arrangement it is ever
@@ -297,7 +297,7 @@ describe('severity', () => {
     });
 });
 
-describe('ToolArguments (T-45)', () => {
+describe('ToolArguments', () => {
     it('renders a flat object as labelled fields', () => {
         render(<ToolArguments value={{ location: 'New York', units: 'metric' }} />);
 

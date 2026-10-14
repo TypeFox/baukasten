@@ -14,7 +14,7 @@ function server(overrides: Partial<ServerDescriptor> = {}): ServerDescriptor {
     return { id: ALPHA, name: 'Telemetry tools', ...overrides };
 }
 
-describe('ServerStatus (T-58)', () => {
+describe('ServerStatus', () => {
     it('says what is known rather than claiming a connection', () => {
         render(<ServerStatus server={server()} />);
 
@@ -86,7 +86,7 @@ describe('ServerStatus (T-58)', () => {
     });
 });
 
-describe('ToolPicker (T-59)', () => {
+describe('ToolPicker', () => {
     const tools: ToolDescriptor[] = [
         { name: 'search', serverId: ALPHA, description: 'Search the index' },
         { name: 'search', serverId: BETA, description: 'Search the wiki' },
@@ -158,7 +158,7 @@ describe('ToolPicker (T-59)', () => {
     });
 });
 
-describe('ResourcePreview (T-60)', () => {
+describe('ResourcePreview', () => {
     it('renders every content a read returned, not the first', () => {
         render(
             <ResourcePreview
@@ -215,7 +215,7 @@ describe('ResourcePreview (T-60)', () => {
     });
 });
 
-describe('UsageMeter (T-62)', () => {
+describe('UsageMeter', () => {
     const usage: UsageReadout = {
         used: 48_000,
         total: 200_000,

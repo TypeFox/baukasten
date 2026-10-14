@@ -23,7 +23,7 @@
  * `AcpOtherContent` carry index signatures so that an update from a newer agent
  * *renders* rather than throwing; a generated closed union does the opposite.
  * And only the slice this adapter reads is typed, deliberately — the schema has
- * fifteen session updates and this maps seven.
+ * sixteen session updates and this maps seven.
  *
  * So the types stay hand-written, and this file checks them. Two different
  * things, which is why it is in two halves:
@@ -55,8 +55,8 @@
  * ## What is deliberately not here
  *
  * Method names. This module is a *mapper*, not a client — it never dispatches a
- * method. Which methods a client answers is checked where a client exists, in
- * `packages/examples/vscode-asm/src/acp/conformance.test.ts`.
+ * method. Which methods a client answers belongs in a conformance check next to
+ * whatever implements the client; this repository does not currently have one.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -279,6 +279,12 @@ export const SESSION_UPDATES: Record<SessionUpdate['sessionUpdate'], Handling> =
             'ClientSessionCapabilities.compaction, which we do not send.',
     ),
     compaction_summary_chunk: ignored('Same as compaction_update.'),
+    notice: ignored(
+        'Live advisory notices with a severity. Not transcript history by the ' +
+            'spec’s own definition, and gated behind ' +
+            'ClientSessionCapabilities.notices, which we do not send. An Alert ' +
+            'above the composer would carry them if a host wants to opt in.',
+    ),
 };
 
 /**
@@ -351,7 +357,7 @@ describe('the coverage records', () => {
         // The type already guarantees this; the count is here so a reader sees
         // the number, and so deleting a key is caught by a failing test rather
         // than only by a typecheck someone might not have run.
-        expect(Object.keys(SESSION_UPDATES)).toHaveLength(15);
+        expect(Object.keys(SESSION_UPDATES)).toHaveLength(16);
     });
 
     it('map or route everything the components need, and say why for the rest', () => {

@@ -10,7 +10,7 @@ const changes: SessionChange[] = [
     { path: 'src/queue.ts', original: BEFORE, modified: BEFORE },
 ];
 
-describe('SessionChanges (T-40)', () => {
+describe('SessionChanges', () => {
     it('summarises the whole changeset, which is the unit people review', () => {
         render(<SessionChanges changes={changes} />);
 

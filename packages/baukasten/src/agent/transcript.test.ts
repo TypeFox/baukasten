@@ -151,7 +151,7 @@ describe('tool calls', () => {
     });
 });
 
-describe('retries (T-22)', () => {
+describe('retries', () => {
     it('renders one entry when the same call is re-issued under a new request id', () => {
         const state = run(
             { type: 'agent/tool-call', tool: tool('c1', { requestId: '1' }) },
@@ -274,7 +274,7 @@ describe('plans', () => {
     });
 });
 
-describe('user messages (T-23)', () => {
+describe('user messages', () => {
     const value = [{ type: 'text' as const, text: 'fix the uploader' }];
 
     it('appears immediately as pending', () => {
@@ -333,7 +333,7 @@ describe('custom entries', () => {
     });
 });
 
-describe('identity is unique (T-84)', () => {
+describe('identity is unique', () => {
     const approval = {
         id: 'req-1',
         title: 'Run the tests',

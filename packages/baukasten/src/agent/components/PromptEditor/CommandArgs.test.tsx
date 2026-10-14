@@ -88,7 +88,7 @@ async function pick(query: string): Promise<HTMLElement> {
     return surface;
 }
 
-describe('a pinned command with arguments (T-70)', () => {
+describe('a pinned command with arguments', () => {
     it('offers a field for each declared argument', async () => {
         render(<Harness />);
         await pick('/review');

@@ -33,7 +33,7 @@ const pending: ApprovalEntry = {
     },
 };
 
-describe('DiffReview (T-50)', () => {
+describe('DiffReview', () => {
     const props = {
         path: 'src/uploader.ts',
         original: 'const a = 1;\n',
@@ -93,7 +93,7 @@ describe('DiffReview (T-50)', () => {
 
 // ─── Composer ───────────────────────────────────────────────────────────────
 
-describe('Composer (T-57)', () => {
+describe('Composer', () => {
     function Harness(props: Partial<React.ComponentProps<typeof Composer>> = {}) {
         const [value, setValue] = useState<PromptValue>([]);
         return (
@@ -190,7 +190,7 @@ describe('Composer (T-57)', () => {
 
 // ─── Density ────────────────────────────────────────────────────────────────
 
-describe('density (T-42)', () => {
+describe('density', () => {
     it('defaults to comfortable with no provider', () => {
         const { result } = renderHook(() => useDensity());
         expect(result.current).toBe('comfortable');
@@ -321,7 +321,7 @@ describe('density (T-42)', () => {
 
 // ─── Mark navigation ────────────────────────────────────────────────────────
 
-describe('useMarkNavigation (T-38)', () => {
+describe('useMarkNavigation', () => {
     const entries: TranscriptEntry[] = [
         { id: 'm0', kind: 'message', role: 'agent', text: 'a', streaming: false },
         {
