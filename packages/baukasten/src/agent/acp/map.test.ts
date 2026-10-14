@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTranscriptState, transcriptReducer, type TranscriptAction } from '../transcript';
 import {
+    isApprovalEntry,
     isFormInputRequest,
     isMessageEntry,
     isPlanEntry,
@@ -332,9 +333,10 @@ describe('permission requests', () => {
                 { optionId: 'o2', name: 'Always allow', kind: 'allow_always' },
                 { optionId: 'o3', name: 'Reject', kind: 'reject_once' },
             ],
-        });
+        }, 5);
 
-        expect(approval.id).toBe('call_1');
+        // Identified by the request; linked to the call.
+        expect(approval.id).toBe('5');
         expect(approval.tool?.correlationId).toBe('call_1');
         expect(approval.options.map((option) => [option.outcome, option.scope])).toEqual([
             ['allow', 'once'],
@@ -348,7 +350,7 @@ describe('permission requests', () => {
             sessionId: 's1',
             toolCall: { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'rm -rf' },
             options: [],
-        });
+        }, 5);
 
         expect(approval.severity).toBeUndefined();
     });
@@ -580,6 +582,46 @@ describe('usage', () => {
     });
 });
 
+describe('a second permission request about the same tool call', () => {
+    const ask = (requestId: number) =>
+        toApprovalRequest(
+            {
+                sessionId: 's1',
+                toolCall: { toolCallId: 'call_1', title: 'Write src/a.ts' },
+                options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
+            },
+            requestId,
+        );
+    const decision = { optionId: 'allow', outcome: 'allow', scope: { level: 'once' } } as const;
+
+    it('is a new card that can be answered, not the old decided one', () => {
+        const actions: TranscriptAction[] = [
+            { type: 'agent/approval', request: ask(5) },
+            { type: 'approval/resolve', id: '5', decision },
+            { type: 'agent/approval', request: ask(6) },
+        ];
+        const state = actions.reduce(transcriptReducer, createTranscriptState());
+
+        const approvals = state.entries.filter(isApprovalEntry);
+        expect(approvals).toHaveLength(2);
+        expect(approvals[0].decision).toEqual(decision);
+        expect(approvals[1].decision).toBeUndefined();
+    });
+
+    it('is the same card when the same request is delivered again', () => {
+        const actions: TranscriptAction[] = [
+            { type: 'agent/approval', request: ask(5) },
+            { type: 'approval/resolve', id: '5', decision },
+            { type: 'agent/approval', request: ask(5) },
+        ];
+        const state = actions.reduce(transcriptReducer, createTranscriptState());
+
+        const approvals = state.entries.filter(isApprovalEntry);
+        expect(approvals).toHaveLength(1);
+        expect(approvals[0].decision).toEqual(decision);
+    });
+});
+
 describe('the tool name a standing permission keys on', () => {
     it('comes from the call’s programmatic name when the agent sends one', () => {
         const approval = toApprovalRequest({
@@ -591,7 +633,7 @@ describe('the tool name a standing permission keys on', () => {
                 title: 'Write src/a.ts',
             },
             options: [],
-        });
+        }, 5);
 
         expect(approval.toolName).toBe('write_file');
     });
@@ -603,7 +645,7 @@ describe('the tool name a standing permission keys on', () => {
             sessionId: 's1',
             toolCall: { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Write src/a.ts' },
             options: [],
-        });
+        }, 5);
 
         expect(approval.toolName).toBeUndefined();
     });

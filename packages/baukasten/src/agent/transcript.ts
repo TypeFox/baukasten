@@ -514,11 +514,11 @@ export function transcriptReducer(
         case 'agent/approval': {
             const id = `a:${action.request.id}`;
 
-            // A re-prompt about the same request updates the card rather than
-            // adding a second one. The ACP adapter keys approvals by tool-call
-            // id, so a re-prompt, a reconnect replay or a mode change all
-            // arrive as the same id — and a duplicate could never be resolved,
-            // because resolution looks up by id and finds only the first.
+            // The same request delivered again updates its card rather than
+            // adding a second one — a duplicate could never be resolved,
+            // because resolution looks up by id and finds only the first. The
+            // id is the *request's*, so a new request about the same tool call
+            // is a new card, answerable in its own right.
             const replaced = replaceById(state, id, (existing) => ({
                 id,
                 kind: 'approval',

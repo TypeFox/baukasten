@@ -334,6 +334,13 @@ function toApprovalOption(option: AcpPermissionOption): ApprovalOption {
 /**
  * Maps a permission request onto an approval.
  *
+ * `requestId` is the JSON-RPC id of the `session/request_permission` call, and
+ * it is the approval's identity — not the tool call's id. Each request needs
+ * its own answer, and nothing stops an agent asking twice about one call; an
+ * approval keyed by the call merged the second question into the first,
+ * already-decided card, and the agent waited forever for a reply that could
+ * not be given. The tool call is still linked, through `tool.correlationId`.
+ *
  * Note what is *not* set: severity. The options and the tool come off the
  * wire, but how alarming the prompt should look is the application's call,
  * because only the application knows which agents it trusts.
@@ -349,10 +356,11 @@ function toApprovalOption(option: AcpPermissionOption): ApprovalOption {
  */
 export function toApprovalRequest(
     request: AcpRequestPermission,
+    requestId: string | number,
     options: AcpMapOptions = {},
 ): ApprovalRequest {
     return {
-        id: request.toolCall.toolCallId,
+        id: String(requestId),
         // A permission request's tool call is a bare descriptor, and its title
         // is optional there — unlike on a `tool_call` update, where announcing
         // a call without one would leave nothing to render.
