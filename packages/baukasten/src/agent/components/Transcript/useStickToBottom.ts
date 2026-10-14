@@ -54,8 +54,7 @@ function distanceFromBottom(element: HTMLElement): number {
  * Follows growing content, and stops the moment the reader does not want it to.
  *
  * The naive version of this — scroll to the bottom whenever the content
- * changes — is what the `agent-ide` demo does, and it is actively hostile in a
- * long run: scroll up to read a tool result and the next chunk yanks you back
+ * changes — is actively hostile in a long run: scroll up to read a tool result and the next chunk yanks you back
  * down. It is invisible across ten scripted steps and unusable across two
  * hundred real ones.
  *

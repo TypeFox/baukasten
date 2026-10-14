@@ -1,16 +1,15 @@
 /**
  * A scripted agent, for building and testing a UI with no model behind it.
  *
- * Lifted from the `agent-ide` demo's `useAgentRun`, which already solved the
- * awkward parts: a cancellable async walk with a run-id guard so a replay
- * invalidates the run still in flight, tracked timers so nothing fires after a
- * stop, and a speed control read late enough to take effect mid-run.
+ * The awkward parts are handled: a cancellable async walk with a run-id guard
+ * so a replay invalidates the run still in flight, tracked timers so nothing
+ * fires after a stop, and a speed control read late enough to take effect
+ * mid-run.
  *
- * What changed in the lift is where the output goes. The demo drove its own
- * entry list; this emits {@link TranscriptAction}s, the same shape the MCP and
- * ACP adapters produce, so the mock and a real agent are indistinguishable to
- * everything downstream. A component that works against this works against
- * either without knowing which it has.
+ * It emits {@link TranscriptAction}s, the same shape the MCP and ACP adapters
+ * produce, so the mock and a real agent are indistinguishable to everything
+ * downstream. A component that works against this works against either without
+ * knowing which it has.
  *
  * It exists mostly to make the *unhappy* paths reachable. A failing tool, a
  * call that blocks for input twice, a permission prompt, a plan revised

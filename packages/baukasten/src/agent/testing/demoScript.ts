@@ -1,10 +1,9 @@
 /**
  * A scripted run that reaches the cases a happy-path fixture never does.
  *
- * The `agent-ide` demo's script showed a run where everything worked. That is
- * the easy half and the half components are usually correct for. This one adds
- * the four situations the ticket called out — a failing tool, a call blocked on
- * input, a permission prompt, and a plan revised mid-run — because those are
+ * A run where everything works is the easy half, and the half components are
+ * usually correct for. This one adds four situations — a failing tool, a call
+ * blocked on input, a permission prompt, and a plan revised mid-run — because those are
  * where a transcript is either well designed or quietly broken, and they are
  * hard to provoke on demand against a live server.
  *

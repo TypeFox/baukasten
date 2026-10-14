@@ -23,16 +23,6 @@ export default function DemosPage() {
         >
             <div className={styles.list}>
                 <DemoCard
-                    title="AI Coding Agent"
-                    icon="sparkle"
-                    description="An agent workbench: file tree, a real VS Code diff editor, and a chat panel that proposes an edit to accept or reject."
-                    note="Scripted — no model is called. The diff and highlighting are computed by the editor."
-                    href={demoUrl('agent-ide')}
-                    components={['SplitPane', 'Tree', 'StatusBar', 'Accordion', 'Select']}
-                    links={[{ label: 'Source', href: `${REPO}/agent-ide`, icon: 'github' }]}
-                />
-
-                <DemoCard
                     title="Baukasten on Preact"
                     icon="symbol-method"
                     description="The same components rendered by Preact — a 3kB alternative to React — through preact/compat. No source changes, no fork."
