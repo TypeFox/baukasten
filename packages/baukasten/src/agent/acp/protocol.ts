@@ -70,12 +70,35 @@ export interface AcpResourceLinkContent {
     readonly mimeType?: Nullable<string>;
 }
 
+export interface AcpImageContent {
+    readonly type: 'image';
+    /** Base64. */
+    readonly data: string;
+    readonly mimeType: string;
+}
+
+/** A resource the agent sent whole: text, or a base64 blob. */
+export interface AcpEmbeddedResourceContent {
+    readonly type: 'resource';
+    readonly resource: {
+        readonly uri: string;
+        readonly mimeType?: Nullable<string>;
+        readonly text?: string;
+        readonly blob?: string;
+    };
+}
+
 export interface AcpOtherContent {
     readonly type: string;
     readonly [key: string]: unknown;
 }
 
-export type AcpContentBlock = AcpTextContent | AcpResourceLinkContent | AcpOtherContent;
+export type AcpContentBlock =
+    | AcpTextContent
+    | AcpResourceLinkContent
+    | AcpImageContent
+    | AcpEmbeddedResourceContent
+    | AcpOtherContent;
 
 export interface AcpToolCallLocation {
     readonly path: string;
@@ -111,15 +134,37 @@ export interface AcpDiffContent {
     readonly newText: string;
 }
 
+/**
+ * What a tool produced for the user to see — a log, a listing, the reason it
+ * failed. Most agents send this rather than `rawOutput`.
+ */
+export interface AcpContentToolCallContent {
+    readonly type: 'content';
+    readonly content: AcpContentBlock;
+}
+
 export interface AcpOtherToolCallContent {
     readonly type: string;
     readonly [key: string]: unknown;
 }
 
-export type AcpToolCallContent = AcpDiffContent | AcpOtherToolCallContent;
+export type AcpToolCallContent =
+    | AcpDiffContent
+    | AcpContentToolCallContent
+    | AcpOtherToolCallContent;
 
 export function isAcpDiff(content: AcpToolCallContent): content is AcpDiffContent {
     return content.type === 'diff' && typeof (content as AcpDiffContent).newText === 'string';
+}
+
+export function isAcpToolContent(
+    content: AcpToolCallContent,
+): content is AcpContentToolCallContent {
+    return (
+        content.type === 'content' &&
+        typeof (content as AcpContentToolCallContent).content === 'object' &&
+        (content as AcpContentToolCallContent).content !== null
+    );
 }
 
 /**
@@ -378,6 +423,26 @@ export function isAcpResourceLink(content: AcpContentBlock): content is AcpResou
     return (
         content.type === 'resource_link' &&
         typeof (content as AcpResourceLinkContent).uri === 'string'
+    );
+}
+
+export function isAcpImage(content: AcpContentBlock): content is AcpImageContent {
+    return (
+        content.type === 'image' &&
+        typeof (content as AcpImageContent).data === 'string' &&
+        typeof (content as AcpImageContent).mimeType === 'string'
+    );
+}
+
+export function isAcpEmbeddedResource(
+    content: AcpContentBlock,
+): content is AcpEmbeddedResourceContent {
+    const resource = (content as AcpEmbeddedResourceContent).resource;
+    return (
+        content.type === 'resource' &&
+        typeof resource === 'object' &&
+        resource !== null &&
+        typeof resource.uri === 'string'
     );
 }
 

@@ -163,6 +163,28 @@ export interface ToolError {
     readonly code?: number | string;
 }
 
+/**
+ * Something a tool produced for the user to see.
+ *
+ * Distinct from {@link ToolInvocation.result}, which is the raw value for a
+ * program to read. Protocols send the two separately — ACP as `content` beside
+ * `rawOutput`, MCP as `content` beside `structuredContent` — and most agents
+ * send only the displayable half, so a card that showed only the raw value
+ * was usually empty.
+ */
+export type ToolOutput =
+    | { readonly type: 'text'; readonly text: string }
+    /** Base64 image data. */
+    | { readonly type: 'image'; readonly data: string; readonly mimeType: string }
+    /** A reference to a resource, with its text when the source embedded it. */
+    | {
+          readonly type: 'resource';
+          readonly uri: string;
+          readonly name?: string;
+          readonly mimeType?: string;
+          readonly text?: string;
+      };
+
 /** Determinate progress for a long-running call, when the source supplies it. */
 export interface ToolProgress {
     readonly value: number;
@@ -193,7 +215,10 @@ export interface ToolInvocation {
     readonly icons?: readonly IconSource[];
     /** Call arguments, for display before the call is approved. */
     readonly arguments?: unknown;
+    /** The raw result, for a program to read. */
     readonly result?: unknown;
+    /** What the tool produced for the user to see; see {@link ToolOutput}. */
+    readonly output?: readonly ToolOutput[];
     readonly error?: ToolError;
     readonly progress?: ToolProgress;
     readonly serverId?: ServerId;

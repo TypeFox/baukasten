@@ -193,6 +193,102 @@ describe('tool calls', () => {
     });
 });
 
+describe('tool output', () => {
+    const text = (value: string) => ({
+        type: 'content',
+        content: { type: 'text', text: value },
+    });
+
+    it('carries content the tool produced for the user', () => {
+        const state = apply([
+            {
+                sessionUpdate: 'tool_call',
+                toolCallId: 'call_1',
+                title: 'Search',
+                content: [
+                    text('Found 3 configuration files...'),
+                    {
+                        type: 'content',
+                        content: { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+                    },
+                    {
+                        type: 'content',
+                        content: {
+                            type: 'resource',
+                            resource: {
+                                uri: 'file:///a.json',
+                                mimeType: 'application/json',
+                                text: '{}',
+                            },
+                        },
+                    },
+                    {
+                        type: 'content',
+                        content: { type: 'resource_link', uri: 'file:///b', name: 'b' },
+                    },
+                    // A diff is a file change, not output; it goes to SessionChanges.
+                    { type: 'diff', path: '/x', newText: 'y' },
+                ],
+            },
+        ]);
+
+        const [entry] = state.entries;
+        expect(isToolEntry(entry) && entry.tool.output).toEqual([
+            { type: 'text', text: 'Found 3 configuration files...' },
+            { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+            { type: 'resource', uri: 'file:///a.json', mimeType: 'application/json', text: '{}' },
+            { type: 'resource', uri: 'file:///b', name: 'b', mimeType: undefined },
+        ]);
+    });
+
+    it('replaces the output on update, and leaves it on null or omission', () => {
+        const state = apply([
+            {
+                sessionUpdate: 'tool_call',
+                toolCallId: 'call_1',
+                title: 'Run',
+                content: [text('a')],
+            },
+            { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', content: [text('b')] },
+            { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', content: null },
+            { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed' },
+        ]);
+
+        const [entry] = state.entries;
+        expect(isToolEntry(entry) && entry.tool.output).toEqual([{ type: 'text', text: 'b' }]);
+    });
+
+    it("explains a failure with the tool's own words", () => {
+        // The spec's update example, failed.
+        const state = apply([
+            { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read' },
+            {
+                sessionUpdate: 'tool_call_update',
+                toolCallId: 'call_1',
+                status: 'failed',
+                content: [text('ENOENT: no such file')],
+            },
+        ]);
+
+        const [entry] = state.entries;
+        expect(isToolEntry(entry) && entry.tool.error).toEqual({
+            scope: 'execution',
+            message: 'ENOENT: no such file',
+        });
+    });
+
+    it('falls back to a generic message when a failure says nothing', () => {
+        const state = apply([
+            { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'Read', status: 'failed' },
+        ]);
+
+        const [entry] = state.entries;
+        expect(isToolEntry(entry) && entry.tool.error?.message).toBe(
+            'The tool reported a failure.',
+        );
+    });
+});
+
 describe('plans', () => {
     it('maps entries and revises in place', () => {
         const state = apply([

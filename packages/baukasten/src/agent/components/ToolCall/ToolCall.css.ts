@@ -166,3 +166,37 @@ export const errorText = style({
     wordBreak: 'break-word',
     whiteSpace: 'pre-wrap',
 });
+
+export const output = style({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 'var(--bk-gap-sm)',
+    minWidth: 0,
+});
+
+export const outputText = style({
+    margin: 0,
+    fontFamily: 'var(--bk-font-family-mono)',
+    fontSize: 'var(--bk-font-size-sm)',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+    // Tall output scrolls inside the card rather than pushing the transcript.
+    maxHeight: 'calc(var(--bk-spacing-24) * 3)',
+    overflow: 'auto',
+});
+
+export const outputImage = style({
+    display: 'block',
+    maxWidth: '100%',
+    height: 'auto',
+});
+
+export const outputResource = style({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 'var(--bk-gap-xs)',
+    minWidth: 0,
+    color: 'var(--bk-color-foreground-muted)',
+    fontSize: 'var(--bk-font-size-sm)',
+    overflowWrap: 'anywhere',
+});

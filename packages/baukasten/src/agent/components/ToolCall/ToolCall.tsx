@@ -8,6 +8,7 @@ import { ProgressBar } from '../../../components/ProgressBar';
 import type { ToolEntry, ToolInvocation, ToolStatus } from '../../types';
 import { visuallyHidden } from '../../a11y.css';
 import { formatElapsed, useElapsed } from './useElapsed';
+import { ToolOutputView } from './ToolOutputView';
 import * as styles from './ToolCall.css';
 
 /**
@@ -84,7 +85,10 @@ function KindIcon({ tool }: { tool: ToolInvocation }) {
 
 export interface ToolCallProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
     entry: ToolEntry;
-    /** The expanded body. Without it the card does not expand. */
+    /**
+     * The expanded body. Defaults to the tool's `output`; with neither, the
+     * card does not expand.
+     */
     children?: React.ReactNode;
     /**
      * Last line of output, shown in the header while the call runs.
@@ -148,7 +152,12 @@ export const ToolCall: React.FC<ToolCallProps> = ({
         appearAfterMs: elapsedAfterMs,
     });
 
-    const expandable = Boolean(children);
+    // The caller's body wins; without one, whatever the tool produced is the
+    // body, so a card shows its output with no wiring at all.
+    const body =
+        children ??
+        (tool.output && tool.output.length > 0 ? <ToolOutputView output={tool.output} /> : null);
+    const expandable = Boolean(body);
     const showTail = running && Boolean(tail);
 
     return (
@@ -228,7 +237,7 @@ export const ToolCall: React.FC<ToolCallProps> = ({
                 </div>
             )}
 
-            {expandable && expanded && <div className={styles.body}>{children}</div>}
+            {expandable && expanded && <div className={styles.body}>{body}</div>}
         </div>
     );
 };

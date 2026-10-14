@@ -67,6 +67,59 @@ describe('expansion', () => {
     });
 });
 
+describe('output', () => {
+    it("shows the tool's output as the body when the caller gives none", () => {
+        render(
+            <ToolCall
+                entry={entry({
+                    output: [
+                        { type: 'text', text: 'Found 3 files' },
+                        { type: 'resource', uri: 'file:///a.ts', name: 'a.ts', text: 'export {}' },
+                    ],
+                })}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole('button'));
+        expect(screen.getByText('Found 3 files')).toBeInTheDocument();
+        expect(screen.getByText('a.ts')).toBeInTheDocument();
+        expect(screen.getByText('export {}')).toBeInTheDocument();
+    });
+
+    it('prefers the caller body over the output', () => {
+        render(
+            <ToolCall entry={entry({ output: [{ type: 'text', text: 'raw' }] })}>custom</ToolCall>,
+        );
+
+        fireEvent.click(screen.getByRole('button'));
+        expect(screen.getByText('custom')).toBeInTheDocument();
+        expect(screen.queryByText('raw')).not.toBeInTheDocument();
+    });
+
+    it('renders an image only when its type is an image', () => {
+        render(
+            <ToolCall
+                entry={entry({
+                    output: [
+                        { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+                        { type: 'image', data: 'PHNjcmlwdD4=', mimeType: 'text/html' },
+                    ],
+                })}
+                defaultExpanded
+            />,
+        );
+
+        const images = screen.getAllByRole('img', { name: 'Tool output' });
+        expect(images).toHaveLength(1);
+        expect(images[0]).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+    });
+
+    it('does not expand for an empty output', () => {
+        render(<ToolCall entry={entry({ output: [] })} />);
+        expect(screen.getByRole('button')).toBeDisabled();
+    });
+});
+
 describe('long-running calls', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());

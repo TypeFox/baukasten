@@ -86,11 +86,14 @@ import type {
     AcpAvailableCommand,
     AcpAvailableCommandsUpdate,
     AcpContentBlock,
+    AcpContentToolCallContent,
     AcpCost,
     AcpCurrentModeUpdate,
     AcpDiffContent,
     AcpElicitationResponse,
+    AcpEmbeddedResourceContent,
     AcpFormElicitation,
+    AcpImageContent,
     AcpMessageChunkUpdate,
     AcpPermissionOption,
     AcpPlanEntry,
@@ -152,9 +155,20 @@ export const _receivesLink: AcpResourceLinkContent = {} as Variant<
     'type',
     'resource_link'
 >;
+export const _receivesImage: AcpImageContent = {} as Variant<ContentBlock, 'type', 'image'>;
+export const _receivesResource: AcpEmbeddedResourceContent = {} as Variant<
+    ContentBlock,
+    'type',
+    'resource'
+>;
 
 /** The variant that makes `SessionChanges` possible, and was `unknown` until recently. */
 export const _receivesDiff: AcpDiffContent = {} as Variant<ToolCallContent, 'type', 'diff'>;
+export const _receivesToolContent: AcpContentToolCallContent = {} as Variant<
+    ToolCallContent,
+    'type',
+    'content'
+>;
 
 export const _receivesLocation: AcpToolCallLocation = {} as ToolCallLocation;
 export const _receivesPlanEntry: AcpPlanEntry = {} as PlanEntry;
@@ -318,11 +332,7 @@ export const CONTENT_BLOCKS: Record<ContentBlock['type'], Handling> = {
  */
 export const TOOL_CALL_CONTENT: Record<ToolCallContent['type'], Handling> = {
     diff: mapped('toSessionChanges → SessionChange[]'),
-    content: ignored(
-        'Text and images produced by a tool. ToolCall renders `rawOutput`; ' +
-            'rendering structured content blocks in a tool body is a component ' +
-            'question, not a mapping one.',
-    ),
+    content: mapped('toToolOutput → ToolInvocation.output, and the error text on failure'),
     terminal: ignored(
         'An embedded live terminal, by id. Needs the terminal/* client methods ' +
             'and a component to host it; we advertise terminal: false.',

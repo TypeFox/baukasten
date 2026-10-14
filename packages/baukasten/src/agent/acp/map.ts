@@ -20,17 +20,21 @@ import type {
     ServerId,
     ToolInvocation,
     ToolKind,
+    ToolOutput,
     ToolStatus,
 } from '../types';
 import {
     isAcpDiff,
+    isAcpEmbeddedResource,
     isAcpFormElicitation,
+    isAcpImage,
     isAcpMessageChunk,
     isAcpPlan,
     isAcpResourceLink,
     isAcpTextContent,
     isAcpToolCall,
     isAcpToolCallProgress,
+    isAcpToolContent,
     isAcpUrlElicitation,
 } from './protocol';
 import type {
@@ -41,6 +45,7 @@ import type {
     AcpPlanEntry,
     AcpRequestPermission,
     AcpSessionUpdate,
+    AcpToolCallContent,
     AcpToolCallFields,
     AcpToolCallProgressUpdate,
     AcpToolCallUpdate,
@@ -78,6 +83,41 @@ export function toText(content: AcpContentBlock): string {
     return '';
 }
 
+/** A content block as something to show, for the blocks that have a visible form. */
+function toOutput(content: AcpContentBlock): ToolOutput | null {
+    if (isAcpTextContent(content)) return { type: 'text', text: content.text };
+    if (isAcpImage(content)) {
+        return { type: 'image', data: content.data, mimeType: content.mimeType };
+    }
+    if (isAcpResourceLink(content)) {
+        return {
+            type: 'resource',
+            uri: content.uri,
+            name: content.name ?? undefined,
+            mimeType: content.mimeType ?? undefined,
+        };
+    }
+    if (isAcpEmbeddedResource(content)) {
+        const { uri, mimeType, text } = content.resource;
+        return { type: 'resource', uri, mimeType: mimeType ?? undefined, text };
+    }
+    return null;
+}
+
+/**
+ * What a tool produced for the user to see.
+ *
+ * Only the `content` items: a diff is a file change, which reaches the user
+ * through {@link toSessionChanges}, and a terminal is a live stream this
+ * library does not host.
+ */
+export function toToolOutput(content: readonly AcpToolCallContent[]): readonly ToolOutput[] {
+    return content
+        .filter(isAcpToolContent)
+        .map((item) => toOutput(item.content))
+        .filter((output): output is ToolOutput => output !== null);
+}
+
 /**
  * A failed ACP call, described.
  *
@@ -90,9 +130,15 @@ export function toText(content: AcpContentBlock): string {
  * `execution` scope because that is what a tool reporting failure means; a
  * transport-level problem does not arrive as a `tool_call_update`.
  */
-function errorFor(status: string | undefined): ToolInvocation['error'] {
+function errorFor(
+    status: string | undefined,
+    output: readonly ToolOutput[] = [],
+): ToolInvocation['error'] {
     if (toToolStatus(status) !== 'failed') return undefined;
-    return { scope: 'execution', message: 'The tool reported a failure.' };
+
+    // The tool's own words, when it sent any, say far more than a status can.
+    const text = output.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n');
+    return { scope: 'execution', message: text || 'The tool reported a failure.' };
 }
 
 /**
@@ -104,6 +150,7 @@ function errorFor(status: string | undefined): ToolInvocation['error'] {
  * is why no component has to know that ACP distinguishes them.
  */
 function toToolInvocation(update: AcpToolCallFields, server?: ServerId): ToolInvocation {
+    const output = update.content ? toToolOutput(update.content) : undefined;
     return {
         // ACP identifies a call once and keeps it. There is no retry that
         // re-issues under a fresh id here, so the call id *is* the correlation
@@ -115,7 +162,8 @@ function toToolInvocation(update: AcpToolCallFields, server?: ServerId): ToolInv
         status: toToolStatus(update.status ?? undefined),
         arguments: 'rawInput' in update ? update.rawInput : undefined,
         result: 'rawOutput' in update ? update.rawOutput : undefined,
-        error: errorFor(update.status ?? undefined),
+        output,
+        error: errorFor(update.status ?? undefined, output),
         serverId: server,
     };
 }
@@ -208,10 +256,18 @@ export function toTranscriptAction(
             // `!= null` rather than `!== undefined`: an omitted field and an
             // explicitly null one both mean "unchanged", and treating null as a
             // value would blank the title of a call that only reported progress.
+            //
+            // `content` *replaces* the collection, per the schema, which a
+            // spread already does; null leaves it alone like every other field.
+            const output = progress.content != null ? toToolOutput(progress.content) : undefined;
             const patch: Partial<ToolInvocation> = {
                 ...(progress.status != null
-                    ? { status: toToolStatus(progress.status), error: errorFor(progress.status) }
+                    ? {
+                          status: toToolStatus(progress.status),
+                          error: errorFor(progress.status, output),
+                      }
                     : {}),
+                ...(output !== undefined ? { output } : {}),
                 ...(progress.title != null ? { title: progress.title } : {}),
                 ...(progress.kind != null ? { kind: toToolKind(progress.kind) } : {}),
                 ...(progress.locations?.[0] ? { target: progress.locations[0].path } : {}),
