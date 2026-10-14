@@ -298,9 +298,14 @@ function toInputRequest(key: string, request: McpInputRequest, server?: ServerId
 
     const params = (request as { params?: Record<string, unknown> }).params ?? {};
     const message = typeof params.message === 'string' ? params.message : '';
-    // The revision allows the mode to be omitted for form requests, so an
-    // absent mode is form rather than unknown.
-    const mode = params.mode === 'url' ? 'url' : 'form';
+
+    // Only an *omitted* mode means form. Any other mode is one this client
+    // does not know, and reading it as a form showed an empty one the user
+    // could accept — answering a question nobody here understood.
+    const mode = params.mode ?? 'form';
+    if (mode !== 'form' && mode !== 'url') {
+        return { key, kind: `elicitation/${String(mode)}`, message, serverId: server };
+    }
 
     if (mode === 'url') {
         return {

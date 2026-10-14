@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTranscriptState, transcriptReducer, type TranscriptAction } from '../transcript';
-import { isToolEntry, serverId } from '../types';
+import { isFormInputRequest, isToolEntry, isUrlInputRequest, serverId } from '../types';
 import {
     MCP_PROTOCOL_VERSION,
     McpProtocolVersionError,
@@ -266,6 +266,28 @@ describe('tool results', () => {
         const [entry] = state.entries;
         expect(isToolEntry(entry) && entry.tool.status).toBe('completed');
         expect(isToolEntry(entry) && entry.tool.output).toEqual([{ type: 'text', text: 'ok' }]);
+    });
+});
+
+describe('elicitation modes', () => {
+    const ask = (params: Record<string, unknown>): McpInputRequiredResult => ({
+        resultType: 'input_required',
+        inputRequests: {
+            k: { method: 'elicitation/create', params: { message: 'Hi', ...params } },
+        },
+    });
+
+    it('reads an omitted mode as a form, as the spec requires', () => {
+        const [request] = toInputRequests(ask({ requestedSchema: { type: 'object' } }));
+        expect(isFormInputRequest(request)).toBe(true);
+    });
+
+    it('reads an unknown mode as unsupported, never as an empty form', () => {
+        const [request] = toInputRequests(ask({ mode: 'oauth' }));
+
+        expect(request.kind).toBe('elicitation/oauth');
+        expect(isFormInputRequest(request)).toBe(false);
+        expect(isUrlInputRequest(request)).toBe(false);
     });
 });
 
