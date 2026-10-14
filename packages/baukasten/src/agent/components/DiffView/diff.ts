@@ -147,8 +147,31 @@ function myers(a: readonly string[], b: readonly string[]): DiffLine[] {
     return reversed.reverse();
 }
 
+/**
+ * Stands in for a missing final newline while comparing. A control character
+ * no text line carries, so a last line with and without its newline differ.
+ */
+const NO_NEWLINE = '\u0000';
+
 export function diffLines(oldText: string, newText: string): readonly DiffLine[] {
-    return myers(splitLines(oldText), splitLines(newText));
+    const a = splitLines(oldText);
+    const b = splitLines(newText);
+
+    // Adding or removing only the final newline is a change; split alone, the
+    // two texts were identical and the diff said "no changes".
+    const marked =
+        a.length > 0 && b.length > 0 && oldText.endsWith('\n') !== newText.endsWith('\n');
+    if (!marked) return myers(a, b);
+
+    const mark = (lines: string[], text: string) => {
+        if (!text.endsWith('\n')) lines[lines.length - 1] += NO_NEWLINE;
+    };
+    mark(a, oldText);
+    mark(b, newText);
+
+    return myers(a, b).map((line) =>
+        line.text.endsWith(NO_NEWLINE) ? { ...line, text: line.text.slice(0, -1) } : line,
+    );
 }
 
 export function diffStats(lines: readonly DiffLine[]): DiffStats {
@@ -189,12 +212,34 @@ export function toHunks(lines: readonly DiffLine[], context = 3): readonly DiffH
         else ranges.push([start, end]);
     }
 
-    return ranges.map(([start, end]) => {
-        const slice = lines.slice(start, end + 1);
-        return {
-            lines: slice,
-            oldStart: slice.find((line) => line.oldNumber !== undefined)?.oldNumber ?? 0,
-            newStart: slice.find((line) => line.newNumber !== undefined)?.newNumber ?? 0,
-        };
-    });
+    return ranges.map(([start, end]) => ({
+        lines: lines.slice(start, end + 1),
+        oldStart: startOf(lines, start, end, 'oldNumber'),
+        newStart: startOf(lines, start, end, 'newNumber'),
+    }));
+}
+
+/**
+ * Where a hunk starts on one side.
+ *
+ * Its first line on that side — or, when the hunk has none there (an insertion
+ * seen with no context), the line just before it, as a unified diff numbers an
+ * empty side; 0 at the very top of the file. Defaulting to 0 put every such
+ * hunk at the start of the file.
+ */
+function startOf(
+    lines: readonly DiffLine[],
+    start: number,
+    end: number,
+    side: 'oldNumber' | 'newNumber',
+): number {
+    for (let index = start; index <= end; index++) {
+        const number = lines[index][side];
+        if (number !== undefined) return number;
+    }
+    for (let index = start - 1; index >= 0; index--) {
+        const number = lines[index][side];
+        if (number !== undefined) return number;
+    }
+    return 0;
 }

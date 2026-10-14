@@ -32,6 +32,12 @@ describe('diffLines', () => {
         expect(diffStats(diffLines('a\nb', ''))).toEqual({ added: 0, removed: 2 });
     });
 
+    it('shows a final newline added or removed as a changed last line', () => {
+        expect(ops('a\nb\n', 'a\nb')).toBe(' a|-b|+b');
+        expect(ops('a\nb', 'a\nb\n')).toBe(' a|-b|+b');
+        expect(toHunks(diffLines('a\nb\n', 'a\nb'))).toHaveLength(1);
+    });
+
     it('does not treat a trailing newline as an extra line', () => {
         expect(diffStats(diffLines('a\nb\n', 'a\nb\n'))).toEqual({ added: 0, removed: 0 });
     });
@@ -112,5 +118,19 @@ describe('toHunks', () => {
 
         expect(hunk.oldStart).toBe(18);
         expect(hunk.newStart).toBe(18);
+    });
+
+    it('starts a one-sided hunk where a unified diff would', () => {
+        // An insertion after line 2, seen with no context: nothing on the old
+        // side, so it starts at the line before, 2 — not at 0.
+        const [inserted] = toHunks(diffLines('1\n2\n3\n4', '1\n2\nX\n3\n4'), 0);
+        expect([inserted.oldStart, inserted.newStart]).toEqual([2, 3]);
+
+        const [deleted] = toHunks(diffLines('1\n2\n3\n4', '1\n2\n4'), 0);
+        expect([deleted.oldStart, deleted.newStart]).toEqual([3, 2]);
+
+        // Deleting the whole file: nothing is left on the new side at all.
+        const [emptied] = toHunks(diffLines('1\n2', ''));
+        expect([emptied.oldStart, emptied.newStart]).toEqual([1, 0]);
     });
 });
