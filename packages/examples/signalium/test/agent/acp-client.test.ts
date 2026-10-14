@@ -1,0 +1,146 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { RequestPermissionRequest, SessionNotification } from '@agentclientprotocol/sdk';
+import { describe, expect, test } from 'vitest';
+import { AcpAgent, type AcpHost, type AgentCommand } from '../../src/extension/agent/acp-client.js';
+import type { AgentState } from '../../src/protocol/agent.js';
+
+const FAKE_AGENT = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
+
+function fake(mode: string): AgentCommand {
+    return { label: 'Fake', command: process.execPath, args: [FAKE_AGENT, mode] };
+}
+
+/** A host that records everything and answers permissions as told. */
+function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => void) {
+    const states: AgentState[] = [];
+    const texts: string[] = [];
+    const permissions: RequestPermissionRequest[] = [];
+    const writes: { file: string; content: string }[] = [];
+    let agent: AcpAgent | undefined;
+    const files = new Map<string, string>();
+    const host: AcpHost = {
+        onState: (state) => states.push(state),
+        onUpdate: ({ update }: SessionNotification) => {
+            if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
+                texts.push(update.content.text);
+            }
+        },
+        onPermission: (requestId, request) => {
+            permissions.push(request);
+            answer?.(requestId, () => agent!);
+        },
+        readTextFile: async (file) => files.get(file) ?? '',
+        writeTextFile: async (file, content) => {
+            writes.push({ file, content });
+        },
+    };
+    return {
+        host,
+        states,
+        texts,
+        permissions,
+        writes,
+        files,
+        attach: (started: AcpAgent) => (agent = started),
+    };
+}
+
+const workspace = () => mkdtempSync(path.join(tmpdir(), 'signalium-acp-'));
+
+describe('AcpAgent', () => {
+    test('runs a whole turn: streams, asks, writes through the host, and ends', async () => {
+        const cwd = workspace();
+        const recorded = recordingHost((requestId, agent) =>
+            agent().answerPermission(requestId, {
+                outcome: { outcome: 'selected', optionId: 'allow' },
+            }),
+        );
+        const agent = recorded.attach(await AcpAgent.start(fake('chat'), cwd, recorded.host));
+
+        await expect(agent.prompt('Write the notes.')).resolves.toBe('end_turn');
+        agent.dispose();
+
+        expect(recorded.texts).toEqual(['Hello from the fake agent.']);
+        expect(recorded.permissions[0].toolCall.title).toBe('Write notes.txt');
+        expect(recorded.writes).toEqual([
+            { file: path.join(cwd, 'notes.txt'), content: 'patched' },
+        ]);
+        expect(recorded.states.map((state) => state.state)).toEqual([
+            'starting',
+            'ready',
+            'working',
+            'ready',
+        ]);
+    });
+
+    test('says so when the agent is not installed', async () => {
+        const recorded = recordingHost();
+        const missing = { label: 'Missing', command: 'no-such-agent-signalium', args: [] };
+
+        await expect(AcpAgent.start(missing, workspace(), recorded.host)).rejects.toThrow(
+            "Couldn't run 'no-such-agent-signalium': it isn't installed or isn't on the PATH.",
+        );
+        expect(recorded.states.at(-1)).toMatchObject({ state: 'failed', agent: 'Missing' });
+    });
+
+    test('says how to sign in when the agent needs it', async () => {
+        const recorded = recordingHost();
+
+        await expect(AcpAgent.start(fake('auth'), workspace(), recorded.host)).rejects.toThrow(
+            'Fake needs you to sign in first: Log in (run fake-agent login).',
+        );
+        expect(recorded.states.at(-1)?.state).toBe('failed');
+    });
+
+    test('reports a crash with what the agent wrote, rather than hanging', async () => {
+        const recorded = recordingHost();
+        const agent = await AcpAgent.start(fake('crash'), workspace(), recorded.host);
+
+        await expect(agent.prompt('Hello?')).rejects.toThrow('Fake stopped (exit code 3).');
+        expect(recorded.states.at(-1)).toMatchObject({
+            state: 'failed',
+            message: 'Fake stopped (exit code 3).',
+            detail: 'boom: the fake agent fell over',
+        });
+    });
+
+    test('cancel answers the open permission request as cancelled and ends the turn', async () => {
+        const recorded = recordingHost();
+        const agent = await AcpAgent.start(fake('wait'), workspace(), recorded.host);
+
+        const turn = agent.prompt('Wait for me.');
+        await expect.poll(() => recorded.permissions.length).toBe(1);
+        await agent.cancel();
+
+        await expect(turn).resolves.toBe('cancelled');
+        expect(recorded.texts).toEqual(['permission: cancelled']);
+        agent.dispose();
+    });
+
+    test('refuses writes outside the workspace without asking the host', async () => {
+        const recorded = recordingHost();
+        const agent = await AcpAgent.start(fake('outside'), workspace(), recorded.host);
+
+        await agent.prompt('Write somewhere else.');
+        agent.dispose();
+
+        expect(recorded.writes).toEqual([]);
+        expect(recorded.texts[0]).toMatch(/^refused: /);
+    });
+
+    test('reads the lines the agent asks for', async () => {
+        const cwd = workspace();
+        const recorded = recordingHost();
+        recorded.files.set(path.join(cwd, 'lines.txt'), 'one\ntwo\nthree\nfour');
+        writeFileSync(path.join(cwd, 'lines.txt'), 'unused: the host is asked, not the disk');
+        const agent = await AcpAgent.start(fake('read'), cwd, recorded.host);
+
+        await agent.prompt('Read it.');
+        agent.dispose();
+
+        expect(recorded.texts).toEqual(['two\nthree']);
+    });
+});

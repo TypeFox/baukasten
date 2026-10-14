@@ -1,4 +1,4 @@
-import { Disposable, Uri, ViewColumn, Webview, WebviewPanel, window } from 'vscode';
+import { Disposable, Uri, ViewColumn, WebviewPanel, window } from 'vscode';
 import type { Messenger } from 'vscode-messenger';
 import {
     DocumentUpdated,
@@ -6,8 +6,7 @@ import {
     PatchViewReady,
     type DocumentUpdate,
 } from '../protocol/patch-view.js';
-import { getNonce } from './utilities/getNonce.js';
-import { getUri } from './utilities/getUri.js';
+import { webviewHtml, webviewRoot } from './webview-html.js';
 
 /**
  * The panel showing the patch as a graph. There is at most one; it shows the
@@ -22,7 +21,9 @@ export class PatchPanel {
         extensionUri: Uri,
     ) {
         this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
-        this.panel.webview.html = PatchPanel.html(this.panel.webview, extensionUri);
+        void webviewHtml(panel.webview, extensionUri, 'patch-view').then((html) => {
+            panel.webview.html = html;
+        });
     }
 
     /**
@@ -46,7 +47,7 @@ export class PatchPanel {
             {
                 enableScripts: true,
                 retainContextWhenHidden: true,
-                localResourceRoots: [Uri.joinPath(extensionUri, 'out', 'patch-view')],
+                localResourceRoots: [webviewRoot(extensionUri)],
             },
         );
         PatchPanel.current = new PatchPanel(panel, extensionUri);
@@ -68,38 +69,5 @@ export class PatchPanel {
         PatchPanel.current = undefined;
         this.panel.dispose();
         for (const disposable of this.disposables.splice(0)) disposable.dispose();
-    }
-
-    /**
-     * The view's page. Scripts run only with this page's nonce, and everything
-     * else loads only from the built view (`out/patch-view`). Styles may be
-     * inline: Baukasten's global styles and React Flow inject them at runtime.
-     */
-    private static html(webview: Webview, extensionUri: Uri): string {
-        const asset = (name: string) =>
-            getUri(webview, extensionUri, ['out', 'patch-view', 'assets', name]);
-        const nonce = getNonce();
-        const csp = [
-            "default-src 'none'",
-            `style-src ${webview.cspSource} 'unsafe-inline'`,
-            `script-src 'nonce-${nonce}'`,
-            `font-src ${webview.cspSource} data:`,
-            `img-src ${webview.cspSource} data:`,
-        ].join('; ');
-
-        return /*html*/ `<!DOCTYPE html>
-<html lang="en">
-    <head>
-        <meta charset="UTF-8" />
-        <meta http-equiv="Content-Security-Policy" content="${csp}" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <link rel="stylesheet" href="${asset('index.css')}" />
-        <title>Signalium Patch</title>
-    </head>
-    <body>
-        <div id="root"></div>
-        <script type="module" nonce="${nonce}" src="${asset('index.js')}"></script>
-    </body>
-</html>`;
     }
 }

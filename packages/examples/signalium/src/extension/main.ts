@@ -10,12 +10,15 @@ import { extractAstNode } from '../cli/cli-util.js';
 import { Patch } from '../language/generated/ast.js';
 import { createSignaliumServices } from '../language/signalium-module.js';
 import { PatchPanel } from './patch-panel.js';
+import { ChatPanel } from './chat-panel.js';
 import { DocumentUpdated, PATCH_VIEW_TYPE, type DocumentUpdate } from '../protocol/patch-view.js';
 import { SignaliumCodeDescription } from '../language/validation/error-codes.js';
 import { parseHelper } from 'langium/test';
 
 let client: LanguageClient;
-const messenger = new Messenger();
+// Deliver to hidden views too: both panels keep their context while hidden,
+// and a dropped update would leave them showing a stale state.
+const messenger = new Messenger({ ignoreHiddenViews: false });
 /** The document most recently validated, for a patch view that opens later. */
 let latestDocument: DocumentUpdate | undefined;
 
@@ -112,6 +115,10 @@ export function activate(context: vscode.ExtensionContext) {
     const displayAIPanel = vscode.commands.registerCommand('signalium.renderDiagram', () => {
         PatchPanel.show(context.extensionUri, messenger, () => latestDocument);
     });
+
+    const openChat = vscode.commands.registerCommand('signalium.openChat', () =>
+        ChatPanel.show(context.extensionUri, messenger),
+    );
 
     // Command to generate the AST of the current file
     const generateASTCommand = vscode.commands.registerCommand(
@@ -219,6 +226,7 @@ export function activate(context: vscode.ExtensionContext) {
         runInterpreterCommand,
         diagnosticExplanationCommand,
         buildFileCommand,
+        openChat,
     );
 
     client = startLanguageClient(context);

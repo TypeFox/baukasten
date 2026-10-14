@@ -1,0 +1,84 @@
+/* The agent chat. Every colour, size and space comes from a Baukasten token,
+   so the view follows the VS Code theme. */
+
+html,
+body,
+#root {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    padding: 0;
+    background: var(--bk-color-background);
+    color: var(--bk-color-foreground);
+    font-family: var(--bk-font-family-sans);
+    font-size: var(--bk-font-size-md);
+}
+
+.chat {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.chat-header {
+    display: flex;
+    align-items: center;
+    gap: var(--bk-gap-sm);
+    padding: var(--bk-padding-sm) var(--bk-padding-md);
+    border-bottom: var(--bk-border-width-1) solid var(--bk-color-border);
+    background: var(--bk-color-background-secondary);
+}
+
+.chat-agent {
+    font-weight: var(--bk-font-weight-semibold);
+}
+
+.chat-spacer {
+    flex: 1;
+}
+
+.chat-alert {
+    margin: var(--bk-padding-sm) var(--bk-padding-md) 0;
+}
+
+.chat-transcript {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.chat-empty {
+    color: var(--bk-color-foreground-muted);
+    padding: var(--bk-padding-lg);
+}
+
+.chat-withdrawn {
+    display: flex;
+    align-items: center;
+    gap: var(--bk-gap-sm);
+    padding: var(--bk-padding-sm) var(--bk-padding-md);
+    color: var(--bk-color-foreground-muted);
+    border: var(--bk-border-width-1) dashed var(--bk-color-border);
+    border-radius: var(--bk-radius-md);
+}
+
+.chat-stop-note {
+    padding: 0 var(--bk-padding-md);
+    color: var(--bk-color-foreground-muted);
+}
+
+.chat-composer {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--bk-gap-sm);
+    padding: var(--bk-padding-sm) var(--bk-padding-md);
+    border-top: var(--bk-border-width-1) solid var(--bk-color-border);
+}
+
+.chat-composer > :first-child {
+    flex: 1;
+    min-width: 0;
+}
