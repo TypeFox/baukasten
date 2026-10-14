@@ -45,7 +45,8 @@ function ArgumentField({
     // Sized to its content, because an argument row lives inline in a sentence
     // and a fixed-width box would push the rest of the prompt around as it is
     // typed into.
-    const width = `${Math.max(argument.name.length, value.length) + 1}ch`;
+    const label = argument.title ?? argument.name;
+    const width = `${Math.max(label.length, value.length) + 1}ch`;
 
     const abort = useRef<AbortController | null>(null);
 
@@ -82,9 +83,9 @@ function ArgumentField({
                 style={{ width }}
                 value={value}
                 size={1}
-                placeholder={argument.name}
+                placeholder={label}
                 required={argument.required}
-                aria-label={argument.description ?? argument.name}
+                aria-label={argument.description ?? label}
                 // `list` is the browser's own completion UI, which is keyboard
                 // accessible, positions itself and does not fight the editor's
                 // selection the way a custom popup inside a contentEditable

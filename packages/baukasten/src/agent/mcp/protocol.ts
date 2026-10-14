@@ -92,6 +92,7 @@ export interface McpIcon {
     readonly src: string;
     readonly mimeType?: string;
     readonly sizes?: readonly string[];
+    readonly theme?: 'light' | 'dark';
 }
 
 /** Caching metadata every list result carries as of this revision. */
@@ -103,6 +104,7 @@ export interface McpCacheable {
 
 export interface McpPromptArgument {
     readonly name: string;
+    readonly title?: string;
     readonly description?: string;
     readonly required?: boolean;
 }

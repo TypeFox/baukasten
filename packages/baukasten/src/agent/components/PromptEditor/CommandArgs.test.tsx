@@ -274,3 +274,23 @@ describe('completion context', () => {
         );
     });
 });
+
+describe('argument titles', () => {
+    it('shows an argument by its title, while its value stays under its name', () => {
+        const onChange = vi.fn();
+        render(
+            <CommandArgs
+                node={{ type: 'command', name: 'review', label: 'review', arguments: {} }}
+                args={[{ name: 'path', title: 'File to review' }]}
+                onChange={onChange}
+            />,
+        );
+
+        fireEvent.change(screen.getByPlaceholderText('File to review'), {
+            target: { value: 'a.ts' },
+        });
+        expect(onChange).toHaveBeenCalledWith(
+            expect.objectContaining({ arguments: { path: 'a.ts' } }),
+        );
+    });
+});

@@ -174,6 +174,32 @@ describe('tools', () => {
         expect(invocation).not.toHaveProperty('severity');
         expect(invocation).not.toHaveProperty('annotations');
     });
+    it("titles a tool title, then the annotations' title, then name, as the spec orders them", () => {
+        const title = (tool: Parameters<typeof toToolInvocation>[0]) =>
+            toToolInvocation(tool, { correlationId: 'c1' }).title;
+
+        expect(title({ name: 'get_weather', title: 'Weather', annotations: { title: 'W' } })).toBe(
+            'Weather',
+        );
+        expect(title({ name: 'get_weather', annotations: { title: 'Weather' } })).toBe('Weather');
+        expect(title({ name: 'get_weather' })).toBe('get_weather');
+    });
+});
+
+describe('display metadata', () => {
+    it('keeps an argument title and an icon theme', () => {
+        const command = toCommandItem(
+            {
+                name: 'review',
+                icons: [{ src: 'dark.svg', theme: 'dark' }],
+                arguments: [{ name: 'path', title: 'File to review' }],
+            },
+            server,
+        );
+
+        expect(command.arguments?.[0].title).toBe('File to review');
+        expect(command.icons?.[0].theme).toBe('dark');
+    });
 });
 
 describe('errors', () => {

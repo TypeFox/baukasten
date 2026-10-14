@@ -105,6 +105,8 @@ export interface IconSource {
     readonly src: string;
     readonly mimeType?: string;
     readonly sizes?: readonly string[];
+    /** The theme it is drawn for; absent means it suits either. */
+    readonly theme?: 'light' | 'dark';
 }
 
 // ─── Tool invocations ───────────────────────────────────────────────────────
@@ -349,7 +351,10 @@ export interface MentionItem {
 }
 
 export interface CommandArgument {
+    /** The key its value is sent under. */
     readonly name: string;
+    /** What to call it on screen, when it differs from the name. */
+    readonly title?: string;
     readonly description?: string;
     readonly required?: boolean;
 }

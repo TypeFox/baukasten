@@ -41,6 +41,7 @@ function toIcons(icons: readonly McpIcon[] | undefined): readonly IconSource[] |
         src: icon.src,
         mimeType: icon.mimeType,
         sizes: icon.sizes,
+        theme: icon.theme,
     }));
 }
 
@@ -93,6 +94,7 @@ export function toCommandItem(prompt: McpPrompt, server?: ServerId): CommandItem
         serverId: server,
         arguments: prompt.arguments?.map((argument) => ({
             name: argument.name,
+            title: argument.title,
             description: argument.description,
             required: argument.required,
         })),
@@ -116,12 +118,18 @@ export interface ToolInvocationContext {
     readonly kind?: ToolKind;
 }
 
+function annotationTitle(tool: McpTool): string | undefined {
+    const title = tool.annotations?.title;
+    return typeof title === 'string' ? title : undefined;
+}
+
 export function toToolInvocation(tool: McpTool, context: ToolInvocationContext): ToolInvocation {
     return {
         correlationId: context.correlationId,
         requestId: context.requestId,
         kind: context.kind ?? 'other',
-        title: tool.title ?? tool.name,
+        // The spec's display order: title, then the annotations' title, then name.
+        title: tool.title ?? annotationTitle(tool) ?? tool.name,
         name: tool.name,
         status: context.status ?? 'pending',
         icons: toIcons(tool.icons),
