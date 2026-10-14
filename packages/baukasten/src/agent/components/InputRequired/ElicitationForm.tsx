@@ -11,9 +11,11 @@ import { Input } from '../../../components/Input';
 import { Select } from '../../../components/Select';
 import type { FormInputRequest, InputResponse } from '../../types';
 import {
+    fieldProblems,
     initialValues,
     missingRequired,
     readElicitationSchema,
+    toContent,
     type ElicitationField,
 } from './schema';
 import * as styles from './InputRequired.css';
@@ -56,12 +58,15 @@ export interface ElicitationFormProps extends Omit<
 function Field({
     field,
     value,
+    problem,
     onChange,
     orientation,
     idPrefix,
 }: {
     field: ElicitationField;
     value: Values[string] | undefined;
+    /** Why the current value breaks the schema, if it does. */
+    problem?: string;
     onChange: (next: Values[string]) => void;
     orientation: FormGroupOrientation;
     idPrefix: string;
@@ -75,7 +80,11 @@ function Field({
             {field.title}
         </FieldLabel>
     );
-    const helper = field.description ? <FormHelper>{field.description}</FormHelper> : null;
+    const helper = problem ? (
+        <FormHelper variant="error">{problem}</FormHelper>
+    ) : field.description ? (
+        <FormHelper>{field.description}</FormHelper>
+    ) : null;
 
     // `required` on the label only draws an asterisk. Repeating it on the
     // control is what a screen reader announces and what the browser enforces —
@@ -97,6 +106,8 @@ function Field({
                     <Input
                         id={id}
                         required={field.required}
+                        error={Boolean(problem)}
+                        aria-invalid={problem ? true : undefined}
                         type="number"
                         value={value === undefined ? '' : String(value)}
                         min={field.minimum}
@@ -138,11 +149,21 @@ function Field({
                     />
                 );
 
+            case 'unsupported':
+                return (
+                    <div className={styles.unsupported}>
+                        <Icon name="warning" size="xs" />
+                        This client cannot show this field, so the form cannot be sent.
+                    </div>
+                );
+
             default:
                 return (
                     <Input
                         id={id}
                         required={field.required}
+                        error={Boolean(problem)}
+                        aria-invalid={problem ? true : undefined}
                         type={field.format ? INPUT_TYPES[field.format] : 'text'}
                         value={typeof value === 'string' ? value : ''}
                         minLength={field.minLength}
@@ -219,7 +240,11 @@ export const ElicitationForm: React.FC<ElicitationFormProps> = ({
     const idPrefix = useId();
 
     const missing = missingRequired(fields, values);
-    const canSubmit = missing.length === 0;
+    const problems = fieldProblems(fields, values);
+    const canSubmit =
+        missing.length === 0 &&
+        Object.keys(problems).length === 0 &&
+        !fields.some((field) => field.kind === 'unsupported');
 
     return (
         <div className={clsx(styles.stack, className)} {...props}>
@@ -238,6 +263,7 @@ export const ElicitationForm: React.FC<ElicitationFormProps> = ({
                         key={field.name}
                         field={field}
                         value={values[field.name]}
+                        problem={problems[field.name]}
                         onChange={(next) =>
                             setValues((current) => ({ ...current, [field.name]: next }))
                         }
@@ -253,7 +279,11 @@ export const ElicitationForm: React.FC<ElicitationFormProps> = ({
                     variant="primary"
                     disabled={!canSubmit}
                     onClick={() =>
-                        onRespond?.({ key: request.key, action: 'accept', content: values })
+                        onRespond?.({
+                            key: request.key,
+                            action: 'accept',
+                            content: toContent(fields, values),
+                        })
                     }
                 >
                     {submitLabel}

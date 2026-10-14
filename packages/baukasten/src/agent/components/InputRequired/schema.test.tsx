@@ -1,7 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ElicitationForm } from './ElicitationForm';
-import { initialValues, missingRequired, readElicitationSchema } from './schema';
+import {
+    fieldProblems,
+    initialValues,
+    missingRequired,
+    readElicitationSchema,
+    toContent,
+} from './schema';
 import { inspectUrl, UrlElicitation } from './UrlElicitation';
 
 describe('readElicitationSchema', () => {
@@ -120,6 +126,7 @@ describe('readElicitationSchema', () => {
         expect(field.kind === 'multi-enum' && field.options[0]).toEqual({
             value: '#FF0000',
             label: 'Red',
+            raw: '#FF0000',
         });
     });
 
@@ -330,5 +337,117 @@ describe('UrlElicitation', () => {
         expect(screen.getByText(/not secure/i)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /open in browser/i }));
         expect(onOpenUrl).toHaveBeenCalledWith('http://example.com');
+    });
+});
+
+describe('what the form will send', () => {
+    const schema = (properties: Record<string, unknown>, required: string[] = []) =>
+        readElicitationSchema({ type: 'object', properties, required });
+
+    it('reports each value that breaks its constraints, and leaves empty ones alone', () => {
+        const fields = schema({
+            age: { type: 'integer', minimum: 18 },
+            email: { type: 'string', format: 'email' },
+            name: { type: 'string', minLength: 5 },
+            tags: { type: 'array', minItems: 2, items: { enum: ['a', 'b', 'c'] } },
+            note: { type: 'string', maxLength: 3 },
+        });
+
+        expect(
+            fieldProblems(fields, { age: 3.5, email: 'nope', name: 'ab', tags: ['a'], note: '' }),
+        ).toEqual({
+            age: 'Enter a whole number.',
+            email: 'Enter an email address.',
+            name: 'Use at least 5 characters.',
+            tags: 'Choose at least 2.',
+        });
+        expect(fieldProblems(fields, { age: 18, email: 'a@b.co', name: 'Alice' })).toEqual({});
+    });
+
+    it('sends a numeric choice as a number, and reads a numeric default', () => {
+        const fields = schema({
+            level: { type: 'integer', enum: [1, 2], default: 2 },
+            sizes: { type: 'array', items: { enum: [10, 20] }, default: [20] },
+        });
+
+        const values = initialValues(fields);
+        expect(values).toEqual({ level: '2', sizes: ['20'] });
+        expect(toContent(fields, values)).toEqual({ level: 2, sizes: [20] });
+    });
+
+    it('leaves out an optional field left empty', () => {
+        const fields = schema({
+            n: { type: 'number' },
+            tags: { type: 'array', items: { enum: ['a'] } },
+        });
+        expect(toContent(fields, { n: '', tags: [] })).toEqual({});
+    });
+
+    it('reads an enum beside anyOf branches that are not choices', () => {
+        const [field] = schema({ mode: { anyOf: [{ type: 'string' }], enum: ['fast', 'safe'] } });
+        expect(field.kind).toBe('enum');
+    });
+
+    it('keeps a required field it cannot render, so the form cannot be sent without it', () => {
+        const fields = schema({ config: { type: 'object', title: 'Config' } }, ['config']);
+        expect(fields).toEqual([
+            { name: 'config', title: 'Config', required: true, kind: 'unsupported' },
+        ]);
+    });
+});
+
+describe('ElicitationForm, sending', () => {
+    const request = (properties: Record<string, unknown>, required: string[] = []) =>
+        ({
+            key: 'k',
+            kind: 'form',
+            message: 'Details?',
+            schema: { type: 'object', properties, required },
+        }) as const;
+
+    it('holds Submit until the values meet the schema, saying why', () => {
+        render(<ElicitationForm request={request({ age: { type: 'integer', minimum: 18 } })} />);
+
+        fireEvent.change(screen.getByLabelText(/age/), { target: { value: '12' } });
+
+        expect(screen.getByText('Enter 18 or more.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    });
+
+    it('offers only Decline for a form with a required field it cannot show', () => {
+        const onRespond = vi.fn();
+        render(
+            <ElicitationForm
+                request={request({ config: { type: 'object' } }, ['config'])}
+                onRespond={onRespond}
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+        expect(onRespond).toHaveBeenCalledWith({ key: 'k', action: 'decline' });
+    });
+
+    it('sends schema-typed content', () => {
+        const onRespond = vi.fn();
+        render(
+            <ElicitationForm
+                request={request({
+                    level: { type: 'integer', enum: [1, 2], default: 2 },
+                    n: { type: 'number', default: 4 },
+                })}
+                onRespond={onRespond}
+            />,
+        );
+
+        // Clearing an optional number used to send "".
+        fireEvent.change(screen.getByLabelText(/^n/), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+        expect(onRespond).toHaveBeenCalledWith({
+            key: 'k',
+            action: 'accept',
+            content: { level: 2 },
+        });
     });
 });

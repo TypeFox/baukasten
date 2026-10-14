@@ -11,8 +11,14 @@
  */
 
 export interface EnumOption {
+    /** The value as a control holds it: always a string. */
     readonly value: string;
     readonly label: string;
+    /**
+     * The value as the schema gave it, which is what goes back. A numeric
+     * choice sent as its string form is a different value to the server.
+     */
+    readonly raw: string | number;
 }
 
 interface FieldBase {
@@ -58,12 +64,24 @@ export interface MultiEnumField extends FieldBase {
     readonly defaultValue?: readonly string[];
 }
 
+/**
+ * A required property this form cannot render — a nested object, say.
+ *
+ * Kept, rather than skipped like an optional one, because skipping it let the
+ * form submit without it: an answer the server can only reject, or worse,
+ * misread. Its presence leaves the user Decline instead.
+ */
+export interface UnsupportedField extends FieldBase {
+    readonly kind: 'unsupported';
+}
+
 export type ElicitationField =
     | StringField
     | NumberField
     | BooleanField
     | EnumField
-    | MultiEnumField;
+    | MultiEnumField
+    | UnsupportedField;
 
 type Raw = Record<string, unknown>;
 
@@ -98,11 +116,16 @@ function readOptions(schema: Raw): readonly EnumOption[] | null {
             .map((branch) => {
                 const value = branch.const;
                 if (typeof value !== 'string' && typeof value !== 'number') return null;
-                return { value: String(value), label: asString(branch.title) ?? String(value) };
+                return {
+                    value: String(value),
+                    label: asString(branch.title) ?? String(value),
+                    raw: value,
+                };
             })
             .filter((option): option is EnumOption => option !== null);
 
-        return options.length > 0 ? options : null;
+        // Branches without `const` are not choices; an `enum` beside them still is.
+        if (options.length > 0) return options;
     }
 
     if (Array.isArray(schema.enum)) {
@@ -110,7 +133,7 @@ function readOptions(schema: Raw): readonly EnumOption[] | null {
             .filter((value): value is string | number =>
                 ['string', 'number'].includes(typeof value),
             )
-            .map((value) => ({ value: String(value), label: String(value) }));
+            .map((value) => ({ value: String(value), label: String(value), raw: value }));
 
         return options.length > 0 ? options : null;
     }
@@ -143,7 +166,9 @@ function readField(name: string, raw: unknown, required: boolean): ElicitationFi
             minItems: asNumber(schema.minItems),
             maxItems: asNumber(schema.maxItems),
             defaultValue: Array.isArray(schema.default)
-                ? schema.default.filter((value): value is string => typeof value === 'string')
+                ? schema.default
+                      .map((value) => optionFor(options, value)?.value)
+                      .filter((value): value is string => value !== undefined)
                 : undefined,
         };
     }
@@ -154,7 +179,7 @@ function readField(name: string, raw: unknown, required: boolean): ElicitationFi
             ...base,
             kind: 'enum',
             options,
-            defaultValue: asString(schema.default),
+            defaultValue: optionFor(options, schema.default)?.value,
         };
     }
 
@@ -198,7 +223,15 @@ function readField(name: string, raw: unknown, required: boolean): ElicitationFi
     return null;
 }
 
-/** Fields in declaration order. Unreadable properties are skipped, not thrown on. */
+/** The option a schema value names, whether it was written as a string or a number. */
+function optionFor(options: readonly EnumOption[], value: unknown): EnumOption | undefined {
+    return options.find((option) => option.raw === value);
+}
+
+/**
+ * Fields in declaration order. An unreadable optional property is skipped; an
+ * unreadable required one becomes an {@link UnsupportedField}.
+ */
 export function readElicitationSchema(schema: unknown): readonly ElicitationField[] {
     const root = asRecord(schema);
     const properties = root ? asRecord(root.properties) : null;
@@ -211,7 +244,12 @@ export function readElicitationSchema(schema: unknown): readonly ElicitationFiel
     );
 
     return Object.entries(properties)
-        .map(([name, raw]) => readField(name, raw, required.has(name)))
+        .map(([name, raw]): ElicitationField | null => {
+            const field = readField(name, raw, required.has(name));
+            if (field || !required.has(name)) return field;
+            const title = asString(asRecord(raw)?.title) ?? name;
+            return { name, title, required: true, kind: 'unsupported' };
+        })
         .filter((field): field is ElicitationField => field !== null);
 }
 
@@ -231,6 +269,8 @@ export function initialValues(
                 break;
             case 'multi-enum':
                 values[field.name] = [...(field.defaultValue ?? [])];
+                break;
+            case 'unsupported':
                 break;
             default:
                 if (field.defaultValue !== undefined) values[field.name] = field.defaultValue;
@@ -255,4 +295,110 @@ export function missingRequired(
             return value === undefined || value === '';
         })
         .map((field) => field.name);
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function formatProblem(format: StringField['format'], value: string): string | undefined {
+    switch (format) {
+        case 'email':
+            return EMAIL.test(value) ? undefined : 'Enter an email address.';
+        case 'uri':
+            try {
+                new URL(value);
+                return undefined;
+            } catch {
+                return 'Enter a full address, such as https://example.com.';
+            }
+        case 'date':
+            return DATE.test(value) && !Number.isNaN(Date.parse(value))
+                ? undefined
+                : 'Enter a date as YYYY-MM-DD.';
+        case 'date-time':
+            return Number.isNaN(Date.parse(value)) ? 'Enter a date and time.' : undefined;
+        default:
+            return undefined;
+    }
+}
+
+/**
+ * Why each filled-in value breaks its schema, by field name.
+ *
+ * Empty values are left to {@link missingRequired}: a field nobody has typed
+ * into yet is not wrong, only unfinished. Without this the form sent whatever
+ * was typed — `3.5` for an integer of at least 18 — and the server had to
+ * reject an answer the user believed was accepted.
+ */
+export function fieldProblems(
+    fields: readonly ElicitationField[],
+    values: Record<string, unknown>,
+): Readonly<Record<string, string>> {
+    const problems: Record<string, string> = {};
+
+    for (const field of fields) {
+        const value = values[field.name];
+        let problem: string | undefined;
+
+        if (field.kind === 'string' && typeof value === 'string' && value !== '') {
+            if (field.minLength !== undefined && value.length < field.minLength) {
+                problem = `Use at least ${field.minLength} characters.`;
+            } else if (field.maxLength !== undefined && value.length > field.maxLength) {
+                problem = `Use at most ${field.maxLength} characters.`;
+            } else {
+                problem = formatProblem(field.format, value);
+            }
+        } else if (field.kind === 'number' && typeof value === 'number') {
+            if (Number.isNaN(value)) problem = 'Enter a number.';
+            else if (field.integer && !Number.isInteger(value)) problem = 'Enter a whole number.';
+            else if (field.minimum !== undefined && value < field.minimum) {
+                problem = `Enter ${field.minimum} or more.`;
+            } else if (field.maximum !== undefined && value > field.maximum) {
+                problem = `Enter ${field.maximum} or less.`;
+            }
+        } else if (field.kind === 'multi-enum' && Array.isArray(value) && value.length > 0) {
+            if (field.minItems !== undefined && value.length < field.minItems) {
+                problem = `Choose at least ${field.minItems}.`;
+            } else if (field.maxItems !== undefined && value.length > field.maxItems) {
+                problem = `Choose at most ${field.maxItems}.`;
+            }
+        }
+
+        if (problem) problems[field.name] = problem;
+    }
+
+    return problems;
+}
+
+/**
+ * The `content` of an accepted answer, as the schema expects it.
+ *
+ * Choices go back as the values the schema declared, numbers included, and an
+ * optional field left empty is left out rather than sent as `""` or `[]` — an
+ * empty string where a number belongs is a type error to the server.
+ */
+export function toContent(
+    fields: readonly ElicitationField[],
+    values: Record<string, unknown>,
+): Record<string, unknown> {
+    const content: Record<string, unknown> = {};
+    // A control holds a choice as its string form; send what the schema declared.
+    const raw = (options: readonly EnumOption[], held: unknown) =>
+        options.find((option) => option.value === held)?.raw ?? held;
+
+    for (const field of fields) {
+        const value = values[field.name];
+        if (value === undefined || value === '') continue;
+        if (Array.isArray(value) && value.length === 0 && !field.required) continue;
+
+        if (field.kind === 'enum') {
+            content[field.name] = raw(field.options, value);
+        } else if (field.kind === 'multi-enum' && Array.isArray(value)) {
+            content[field.name] = value.map((item) => raw(field.options, item));
+        } else if (field.kind !== 'unsupported') {
+            content[field.name] = value;
+        }
+    }
+
+    return content;
 }
