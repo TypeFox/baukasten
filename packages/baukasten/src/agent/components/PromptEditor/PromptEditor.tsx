@@ -70,7 +70,13 @@ function caretRect(surface: HTMLElement, selection: Selection | null): DOMRect {
  */
 function toNode(item: SourceItem): PromptNode {
     if ('name' in item && !('kind' in item)) {
-        return { type: 'command', name: item.name, label: item.label, arguments: {} };
+        return {
+            type: 'command',
+            name: item.name,
+            label: item.label,
+            arguments: {},
+            data: item.data,
+        };
     }
 
     const mention = item as MentionItem;

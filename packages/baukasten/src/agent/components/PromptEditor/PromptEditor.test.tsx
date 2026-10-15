@@ -9,7 +9,7 @@ const commands: CommandSource = {
     async search({ query }) {
         return {
             items: [
-                { name: 'test', label: 'test' },
+                { name: 'test', label: 'test', data: { from: 'the host' } },
                 { name: 'review', label: 'review' },
             ].filter((item) => item.name.includes(query)),
         };
@@ -206,6 +206,12 @@ describe('deleting a pinned token', () => {
     it('pins the command as a token', async () => {
         const { surface } = await pinCommand();
         expect(surface.querySelector('[data-bk-token]')?.textContent).toBe('/test');
+    });
+
+    it("keeps the item's data on the pinned command", async () => {
+        const { seen } = await pinCommand();
+        const command = seen.at(-1)?.find((node) => node.type === 'command');
+        expect(command?.data).toEqual({ from: 'the host' });
     });
 
     it('arms on the first backspace and removes on the second', async () => {
