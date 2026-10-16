@@ -24,11 +24,18 @@ body {
 
 .chat-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--bk-gap-sm);
+    row-gap: var(--bk-gap-xs);
     padding: var(--bk-padding-sm) var(--bk-padding-md);
     border-bottom: var(--bk-border-width-1) solid var(--bk-color-border);
     background: var(--bk-color-background-secondary);
+}
+
+.chat-header > :first-child {
+    flex: 1 1 8rem;
+    min-width: 0;
 }
 
 .chat-spacer {
@@ -61,20 +68,29 @@ body {
     border-radius: var(--bk-radius-md);
 }
 
-.chat-stop-note {
+.chat-filter {
+    padding: var(--bk-padding-xs) var(--bk-padding-md);
+    border-bottom: var(--bk-border-width-1) solid var(--bk-color-border);
+}
+
+.chat-note {
     padding: 0 var(--bk-padding-md);
     color: var(--bk-color-foreground-muted);
 }
 
 .chat-composer {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--bk-gap-sm);
-    padding: var(--bk-padding-sm) var(--bk-padding-md);
-    border-top: var(--bk-border-width-1) solid var(--bk-color-border);
+    margin: var(--bk-padding-sm) var(--bk-padding-md) var(--bk-padding-md);
 }
 
-.chat-composer > :first-child {
-    flex: 1;
+.chat-composer-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--bk-gap-sm);
+    row-gap: var(--bk-gap-xs);
+    min-width: 0;
+}
+
+.chat-composer-footer > * {
     min-width: 0;
 }

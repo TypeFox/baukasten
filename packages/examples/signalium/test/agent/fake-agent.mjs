@@ -9,6 +9,8 @@
 //   read     reads lines 2–3 of a file and reports them
 //   tools-acp   takes MCP over ACP; lists the declared server's tools
 //   tools-http  takes no MCP over ACP; reports the server it was given
+//   modes    opens a session with two modes, and confirms a switch
+//   echo     reports the prompt's block types and its text
 import { Readable, Writable } from 'node:stream';
 import * as path from 'node:path';
 import {
@@ -57,11 +59,39 @@ new AgentSideConnection(
             if (mode === 'auth') throw RequestError.authRequired();
             cwd = params.cwd;
             mcpServers = params.mcpServers;
+            if (mode === 'modes') {
+                return {
+                    sessionId: 'session-1',
+                    modes: {
+                        currentModeId: 'ask',
+                        availableModes: [
+                            { id: 'ask', name: 'Ask' },
+                            { id: 'code', name: 'Code' },
+                        ],
+                    },
+                };
+            }
             return { sessionId: 'session-1' };
         },
         authenticate: async () => {},
-        prompt: async ({ sessionId }) => {
+        setSessionMode: async ({ sessionId, modeId }) => {
+            await conn.sessionUpdate({
+                sessionId,
+                update: { sessionUpdate: 'current_mode_update', currentModeId: modeId },
+            });
+            return {};
+        },
+        prompt: async ({ sessionId, prompt }) => {
             switch (mode) {
+                case 'echo': {
+                    const types = prompt.map((block) => block.type).join(',');
+                    const text = prompt
+                        .filter((block) => block.type === 'text')
+                        .map((block) => block.text)
+                        .join('');
+                    await say(conn, sessionId, `${types} | ${text}`);
+                    return { stopReason: 'end_turn' };
+                }
                 case 'chat': {
                     await say(conn, sessionId, 'Hello from the fake agent.');
                     await conn.sessionUpdate({

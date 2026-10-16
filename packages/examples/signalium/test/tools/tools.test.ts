@@ -144,6 +144,46 @@ describe('SignaliumTools', () => {
     });
 });
 
+describe('chat mentions', () => {
+    test("offer the open patch's declarations from the index, with their lines", async () => {
+        const { tools: server } = tools();
+        const found = await server.mentions('kick');
+        const declaration = found.find((mention) => mention.kind === 'declaration');
+        expect(declaration).toMatchObject({
+            label: 'kick',
+            group: 'techno.sig',
+            block: { type: 'resource_link', uri: 'file:///w/techno.sig' },
+        });
+        expect(declaration?.description).toMatch(/line \d+/);
+        expect(found.map((mention) => mention.label)).toContain('kickDrum');
+    });
+
+    test('offer modules and presets with their resources embedded', async () => {
+        const { tools: server } = tools(null);
+        const [reverb] = await server.mentions('reverb');
+        expect(reverb).toMatchObject({
+            kind: 'module',
+            block: { type: 'resource', resource: { uri: 'signalium://modules/effect/reverb' } },
+        });
+        const [preset] = await server.mentions('techno');
+        expect(preset).toMatchObject({ kind: 'preset', block: { resource: { text: techno } } });
+    });
+
+    test('keep only the latest parse in the index', async () => {
+        const { tools: server } = tools();
+        await server.mentions('');
+        await server.mentions('');
+        const kicks = (await server.mentions('kick')).filter((m) => m.label === 'kick');
+        expect(kicks).toHaveLength(1);
+    });
+
+    test("complete add-module's kind with voice and effect kinds", () => {
+        const { tools: server } = tools();
+        expect(server.completeArgument('add-module', 'kind', 're')).toEqual(['reverb']);
+        expect(server.completeArgument('explain-patch', 'kind', '')).toEqual([]);
+    });
+});
+
 describe('AcpMcpBinding', () => {
     const meta = (extra: Record<string, unknown> = {}) => ({
         _meta: { 'io.modelcontextprotocol/protocolVersion': MCP_PROTOCOL_VERSION, ...extra },

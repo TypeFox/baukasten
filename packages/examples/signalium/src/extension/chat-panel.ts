@@ -10,6 +10,7 @@ import {
     window,
     workspace,
 } from 'vscode';
+import type { ContentBlock } from '@agentclientprotocol/sdk';
 import type { Messenger } from 'vscode-messenger';
 import {
     AgentStateChanged,
@@ -19,17 +20,32 @@ import {
     CancelTurn,
     ChatViewReady,
     ChooseAgent,
+    ChooseMode,
+    CompleteArgument,
+    ExpandPrompt,
+    ListPrompts,
     PermissionDecided,
     PermissionRequested,
+    PickAttachments,
+    SearchMentions,
     SendPrompt,
+    SessionOpened,
     StartAgent,
     ToolsServed,
     TurnEnded,
     type AgentState,
     type AgentsAvailableParams,
     type ChooseAgentParams,
+    type ChooseModeParams,
+    type CompleteArgumentParams,
+    type ExpandPromptParams,
+    type Mention,
     type PermissionDecidedParams,
+    type PickedAttachment,
+    type PromptInfo,
+    type SearchMentionsParams,
     type SendPromptParams,
+    type SessionOpenedParams,
 } from '../protocol/agent.js';
 import { AcpAgent, type AcpHost, type AgentCommand } from './agent/acp-client.js';
 import { AGENTS, DEFAULT_AGENT, commandFor, type AgentManifest } from './agent/agents.js';
@@ -75,11 +91,99 @@ export class ChatPanel {
         });
         on<ChooseAgentParams>(ChooseAgent, ({ id }) => void this.choose(id));
         on(StartAgent, () => void this.restart());
-        on<SendPromptParams>(SendPrompt, ({ text }) => void this.prompt(text));
+        on<SendPromptParams>(SendPrompt, ({ prompt }) => void this.prompt(prompt));
         on(CancelTurn, () => void this.agent?.cancel());
         on<PermissionDecidedParams>(PermissionDecided, ({ requestId, response }) =>
             this.agent?.answerPermission(requestId, response),
         );
+        on<ChooseModeParams>(ChooseMode, ({ modeId }) => void this.agent?.setMode(modeId));
+
+        // The composer's sources: answered from the Signalium core.
+        const answer = <P, R>(type: { method: string }, handler: (params: P) => Promise<R>) =>
+            this.disposables.push(messenger.onRequest<P, R>(type, handler, { sender: view }));
+        answer<SearchMentionsParams, readonly Mention[]>(
+            SearchMentions,
+            async ({ query }) => (await this.tools)?.mentions(query) ?? [],
+        );
+        answer<void, readonly PromptInfo[]>(
+            ListPrompts,
+            async () => (await this.tools)?.listPrompts() ?? [],
+        );
+        answer<CompleteArgumentParams, readonly string[]>(
+            CompleteArgument,
+            async ({ prompt, argument, partial }) =>
+                (await this.tools)?.completeArgument(prompt, argument, partial) ?? [],
+        );
+        answer<ExpandPromptParams, string>(ExpandPrompt, async ({ name, arguments: args }) => {
+            const tools = await this.tools;
+            if (!tools) throw new Error('The Signalium tools are not loaded.');
+            return tools
+                .getPrompt(name, { ...args })
+                .messages.map((message) => message.content.text)
+                .join('\n\n');
+        });
+        answer<void, readonly PickedAttachment[]>(PickAttachments, () => this.pickAttachments());
+    }
+
+    /** A quick pick of the workspace's .sig files and the presets, or a file dialog. */
+    private async pickAttachments(): Promise<readonly PickedAttachment[]> {
+        const tools = await this.tools;
+        const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+        // Browse has no load: it opens a file dialog instead.
+        type Item = { label: string; description?: string; load?: () => Promise<PickedAttachment> };
+        const files: Item[] = (await workspace.findFiles('**/*.sig', '**/node_modules/**', 50)).map(
+            (uri) => ({
+                label: path.basename(uri.fsPath),
+                description: workspace.asRelativePath(uri),
+                load: async () => ({
+                    name: path.basename(uri.fsPath),
+                    uri: uri.toString(),
+                    mimeType: 'text/x-signalium',
+                    text: decode(await workspace.fs.readFile(uri)),
+                }),
+            }),
+        );
+        const presets: Item[] = (tools?.listResources() ?? [])
+            .filter((resource) => resource.uri.startsWith('signalium://presets/'))
+            .map((resource) => ({
+                label: resource.name.replace(/^preset-/, ''),
+                description: 'preset',
+                load: async () => ({
+                    name: `${resource.name.replace(/^preset-/, '')}.sig`,
+                    uri: resource.uri,
+                    mimeType: 'text/x-signalium',
+                    text: tools!.readResource(resource.uri).contents[0].text,
+                }),
+            }));
+        const browse: Item = {
+            label: '$(folder-opened) Browse…',
+            description: 'a .sig file anywhere',
+        };
+        const picked = await window.showQuickPick([...files, ...presets, browse], {
+            canPickMany: true,
+            title: 'Attach to the prompt',
+            placeHolder: 'Signalium files and presets',
+        });
+        if (!picked) return [];
+        const attached = await Promise.all(
+            picked.flatMap((item) => (item.load ? [item.load()] : [])),
+        );
+        if (picked.includes(browse)) {
+            const chosen = await window.showOpenDialog({
+                canSelectMany: true,
+                filters: { Signalium: ['sig'] },
+                openLabel: 'Attach',
+            });
+            for (const uri of chosen ?? []) {
+                attached.push({
+                    name: path.basename(uri.fsPath),
+                    uri: uri.toString(),
+                    mimeType: 'text/x-signalium',
+                    text: decode(await workspace.fs.readFile(uri)),
+                });
+            }
+        }
+        return attached;
     }
 
     static show(
@@ -140,10 +244,10 @@ export class ChatPanel {
         this.setState({ state: 'stopped' });
     }
 
-    private async prompt(text: string): Promise<void> {
+    private async prompt(prompt: readonly ContentBlock[]): Promise<void> {
         try {
             const agent = this.agent ?? (await this.start());
-            const stopReason = await agent.prompt(text);
+            const stopReason = await agent.prompt(prompt);
             this.messenger.sendNotification(TurnEnded, this.view, { stopReason });
         } catch {
             // AcpAgent has already reported it through onState.
@@ -201,6 +305,10 @@ export class ChatPanel {
                 }),
             onTools: (transport) =>
                 this.messenger.sendNotification(ToolsServed, this.view, transport),
+            onSession: (modes) =>
+                this.messenger.sendNotification<SessionOpenedParams>(SessionOpened, this.view, {
+                    modes,
+                }),
             readTextFile: async (file) => {
                 // An open editor's text, unsaved edits included, wins over the disk.
                 const open = workspace.textDocuments.find(

@@ -235,6 +235,8 @@ export class SignaliumTools {
         'validate before and after editing a patch, and render to hear what an edit did.';
     private readonly services = createSignaliumServices(NodeFileSystem).Signalium;
     private documents = 0;
+    /** The last document loaded, the only one kept in the index. */
+    private loaded: URI | undefined;
 
     constructor(
         private readonly host: ToolsHost,
@@ -285,6 +287,9 @@ export class SignaliumTools {
             source.text,
             uri,
         );
+        // Each call parses afresh; without this the index would keep them all.
+        if (this.loaded) this.services.shared.workspace.IndexManager.remove(this.loaded);
+        this.loaded = uri;
         await this.services.shared.workspace.DocumentBuilder.build([document], {
             validation: true,
         });
@@ -596,4 +601,109 @@ export class SignaliumTools {
         }
         throw new McpError(INVALID_PARAMS, `Unknown prompt: ${name}`, { name });
     }
+
+    // ─── Chat ───────────────────────────────────────────────────────────────
+
+    /**
+     * What `@` offers in the chat: the open patch's declarations (from the
+     * Langium index), the modules and the presets. Each carries the ACP
+     * content block it becomes in the prompt.
+     */
+    async mentions(query: string): Promise<readonly Mention[]> {
+        const wanted = query.toLowerCase();
+        const matches = (label: string) => label.toLowerCase().includes(wanted);
+        const found: Mention[] = [];
+
+        const current = await this.host.current();
+        if (current) {
+            const document = await this.load(current);
+            for (const symbol of this.services.shared.workspace.IndexManager.allElements()) {
+                if (symbol.documentUri.toString() !== document.uri.toString()) continue;
+                if (!matches(symbol.name)) continue;
+                const line = (symbol.nameSegment?.range.start.line ?? 0) + 1;
+                found.push({
+                    id: `declaration:${symbol.name}`,
+                    kind: 'declaration',
+                    label: symbol.name,
+                    description: `${symbol.type.toLowerCase()}, line ${line}`,
+                    group: fileName(current.uri),
+                    block: {
+                        type: 'resource_link',
+                        uri: current.uri,
+                        name: `${symbol.name} (${symbol.type.toLowerCase()} at line ${line} of ${fileName(current.uri)})`,
+                    },
+                });
+            }
+        }
+
+        const embed = (uri: string) => {
+            const [content] = this.readResource(uri).contents;
+            return { type: 'resource' as const, resource: content };
+        };
+        for (const kind of Object.keys(VOICES)) {
+            if (!matches(kind)) continue;
+            const uri = `signalium://modules/voice/${kind}`;
+            found.push({
+                id: uri,
+                kind: 'module',
+                label: kind,
+                description: 'voice',
+                group: 'Modules',
+                block: embed(uri),
+            });
+        }
+        for (const [kind, effect] of Object.entries(EFFECTS)) {
+            if (!matches(kind)) continue;
+            const uri = `signalium://modules/effect/${kind}`;
+            found.push({
+                id: uri,
+                kind: 'module',
+                label: kind,
+                description: effect.description,
+                group: 'Modules',
+                block: embed(uri),
+            });
+        }
+        for (const name of Object.keys(this.assets.presets)) {
+            if (!matches(name)) continue;
+            const uri = `signalium://presets/${name}`;
+            found.push({
+                id: uri,
+                kind: 'preset',
+                label: name,
+                description: 'sample patch',
+                group: 'Presets',
+                block: embed(uri),
+            });
+        }
+        return found;
+    }
+
+    /** Completions for a prompt's argument, as the chat's command menu asks. */
+    completeArgument(prompt: string, argument: string, partial: string): readonly string[] {
+        if (prompt !== 'add-module' || argument !== 'kind') return [];
+        return [...Object.keys(VOICES), ...Object.keys(EFFECTS)].filter((kind) =>
+            kind.startsWith(partial.toLowerCase()),
+        );
+    }
+}
+
+/** Something to mention in a chat prompt, and the content it stands for. */
+export interface Mention {
+    readonly id: string;
+    readonly kind: 'declaration' | 'module' | 'preset';
+    readonly label: string;
+    readonly description: string;
+    readonly group: string;
+    /** An ACP content block: a link to the file, or the resource embedded. */
+    readonly block:
+        | { readonly type: 'resource_link'; readonly uri: string; readonly name: string }
+        | {
+              readonly type: 'resource';
+              readonly resource: { uri: string; mimeType: string; text: string };
+          };
+}
+
+function fileName(uri: string): string {
+    return decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1));
 }

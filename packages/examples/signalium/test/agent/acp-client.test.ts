@@ -2,7 +2,12 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { RequestPermissionRequest, SessionNotification } from '@agentclientprotocol/sdk';
+import type {
+    ContentBlock,
+    RequestPermissionRequest,
+    SessionModeState,
+    SessionNotification,
+} from '@agentclientprotocol/sdk';
 import { describe, expect, test } from 'vitest';
 import { AcpAgent, type AcpHost, type AgentCommand } from '../../src/extension/agent/acp-client.js';
 import type { AgentState, ToolsTransport } from '../../src/protocol/agent.js';
@@ -21,11 +26,15 @@ function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => vo
     const permissions: RequestPermissionRequest[] = [];
     const writes: { file: string; content: string }[] = [];
     const transports: ToolsTransport[] = [];
+    const sessions: (SessionModeState | undefined)[] = [];
+    const modeUpdates: string[] = [];
     let agent: AcpAgent | undefined;
     const files = new Map<string, string>();
     const host: AcpHost = {
         onState: (state) => states.push(state),
         onUpdate: ({ update }: SessionNotification) => {
+            if (update.sessionUpdate === 'current_mode_update')
+                modeUpdates.push(update.currentModeId);
             if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
                 texts.push(update.content.text);
             }
@@ -35,6 +44,7 @@ function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => vo
             answer?.(requestId, () => agent!);
         },
         onTools: (transport) => transports.push(transport),
+        onSession: (modes) => sessions.push(modes),
         readTextFile: async (file) => files.get(file) ?? '',
         writeTextFile: async (file, content) => {
             writes.push({ file, content });
@@ -48,9 +58,13 @@ function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => vo
         writes,
         files,
         transports,
+        sessions,
+        modeUpdates,
         attach: (started: AcpAgent) => (agent = started),
     };
 }
+
+const text = (value: string): ContentBlock[] => [{ type: 'text', text: value }];
 
 const workspace = () => mkdtempSync(path.join(tmpdir(), 'signalium-acp-'));
 
@@ -64,7 +78,7 @@ describe('AcpAgent', () => {
         );
         const agent = recorded.attach(await AcpAgent.start(fake('chat'), cwd, recorded.host));
 
-        await expect(agent.prompt('Write the notes.')).resolves.toBe('end_turn');
+        await expect(agent.prompt(text('Write the notes.'))).resolves.toBe('end_turn');
         agent.dispose();
 
         expect(recorded.texts).toEqual(['Hello from the fake agent.']);
@@ -107,7 +121,9 @@ describe('AcpAgent', () => {
         const recorded = recordingHost();
         const agent = await AcpAgent.start(fake('late-auth'), workspace(), recorded.host);
 
-        await expect(agent.prompt('Hello?')).rejects.toThrow('Fake needs you to sign in first.');
+        await expect(agent.prompt(text('Hello?'))).rejects.toThrow(
+            'Fake needs you to sign in first.',
+        );
         // Failed, and not reported ready again after the failed turn.
         expect(recorded.states.at(-1)).toMatchObject({ state: 'failed', reason: 'sign-in' });
         agent.dispose();
@@ -117,7 +133,7 @@ describe('AcpAgent', () => {
         const recorded = recordingHost();
         const agent = await AcpAgent.start(fake('crash'), workspace(), recorded.host);
 
-        await expect(agent.prompt('Hello?')).rejects.toThrow('Fake stopped (exit code 3).');
+        await expect(agent.prompt(text('Hello?'))).rejects.toThrow('Fake stopped (exit code 3).');
         expect(recorded.states.at(-1)).toMatchObject({
             state: 'failed',
             message: 'Fake stopped (exit code 3).',
@@ -130,7 +146,7 @@ describe('AcpAgent', () => {
         const recorded = recordingHost();
         const agent = await AcpAgent.start(fake('wait'), workspace(), recorded.host);
 
-        const turn = agent.prompt('Wait for me.');
+        const turn = agent.prompt(text('Wait for me.'));
         await expect.poll(() => recorded.permissions.length).toBe(1);
         await agent.cancel();
 
@@ -143,7 +159,7 @@ describe('AcpAgent', () => {
         const recorded = recordingHost();
         const agent = await AcpAgent.start(fake('outside'), workspace(), recorded.host);
 
-        await agent.prompt('Write somewhere else.');
+        await agent.prompt(text('Write somewhere else.'));
         agent.dispose();
 
         expect(recorded.writes).toEqual([]);
@@ -157,7 +173,7 @@ describe('AcpAgent', () => {
         writeFileSync(path.join(cwd, 'lines.txt'), 'unused: the host is asked, not the disk');
         const agent = await AcpAgent.start(fake('read'), cwd, recorded.host);
 
-        await agent.prompt('Read it.');
+        await agent.prompt(text('Read it.'));
         agent.dispose();
 
         expect(recorded.texts).toEqual(['two\nthree']);
@@ -186,7 +202,7 @@ describe('AcpAgent', () => {
                 recorded.host,
                 signalium(),
             );
-            await agent.prompt('List the tools.');
+            await agent.prompt(text('List the tools.'));
             agent.dispose();
 
             expect(recorded.transports).toEqual([
@@ -203,7 +219,7 @@ describe('AcpAgent', () => {
                 recorded.host,
                 signalium(),
             );
-            await agent.prompt('Which server?');
+            await agent.prompt(text('Which server?'));
             agent.dispose();
 
             expect(recorded.transports).toEqual([
@@ -211,5 +227,35 @@ describe('AcpAgent', () => {
             ]);
             expect(recorded.texts).toEqual(['http signalium 127.0.0.1 Authorization']);
         });
+    });
+
+    test('reports the session modes and switches between them', async () => {
+        const recorded = recordingHost();
+        const agent = await AcpAgent.start(fake('modes'), workspace(), recorded.host);
+        expect(recorded.sessions[0]?.currentModeId).toBe('ask');
+        expect(recorded.sessions[0]?.availableModes.map((mode) => mode.id)).toEqual([
+            'ask',
+            'code',
+        ]);
+
+        await agent.setMode('code');
+        // The update is a notification: give it a moment to arrive.
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        agent.dispose();
+        expect(recorded.modeUpdates).toEqual(['code']);
+    });
+
+    test('sends embedded resources as text to an agent without embeddedContext', async () => {
+        const recorded = recordingHost();
+        const agent = await AcpAgent.start(fake('echo'), workspace(), recorded.host);
+        await agent.prompt([
+            { type: 'text', text: 'Look at ' },
+            { type: 'resource', resource: { uri: 'signalium://presets/x', text: 'tempo 90' } },
+            { type: 'resource_link', uri: 'file:///w/a.sig', name: 'a.sig' },
+        ]);
+        agent.dispose();
+        expect(recorded.texts).toEqual([
+            'text,text,resource_link | Look at \nsignalium://presets/x:\ntempo 90\n',
+        ]);
     });
 });

@@ -23,9 +23,11 @@ import {
     ndJsonStream,
     type AuthMethod,
     type Client,
+    type ContentBlock,
     type McpServer,
     type RequestPermissionRequest,
     type RequestPermissionResponse,
+    type SessionModeState,
     type SessionNotification,
     type StopReason,
 } from '@agentclientprotocol/sdk';
@@ -56,6 +58,8 @@ export interface AcpHost {
     writeTextFile(file: string, content: string): Promise<void>;
     /** How the tools were offered to the agent. */
     onTools?(transport: ToolsTransport): void;
+    /** The session is open; these are its modes, if the agent has any. */
+    onSession?(modes: SessionModeState | undefined): void;
 }
 
 /** Long enough for `npx` to download an adapter on first use. */
@@ -80,6 +84,8 @@ export class AcpAgent {
     /** Whichever serves the tools to this agent, if any. */
     private binding: AcpMcpBinding | undefined;
     private endpoint: HttpEndpoint | undefined;
+    /** Whether the agent takes embedded resources in a prompt. */
+    private embeddedContext = false;
     /** Rejects when the process exits or can't start, so nothing awaits a dead agent. */
     private readonly exited: Promise<never>;
 
@@ -174,9 +180,11 @@ export class AcpAgent {
         const mcpServers = tools
             ? [await this.serveTools(tools, init.agentCapabilities?.mcpCapabilities?.acp === true)]
             : [];
+        this.embeddedContext = init.agentCapabilities?.promptCapabilities?.embeddedContext === true;
         try {
             const session = await connection.newSession({ cwd: this.cwd, mcpServers });
             this.sessionId = session.sessionId;
+            this.host.onSession?.(session.modes ?? undefined);
         } catch (error) {
             if (isRequestError(error, AUTH_REQUIRED)) {
                 throw new AgentError(
@@ -265,13 +273,19 @@ export class AcpAgent {
         };
     }
 
-    /** Runs one turn. Resolves with why it ended; rejects if the agent dies. */
-    async prompt(text: string): Promise<StopReason> {
+    /**
+     * Runs one turn. Resolves with why it ended; rejects if the agent dies.
+     * Embedded resources go as text to an agent that can't take them.
+     */
+    async prompt(prompt: readonly ContentBlock[]): Promise<StopReason> {
         const { connection, sessionId } = this.requireSession();
         this.host.onState({ state: 'working', agent: this.command.label });
         try {
             const { stopReason } = await this.race(
-                connection.prompt({ sessionId, prompt: [{ type: 'text', text }] }),
+                connection.prompt({
+                    sessionId,
+                    prompt: this.embeddedContext ? [...prompt] : prompt.map(withoutEmbedding),
+                }),
             );
             return stopReason;
         } catch (error) {
@@ -302,6 +316,12 @@ export class AcpAgent {
         this.answerAllPermissions();
         const { connection, sessionId } = this.requireSession();
         await connection.cancel({ sessionId });
+    }
+
+    /** Switches the session's mode; the agent confirms with a `current_mode_update`. */
+    async setMode(modeId: string): Promise<void> {
+        const { connection, sessionId } = this.requireSession();
+        await this.race(connection.setSessionMode({ sessionId, modeId }));
     }
 
     /** The user's answer to a permission request. Only the first answer counts. */
@@ -396,6 +416,12 @@ export class AgentError extends Error {
     ) {
         super(message);
     }
+}
+
+/** An embedded text resource as plain text, for an agent without embeddedContext. */
+function withoutEmbedding(block: ContentBlock): ContentBlock {
+    if (block.type !== 'resource' || !('text' in block.resource)) return block;
+    return { type: 'text', text: `\n${block.resource.uri}:\n${block.resource.text}\n` };
 }
 
 function isRequestError(error: unknown, code: number): boolean {
