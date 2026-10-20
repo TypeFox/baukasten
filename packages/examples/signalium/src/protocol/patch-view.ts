@@ -70,5 +70,24 @@ export interface RenderProgressParams {
     readonly message: string;
 }
 
+/**
+ * A request from the extension: play this patch live, for an agent's play
+ * tool (the user has agreed to playback). Answered with what happened.
+ */
+export const PlayPatch = { method: 'signalium/PlayPatch' };
+export interface PlayParams {
+    readonly uri: string;
+    /** The patch, serialized by Langium's JsonSerializer. */
+    readonly content: string;
+}
+export interface PlayResult {
+    readonly playing: boolean;
+    /** Why not, when it isn't. */
+    readonly reason?: string;
+}
+
+/** A request from the extension: stop live playback. */
+export const StopPatch = { method: 'signalium/StopPatch' };
+
 /** The patch view's webview panel type. */
 export const PATCH_VIEW_TYPE = 'signalium.patchView';

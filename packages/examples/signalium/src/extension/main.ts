@@ -43,6 +43,22 @@ export function activate(context: vscode.ExtensionContext) {
                             params,
                             progress,
                         ),
+                    consent: async () =>
+                        (await ChatPanel.askPlayback()) ??
+                        // No chat open: an agent from elsewhere asks through VS Code.
+                        (await vscode.window.showInformationMessage(
+                            'An agent wants to start playback in the Signalium patch view.',
+                            { modal: true },
+                            'Allow',
+                        )) === 'Allow',
+                    play: (params) =>
+                        PatchPanel.play(
+                            context.extensionUri,
+                            messenger,
+                            () => latestDocument,
+                            params,
+                        ),
+                    stop: () => PatchPanel.stop(messenger),
                 }),
                 assets,
             ),

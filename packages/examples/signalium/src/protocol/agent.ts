@@ -8,6 +8,8 @@
  */
 import type {
     ContentBlock,
+    CreateElicitationRequest,
+    CreateElicitationResponse,
     RequestPermissionRequest,
     RequestPermissionResponse,
     SessionModeState,
@@ -58,6 +60,45 @@ export interface PermissionRequestedParams {
     /** The extension's id for this request; JSON-RPC's own id isn't exposed. */
     readonly requestId: string;
     readonly request: RequestPermissionRequest;
+}
+
+/** An `elicitation/create`: a form to show; answer with {@link ElicitationAnswered}. */
+export const ElicitationRequested = { method: 'agent/elicitation' };
+export interface ElicitationRequestedParams {
+    readonly requestId: string;
+    readonly request: CreateElicitationRequest;
+}
+
+/**
+ * A write the user hasn't seen yet, held until they decide with
+ * {@link EditDecided}. Only patches that validate get this far.
+ */
+export const EditReview = { method: 'agent/editReview' };
+export interface EditReviewParams {
+    readonly reviewId: string;
+    readonly path: string;
+    readonly original: string;
+    readonly modified: string;
+}
+
+/** A write that reached the disk, reviewed one way or the other. */
+export const EditApplied = { method: 'agent/editApplied' };
+export interface EditAppliedParams {
+    readonly path: string;
+    readonly original: string;
+    readonly modified: string;
+}
+
+/**
+ * An edit refused because the patch wouldn't validate. A write made through
+ * the client was told why; an edit refused at its permission request can only
+ * be told no, so `followUp` is for the view to send once the turn ends.
+ */
+export const EditRefused = { method: 'agent/editRefused' };
+export interface EditRefusedParams {
+    readonly path: string;
+    readonly problems: readonly string[];
+    readonly followUp?: string;
 }
 
 /** The turn ended (`session/prompt` returned). */
@@ -118,7 +159,28 @@ export interface ChooseModeParams {
     readonly modeId: string;
 }
 
+/** The answer to an {@link ElicitationRequested}. */
+export const ElicitationAnswered = { method: 'agent/elicitationAnswered' };
+export interface ElicitationAnsweredParams {
+    readonly requestId: string;
+    readonly response: CreateElicitationResponse;
+}
+
+/** The answer to an {@link EditReview}. */
+export const EditDecided = { method: 'agent/editDecided' };
+export interface EditDecidedParams {
+    readonly reviewId: string;
+    readonly accept: boolean;
+}
+
 // View → extension, answered
+
+/**
+ * Put a file back as it was before an applied edit. Answers whether it did:
+ * not if the file has changed since.
+ */
+export const RevertEdit = { method: 'agent/revert' };
+export type RevertEditParams = EditAppliedParams;
 
 /** What `@` offers for a query. */
 export const SearchMentions = { method: 'agent/mentions' };

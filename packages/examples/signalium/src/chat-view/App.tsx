@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SessionModeState } from '@agentclientprotocol/sdk';
+import type { RequestPermissionRequest, SessionModeState } from '@agentclientprotocol/sdk';
 import {
     Alert,
     Badge,
+    Button,
     Code,
     Icon,
     IconButton,
@@ -16,13 +17,19 @@ import {
     Approval,
     Composer,
     DensityProvider,
+    DiffReview,
     ExpansionProvider,
+    InputRequired,
     PromptEditor,
+    SessionChanges,
     Transcript,
     TranscriptFilter,
     UsageMeter,
     commandTrigger,
     countByKind,
+    createPermissionMemory,
+    isInputRequiredEntry,
+    serverId,
     defaultRenderers,
     filterEntries,
     isPromptEmpty,
@@ -31,13 +38,18 @@ import {
     mergeRenderers,
     pendingApprovals,
     promptToText,
+    textToPrompt,
     useAttachments,
     useAutoDensity,
     useExpansionStore,
     useTranscript,
     type ApprovalDecision,
     type ApprovalEntry,
+    type ApprovalRequest,
     type CommandItem,
+    type InputRequiredEntry,
+    type InputResponse,
+    type SessionChange,
     type PromptValue,
     type TranscriptFilterState,
     type UsageReadout,
@@ -48,6 +60,7 @@ import {
     isAcpUsage,
     toApprovalRequest,
     toCommandItems,
+    toInputRequest,
     toPermissionResponse,
     toTranscriptAction,
     toUsageReadout,
@@ -60,6 +73,12 @@ import {
     ChatViewReady,
     ChooseAgent,
     ChooseMode,
+    EditApplied,
+    EditDecided,
+    EditRefused,
+    EditReview,
+    ElicitationAnswered,
+    ElicitationRequested,
     PermissionDecided,
     PermissionRequested,
     PickAttachments,
@@ -73,6 +92,12 @@ import {
     type AgentsAvailableParams,
     type ChooseAgentParams,
     type ChooseModeParams,
+    type EditAppliedParams,
+    type EditDecidedParams,
+    type EditRefusedParams,
+    type EditReviewParams,
+    type ElicitationAnsweredParams,
+    type ElicitationRequestedParams,
     type PermissionDecidedParams,
     type PermissionRequestedParams,
     type PickedAttachment,
@@ -81,6 +106,7 @@ import {
     type ToolsTransport,
     type TurnEndedParams,
 } from '../protocol/agent.js';
+import { useSessionChanges } from './changes';
 import { EXTENSION, messenger } from './messenger';
 import { attachmentFile, toContentBlocks } from './prompt';
 import { commandSource, mentionSource } from './sources';
@@ -101,6 +127,34 @@ const acceptAttachment = (file: File) =>
         : file.type.startsWith('text/') || /\.(sig|md|txt|json)$/i.test(file.name)
           ? null
           : 'Only text files can be attached.';
+
+/**
+ * What "always" is remembered against. ACP's tool call has no tool name of
+ * its own; Claude's adapter puts one in its metadata, and the title is next best.
+ */
+function toolNameOf(request: RequestPermissionRequest): string {
+    const meta = request.toolCall._meta as { claudeCode?: { toolName?: string } } | undefined;
+    return meta?.claudeCode?.toolName ?? request.toolCall.title ?? request.toolCall.kind ?? 'tool';
+}
+
+/** An edit refused because the patch would not validate, as a transcript entry. */
+interface RefusedEdit {
+    readonly path: string;
+    readonly problems: readonly string[];
+}
+
+/** A held write, as an approval the transcript can show and the ruler can mark. */
+function reviewApproval({ reviewId, path }: EditReviewParams): ApprovalRequest {
+    return {
+        id: reviewId,
+        title: `Review the edit to ${path.slice(path.lastIndexOf('/') + 1)}`,
+        description: 'Nothing is written until you accept.',
+        options: [
+            { id: 'accept', label: 'Accept', outcome: 'allow', scope: 'once', shortcut: 'accept' },
+            { id: 'reject', label: 'Reject', outcome: 'deny', scope: 'once', shortcut: 'reject' },
+        ],
+    };
+}
 
 /** Why a turn ended, when it wasn't simply finished. */
 const STOP_NOTES: Partial<Record<TurnEndedParams['stopReason'], string>> = {
@@ -123,6 +177,20 @@ export function App() {
     // Approvals answered as cancelled when the turn was stopped. The
     // transcript can't record that yet, so they are tracked here.
     const [withdrawn, setWithdrawn] = useState<ReadonlySet<string>>(new Set());
+    const [showChanges, setShowChanges] = useState(false);
+    const sessionChanges = useSessionChanges(setNote);
+
+    // Kept in refs: the messenger's handlers are registered once.
+    const agentId = useRef(serverId(''));
+    agentId.current = serverId(agents.current);
+    /** "Always" decisions, per agent session and tool. */
+    const memory = useRef(createPermissionMemory());
+    /** Writes held for review, and the diffs edit permissions show, by approval id. */
+    const diffs = useRef(new Map<string, SessionChange>());
+    const reviews = useRef(new Set<string>());
+    /** Why edits were refused at their permission request, to send when the turn ends. */
+    const followUps = useRef<string[]>([]);
+    const answered = useRef(new Set<string>());
 
     // The agent's commands arrive whenever it likes; the source reads the latest.
     const agentCommands = useRef<readonly CommandItem[]>([]);
@@ -167,32 +235,119 @@ export function App() {
             } else if (isAcpUsage(update)) {
                 setUsage((previous) => toUsageReadout(update, previous));
             }
+            sessionChanges.fromUpdate({ sessionId: '', update });
             const action = toTranscriptAction(update);
             if (action) dispatch(action);
         });
         messenger.onNotification<PermissionRequestedParams>(
             PermissionRequested,
+            ({ requestId, request }) => {
+                const mapped = toApprovalRequest(request, requestId, { serverId: agentId.current });
+                const approval = { ...mapped, toolName: mapped.toolName ?? toolNameOf(request) };
+                // toSessionChanges wants a session update; a permission's call is the bare call.
+                const diff = request.toolCall.content?.find((content) => content.type === 'diff');
+                if (diff?.type === 'diff') {
+                    diffs.current.set(requestId, {
+                        path: diff.path,
+                        original: diff.oldText ?? '',
+                        modified: diff.newText,
+                    });
+                }
+                dispatch({ type: 'agent/approval', request: approval });
+
+                // Already answered "always" for this tool in this session.
+                const remembered = memory.current.lookup({
+                    serverId: agentId.current,
+                    toolName: approval.toolName,
+                });
+                const option =
+                    remembered &&
+                    approval.options.find(
+                        (candidate) =>
+                            candidate.outcome === remembered.outcome &&
+                            candidate.scope === remembered.scope.level,
+                    );
+                if (remembered && option) {
+                    answer(requestId, {
+                        optionId: option.id,
+                        outcome: option.outcome,
+                        scope: remembered.scope,
+                    });
+                }
+            },
+        );
+        messenger.onNotification<ElicitationRequestedParams>(
+            ElicitationRequested,
             ({ requestId, request }) =>
                 dispatch({
-                    type: 'agent/approval',
-                    request: toApprovalRequest(request, requestId),
+                    type: 'agent/input-required',
+                    requests: [toInputRequest(request, requestId, { serverId: agentId.current })],
                 }),
         );
+        messenger.onNotification<EditReviewParams>(EditReview, (review) => {
+            reviews.current.add(review.reviewId);
+            diffs.current.set(review.reviewId, review);
+            dispatch({ type: 'agent/approval', request: reviewApproval(review) });
+        });
+        messenger.onNotification<EditAppliedParams>(EditApplied, sessionChanges.applied);
+        messenger.onNotification<EditRefusedParams>(EditRefused, ({ path, problems, followUp }) => {
+            dispatch({ type: 'agent/custom', kind: 'refused', data: { path, problems } });
+            if (followUp) followUps.current.push(followUp);
+        });
         messenger.onNotification<TurnEndedParams>(TurnEnded, ({ stopReason }) => {
             dispatch({ type: 'agent/message-end' });
             dispatch({ type: 'agent/thought-end' });
             setNote(STOP_NOTES[stopReason]);
+            // Reasons the agent couldn't be given mid-turn, as the next prompt.
+            const reasons = followUps.current.splice(0);
+            if (reasons.length && stopReason !== 'cancelled') sendText(reasons.join('\n\n'));
         });
         messenger.sendNotification(ChatViewReady, EXTENSION);
     }, [dispatch]);
 
-    const decide = useCallback(
-        (entry: ApprovalEntry, decision: ApprovalDecision) => {
-            dispatch({ type: 'approval/resolve', id: entry.request.id, decision });
-            messenger.sendNotification<PermissionDecidedParams>(PermissionDecided, EXTENSION, {
-                requestId: entry.request.id,
-                response: toPermissionResponse(decision),
+    // Declared before the handlers above run: they only call it after mount.
+    function answer(requestId: string, decision: ApprovalDecision) {
+        // The first answer stands: a second click on a card that has just
+        // been decided must not change what it shows.
+        if (answered.current.has(requestId)) return;
+        answered.current.add(requestId);
+        dispatch({ type: 'approval/resolve', id: requestId, decision });
+        if (reviews.current.has(requestId)) {
+            messenger.sendNotification<EditDecidedParams>(EditDecided, EXTENSION, {
+                reviewId: requestId,
+                accept: decision.outcome === 'allow',
             });
+            return;
+        }
+        memory.current.remember(decision);
+        messenger.sendNotification<PermissionDecidedParams>(PermissionDecided, EXTENSION, {
+            requestId,
+            response: toPermissionResponse(decision),
+        });
+    }
+
+    const decide = useCallback(
+        (entry: ApprovalEntry, decision: ApprovalDecision) => answer(entry.request.id, decision),
+        // answer reads only refs and dispatch, so it never goes stale.
+        [dispatch],
+    );
+
+    const answerForm = useCallback(
+        (entry: InputRequiredEntry, responses: readonly InputResponse[]) => {
+            dispatch({ type: 'agent/input-resolved', responses, entryId: entry.id });
+            for (const { key, action, content } of responses) {
+                messenger.sendNotification<ElicitationAnsweredParams>(
+                    ElicitationAnswered,
+                    EXTENSION,
+                    {
+                        requestId: key,
+                        response:
+                            action === 'accept'
+                                ? { action, content: content as Record<string, never> }
+                                : { action },
+                    },
+                );
+            }
         },
         [dispatch],
     );
@@ -211,10 +366,28 @@ export function App() {
             });
         }
         setWithdrawn((current) => new Set([...current, ...open.map((entry) => entry.request.id)]));
+        // Forms still open are cancelled by the extension; the transcript says so here.
+        for (const entry of entries) {
+            if (isInputRequiredEntry(entry) && !entry.responses) {
+                dispatch({
+                    type: 'agent/input-resolved',
+                    entryId: entry.id,
+                    responses: entry.requests.map(({ key }) => ({ key, action: 'cancel' })),
+                });
+            }
+        }
         messenger.sendNotification(CancelTurn, EXTENSION);
-    }, [open]);
+    }, [dispatch, entries, open]);
 
     const busy = agent.state === 'working' || agent.state === 'starting';
+
+    // Sent by the chat itself, so it bypasses the composer.
+    function sendText(text: string) {
+        sendUserMessage(textToPrompt(text));
+        messenger.sendNotification<SendPromptParams>(SendPrompt, EXTENSION, {
+            prompt: [{ type: 'text', text }],
+        });
+    }
 
     const submit = useCallback(
         async (value: PromptValue) => {
@@ -261,11 +434,56 @@ export function App() {
                                 {entry.request.title}: not answered, the turn was cancelled.
                             </Text>
                         </div>
+                    ) : diffs.current.has(entry.request.id) ? (
+                        // An edit, as the change itself: what is allowed is what is seen.
+                        <DiffReview
+                            entry={entry}
+                            {...diffs.current.get(entry.request.id)!}
+                            onDecide={(decision) => decide(entry, decision)}
+                        />
                     ) : (
                         <Approval entry={entry} onDecide={(decision) => decide(entry, decision)} />
                     ),
+                custom: {
+                    refused: ({ entry }) => {
+                        const { path, problems } = entry.data as RefusedEdit;
+                        return (
+                            <Alert
+                                variant="warning"
+                                title={`Refused an edit to ${path.slice(path.lastIndexOf('/') + 1)}: it would not validate`}
+                            >
+                                <Code block>{problems.join('\n')}</Code>
+                                <Paragraph>
+                                    The agent gets these reasons when its turn ends.
+                                </Paragraph>
+                            </Alert>
+                        );
+                    },
+                },
+                'input-required': ({ entry }) =>
+                    entry.responses ? (
+                        <Text size="sm" className="chat-answered">
+                            <Icon name="check" size="sm" /> {entry.requests[0]?.message}:{' '}
+                            {entry.responses[0]?.action === 'accept'
+                                ? 'answered'
+                                : entry.responses[0]?.action === 'decline'
+                                  ? 'declined'
+                                  : 'cancelled'}
+                        </Text>
+                    ) : (
+                        <InputRequired
+                            requests={entry.requests}
+                            onComplete={(responses) => answerForm(entry, responses)}
+                            onCancel={() =>
+                                answerForm(
+                                    entry,
+                                    entry.requests.map(({ key }) => ({ key, action: 'cancel' })),
+                                )
+                            }
+                        />
+                    ),
             }),
-        [decide, withdrawn],
+        [answerForm, decide, withdrawn],
     );
 
     const shown = useMemo(() => filterEntries(entries, filter), [entries, filter]);
@@ -280,6 +498,13 @@ export function App() {
         messenger.sendNotification<ChooseModeParams>(ChooseMode, EXTENSION, { modeId });
     };
 
+    // A new session: "always" answers and the session's changes don't carry over.
+    const forgetSession = () => {
+        memory.current = createPermissionMemory();
+        sessionChanges.reset();
+        setShowChanges(false);
+    };
+
     // Another agent is another session: the conversation starts over.
     const choose = (id: string) => {
         if (id === agents.current) return;
@@ -289,6 +514,7 @@ export function App() {
         setModes(undefined);
         setUsage(undefined);
         agentCommands.current = [];
+        forgetSession();
         messenger.sendNotification<ChooseAgentParams>(ChooseAgent, EXTENSION, { id });
     };
 
@@ -335,7 +561,10 @@ export function App() {
                             size="sm"
                             variant="ghost"
                             disabled={agent.state === 'starting'}
-                            onClick={() => messenger.sendNotification(StartAgent, EXTENSION)}
+                            onClick={() => {
+                                if (agent.state !== 'stopped') forgetSession();
+                                messenger.sendNotification(StartAgent, EXTENSION);
+                            }}
                         />
                     </Tooltip>
                 </header>
@@ -379,6 +608,37 @@ export function App() {
                 </main>
 
                 {note && <Text className="chat-note">{note}</Text>}
+
+                {sessionChanges.changes.length > 0 && (
+                    <section className="chat-changes" aria-label="Changes this session">
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-expanded={showChanges}
+                            onClick={() => setShowChanges((shown) => !shown)}
+                        >
+                            <Icon name={showChanges ? 'chevron-down' : 'chevron-right'} size="sm" />
+                            Changes ({sessionChanges.changes.length})
+                        </Button>
+                        {showChanges && (
+                            <SessionChanges
+                                changes={sessionChanges.changes}
+                                density={density}
+                                acceptLabel="Keep"
+                                rejectLabel="Revert"
+                                onDecide={(path, decision) =>
+                                    void sessionChanges.decide(path, decision)
+                                }
+                                onDecideAll={(decision) => {
+                                    for (const change of sessionChanges.changes) {
+                                        if (!change.decision)
+                                            void sessionChanges.decide(change.path, decision);
+                                    }
+                                }}
+                            />
+                        )}
+                    </section>
+                )}
 
                 <Composer
                     className="chat-composer"

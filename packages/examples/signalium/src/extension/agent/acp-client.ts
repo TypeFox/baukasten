@@ -9,6 +9,7 @@
  *   start   spawn → initialize → session/new
  *   prompt  session/prompt, streaming session/update to the host
  *   ask     session/request_permission → host → answerPermission
+ *   form    elicitation/create → host → answerElicitation
  *   cancel  answer every open request as cancelled, then session/cancel
  *   tools   the Signalium MCP server, declared in session/new: over this
  *           connection (mcp/message) if the agent takes it, else over HTTP
@@ -24,6 +25,8 @@ import {
     type AuthMethod,
     type Client,
     type ContentBlock,
+    type CreateElicitationRequest,
+    type CreateElicitationResponse,
     type McpServer,
     type RequestPermissionRequest,
     type RequestPermissionResponse,
@@ -52,6 +55,8 @@ export interface AcpHost {
     onUpdate(update: SessionNotification): void;
     /** Ask the user; their answer comes back through {@link AcpAgent.answerPermission}. */
     onPermission(requestId: string, request: RequestPermissionRequest): void;
+    /** Ask the user for input; the answer comes back through {@link AcpAgent.answerElicitation}. */
+    onElicitation(requestId: string, request: CreateElicitationRequest): void;
     /** The file's current text, unsaved edits included. */
     readTextFile(file: string): Promise<string>;
     /** Called only for absolute paths inside the workspace. */
@@ -75,6 +80,10 @@ const AUTH_REQUIRED = -32000;
 
 export class AcpAgent {
     private readonly permissions = new Map<string, (response: RequestPermissionResponse) => void>();
+    private readonly elicitations = new Map<
+        string,
+        (response: CreateElicitationResponse) => void
+    >();
     private nextRequestId = 1;
     private stderr = '';
     private sessionId: string | undefined;
@@ -166,9 +175,12 @@ export class AcpAgent {
 
         const init = await connection.initialize({
             protocolVersion: PROTOCOL_VERSION,
-            // Only what this client really does. No terminal; elicitation is
-            // declared once the view can render its forms.
-            clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } },
+            // Only what this client really does: no terminal, and forms but not
+            // URL elicitation.
+            clientCapabilities: {
+                fs: { readTextFile: true, writeTextFile: true },
+                elicitation: { form: {} },
+            },
             clientInfo: { name: 'signalium', version: '0.0.1' },
         });
         if (init.protocolVersion !== PROTOCOL_VERSION) {
@@ -234,6 +246,13 @@ export class AcpAgent {
                     const requestId = `p${this.nextRequestId++}`;
                     this.permissions.set(requestId, resolve);
                     this.host.onPermission(requestId, params);
+                }),
+
+            createElicitation: (params) =>
+                new Promise<CreateElicitationResponse>((resolve) => {
+                    const requestId = `e${this.nextRequestId++}`;
+                    this.elicitations.set(requestId, resolve);
+                    this.host.onElicitation(requestId, params);
                 }),
 
             readTextFile: async ({ path: file, line, limit }) => {
@@ -318,6 +337,14 @@ export class AcpAgent {
         await connection.cancel({ sessionId });
     }
 
+    /** The user's answer to a form. Only the first answer counts. */
+    answerElicitation(requestId: string, response: CreateElicitationResponse): void {
+        const resolve = this.elicitations.get(requestId);
+        if (!resolve) return;
+        this.elicitations.delete(requestId);
+        resolve(response);
+    }
+
     /** Switches the session's mode; the agent confirms with a `current_mode_update`. */
     async setMode(modeId: string): Promise<void> {
         const { connection, sessionId } = this.requireSession();
@@ -341,9 +368,13 @@ export class AcpAgent {
         this.child.kill();
     }
 
+    /** Answers every open permission request and form as cancelled. */
     private answerAllPermissions(): void {
         for (const requestId of [...this.permissions.keys()]) {
             this.answerPermission(requestId, { outcome: { outcome: 'cancelled' } });
+        }
+        for (const requestId of [...this.elicitations.keys()]) {
+            this.answerElicitation(requestId, { action: 'cancel' });
         }
     }
 

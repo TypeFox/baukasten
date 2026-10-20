@@ -11,6 +11,7 @@
 //   tools-http  takes no MCP over ACP; reports the server it was given
 //   modes    opens a session with two modes, and confirms a switch
 //   echo     reports the prompt's block types and its text
+//   elicit   asks for a tempo with a form, and reports the answer
 import { Readable, Writable } from 'node:stream';
 import * as path from 'node:path';
 import {
@@ -83,6 +84,20 @@ new AgentSideConnection(
         },
         prompt: async ({ sessionId, prompt }) => {
             switch (mode) {
+                case 'elicit': {
+                    const answer = await conn.createElicitation({
+                        mode: 'form',
+                        sessionId,
+                        message: 'Which tempo?',
+                        requestedSchema: {
+                            type: 'object',
+                            properties: { tempo: { type: 'integer', minimum: 40 } },
+                            required: ['tempo'],
+                        },
+                    });
+                    await say(conn, sessionId, JSON.stringify(answer));
+                    return { stopReason: 'end_turn' };
+                }
                 case 'echo': {
                     const types = prompt.map((block) => block.type).join(',');
                     const text = prompt

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { RequestError } from '@agentclientprotocol/sdk';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
     AcpMcpBinding,
@@ -13,6 +14,7 @@ import { serveHttp, type HttpEndpoint } from '../../src/tools/http.js';
 import {
     McpError,
     SignaliumTools,
+    transpose,
     type RenderFigures,
     type SourceFile,
     type ToolsHost,
@@ -33,6 +35,7 @@ const FIGURES: RenderFigures = {
 /** A host with one open file, which records what it was asked to render. */
 function fakeHost(open: SourceFile | null = { uri: 'file:///w/techno.sig', text: techno }) {
     const renders: { source: SourceFile; patch: string; bars: number }[] = [];
+    const plays: ({ source: SourceFile; patch: string } | undefined)[] = [];
     const host: ToolsHost = {
         current: async () => open ?? undefined,
         read: async (file) => {
@@ -45,15 +48,22 @@ function fakeHost(open: SourceFile | null = { uri: 'file:///w/techno.sig', text:
             progress(1, 1, 'Done');
             return { ...FIGURES, bars };
         },
+        play: async (source, patch) => {
+            plays.push({ source, patch });
+            return 'Playing.';
+        },
+        stop: async () => {
+            plays.push(undefined);
+        },
     };
-    return { host, renders };
+    return { host, renders, plays };
 }
 
 const assets = { language: '# Signalium', presets: { techno } };
 
 const tools = (open?: SourceFile | null) => {
-    const { host, renders } = fakeHost(open);
-    return { tools: new SignaliumTools(host, assets), renders };
+    const { host, renders, plays } = fakeHost(open);
+    return { tools: new SignaliumTools(host, assets), renders, plays };
 };
 
 const textOf = (result: { content: readonly { text: string }[] }) =>
@@ -144,6 +154,65 @@ describe('SignaliumTools', () => {
     });
 });
 
+describe('starting and playing', () => {
+    test('transposes the notes in patterns only, spelling with flats', () => {
+        expect(transpose('tempo 120\nseq bass [C2 . Eb2 G1]\nknob C2x { }', 2)).toBe(
+            'tempo 120\nseq bass [D2 . F2 A1]\nknob C2x { }',
+        );
+        expect(transpose('seq a [B3 C4]', 1)).toBe('seq a [C4 Db4]');
+    });
+
+    test('start_patch asks for tempo, key and style, and builds the patch from them', async () => {
+        const { tools: server } = tools();
+        const asked: Record<string, unknown>[] = [];
+        const result = await server.callTool('start_patch', {}, undefined, async (_m, schema) => {
+            asked.push(schema);
+            return { action: 'accept', content: { tempo: 140, key: 'D', style: 'techno' } };
+        });
+        expect(Object.keys((asked[0].properties as object) ?? {})).toEqual([
+            'tempo',
+            'key',
+            'style',
+        ]);
+        const { patch } = result.structuredContent as { patch: string };
+        expect(patch).toMatch(/^tempo 140/);
+        expect(patch).toMatch(/seq bass \[D2 \. D2 F2/);
+        expect(textOf(await server.callTool('validate', { text: patch }))).toContain('No errors');
+    });
+
+    test('start_patch says so when the user declines, and needs arguments without a form', async () => {
+        const { tools: server } = tools();
+        const declined = await server.callTool('start_patch', {}, undefined, async () => ({
+            action: 'decline',
+        }));
+        expect(textOf(declined)).toContain('declined');
+        await expect(server.callTool('start_patch', {})).rejects.toThrow('cannot show a form');
+        const direct = await server.callTool('start_patch', {
+            tempo: 90,
+            key: 'C',
+            style: 'techno',
+        });
+        expect((direct.structuredContent as { patch: string }).patch).toMatch(/^tempo 90/);
+    });
+
+    test('play hands a valid patch to the host and refuses one with errors', async () => {
+        const { tools: server, plays } = tools();
+        expect(textOf(await server.callTool('play'))).toBe('Playing.');
+        expect(JSON.parse(plays[0]!.patch).$type).toBe('Patch');
+        expect((await server.callTool('play', { text: BROKEN })).isError).toBe(true);
+        await server.callTool('stop');
+        expect(plays).toHaveLength(2);
+        expect(plays[1]).toBeUndefined();
+    });
+
+    test("problems lists a patch's errors for the editor's review", async () => {
+        const { tools: server } = tools();
+        expect(await server.problems({ uri: 'file:///w/t.sig', text: techno })).toEqual([]);
+        const found = await server.problems({ uri: 'file:///w/t.sig', text: BROKEN });
+        expect(found[0]).toMatch(/^2:\d+ \[/);
+    });
+});
+
 describe('chat mentions', () => {
     test("offer the open patch's declarations from the index, with their lines", async () => {
         const { tools: server } = tools();
@@ -223,6 +292,9 @@ describe('AcpMcpBinding', () => {
             'list_modules',
             'describe_patch',
             'render',
+            'start_patch',
+            'play',
+            'stop',
         ]);
     });
 
@@ -321,6 +393,43 @@ describe('serveHttp', () => {
         const prompt = await client.getPrompt({ name: 'explain-patch' });
         expect(prompt.messages).toHaveLength(1);
         await client.close();
+    });
+
+    test('asks the client for a form during a tool call, on the same session', async () => {
+        endpoint = await serveHttp(tools().tools);
+        const headers = Object.fromEntries(
+            endpoint.headers.map(({ name, value }) => [name, value]),
+        );
+        const client = new Client(
+            { name: 'test', version: '1' },
+            { capabilities: { elicitation: { form: {} } } },
+        );
+        const asked: string[] = [];
+        client.setRequestHandler(ElicitRequestSchema, async (request) => {
+            asked.push(request.params.message);
+            return { action: 'accept', content: { tempo: 100, key: 'F', style: 'techno' } };
+        });
+        await client.connect(
+            new StreamableHTTPClientTransport(new URL(endpoint.url), { requestInit: { headers } }),
+        );
+        const started = await client.callTool({ name: 'start_patch', arguments: {} });
+        expect(asked).toEqual(['How should the new patch start?']);
+        expect(started.structuredContent).toMatchObject({ tempo: 100, key: 'F' });
+        await client.close();
+    });
+
+    test('refuses a request without a session that is not an initialize', async () => {
+        endpoint = await serveHttp(tools().tools);
+        const response = await fetch(endpoint.url, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                accept: 'application/json, text/event-stream',
+                [endpoint.headers[0].name]: endpoint.headers[0].value,
+            },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        });
+        expect(response.status).toBe(400);
     });
 
     test('refuses a request without the token, or from a browser origin', async () => {

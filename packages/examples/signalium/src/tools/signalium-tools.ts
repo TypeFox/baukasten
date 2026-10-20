@@ -40,6 +40,18 @@ export interface RenderFigures {
 
 export type Progress = (done: number, total: number, message: string) => void;
 
+/** What the user answered to a form the server asked the client to show. */
+export interface ElicitResult {
+    readonly action: 'accept' | 'decline' | 'cancel';
+    readonly content?: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Asks the user for input through the client (MCP elicitation). Absent when
+ * the transport or the client can't.
+ */
+export type Elicit = (message: string, schema: Record<string, unknown>) => Promise<ElicitResult>;
+
 /** What the tools need from wherever they run. */
 export interface ToolsHost {
     /** The file the user is working on, if any. */
@@ -56,6 +68,13 @@ export interface ToolsHost {
         bars: number,
         progress: Progress,
     ): Promise<RenderFigures>;
+    /**
+     * Plays a patch live in the patch view, once the user has agreed to
+     * playback for this session. Says what happened, in words for the agent.
+     */
+    play(source: SourceFile, patch: string): Promise<string>;
+    /** Stops live playback. */
+    stop(): Promise<void>;
 }
 
 /** Text the server serves as resources, read once at startup. */
@@ -127,6 +146,9 @@ const FILE_ARGUMENT = {
     },
 };
 
+/** Keys a starting patch can be in; the presets are written in C. */
+const KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
 const TOOLS: readonly ToolDescriptor[] = [
     {
         name: 'validate',
@@ -187,7 +209,56 @@ const TOOLS: readonly ToolDescriptor[] = [
         },
         annotations: { readOnlyHint: true },
     },
+    {
+        name: 'start_patch',
+        title: 'Start a patch',
+        description:
+            'Asks the user for a tempo, a key and a style (a form in their editor), and returns a starting patch built from the matching preset, transposed and set to that tempo. Write it to a .sig file. Without a form, pass tempo, key and style yourself.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                tempo: { type: 'integer', minimum: 40, maximum: 220 },
+                key: { type: 'string', enum: KEYS },
+                style: { type: 'string', description: 'A preset: techno, ambient or groovebox.' },
+            },
+        },
+        annotations: { readOnlyHint: true },
+    },
+    {
+        name: 'play',
+        title: 'Play a patch',
+        description:
+            'Plays a patch live in the patch view, so the user hears it. The user is asked once per session whether the agent may start playback.',
+        inputSchema: { type: 'object', properties: { ...FILE_ARGUMENT } },
+    },
+    {
+        name: 'stop',
+        title: 'Stop playback',
+        description: 'Stops live playback in the patch view.',
+        inputSchema: { type: 'object', properties: {} },
+    },
 ];
+
+/** Moves every note in the patterns by `semitones`, spelling with flats. */
+export function transpose(text: string, semitones: number): string {
+    if (semitones === 0) return text;
+    const pitch: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    return text
+        .split('\n')
+        .map((line) =>
+            /^\s*seq\b/.test(line)
+                ? line.replace(/\b([A-G])(#|b)?(-?\d)\b/g, (_, letter, accidental, octave) => {
+                      const midi =
+                          (Number(octave) + 1) * 12 +
+                          pitch[letter] +
+                          (accidental === '#' ? 1 : accidental === 'b' ? -1 : 0) +
+                          semitones;
+                      return `${KEYS[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+                  })
+                : line,
+        )
+        .join('\n');
+}
 
 const PROMPTS: readonly PromptDescriptor[] = [
     {
@@ -253,8 +324,16 @@ export class SignaliumTools {
         name: string,
         args: Record<string, unknown> = {},
         progress?: Progress,
+        elicit?: Elicit,
     ): Promise<CallToolResult> {
         switch (name) {
+            case 'start_patch':
+                return this.startPatch(args, elicit);
+            case 'play':
+                return this.play(args);
+            case 'stop':
+                await this.host.stop();
+                return text('Stopped.');
             case 'validate':
                 return this.validate(args);
             case 'list_modules':
@@ -298,8 +377,33 @@ export class SignaliumTools {
 
     private async validate(args: Record<string, unknown>): Promise<CallToolResult> {
         const source = await this.source(args);
+        const diagnostics = await this.diagnose(source);
+        const errors = diagnostics.filter((diagnostic) => diagnostic.severity === 'error').length;
+        const lines = diagnostics.map(
+            (d) => `${d.line}:${d.column} ${d.severity} [${d.code}] ${d.message}`,
+        );
+        return text(
+            [
+                errors ? `${errors} error(s) in ${source.uri}.` : `No errors in ${source.uri}.`,
+                ...lines,
+            ].join('\n'),
+            { uri: source.uri, errors, diagnostics },
+        );
+    }
+
+    /**
+     * The errors in a patch, one line each, for an edit the editor is about
+     * to write: empty when it may be written.
+     */
+    async problems(source: SourceFile): Promise<readonly string[]> {
+        return (await this.diagnose(source))
+            .filter((diagnostic) => diagnostic.severity === 'error')
+            .map((d) => `${d.line}:${d.column} [${d.code}] ${d.message}`);
+    }
+
+    private async diagnose(source: SourceFile) {
         const document = await this.load(source);
-        const diagnostics = (document.diagnostics ?? []).map((diagnostic) => {
+        return (document.diagnostics ?? []).map((diagnostic) => {
             const data = (diagnostic.data ?? {}) as { code?: string } & Record<string, unknown>;
             return {
                 line: diagnostic.range.start.line + 1,
@@ -318,17 +422,85 @@ export class SignaliumTools {
                 data,
             };
         });
-        const errors = diagnostics.filter((diagnostic) => diagnostic.severity === 'error').length;
-        const lines = diagnostics.map(
-            (d) => `${d.line}:${d.column} ${d.severity} [${d.code}] ${d.message}`,
+    }
+
+    private async startPatch(
+        args: Record<string, unknown>,
+        elicit: Elicit | undefined,
+    ): Promise<CallToolResult> {
+        const styles = Object.keys(this.assets.presets);
+        let tempo = typeof args.tempo === 'number' ? args.tempo : undefined;
+        let key = typeof args.key === 'string' ? args.key : undefined;
+        let style = typeof args.style === 'string' ? args.style : undefined;
+
+        if (elicit) {
+            const answer = await elicit('How should the new patch start?', {
+                type: 'object',
+                properties: {
+                    tempo: {
+                        type: 'integer',
+                        title: 'Tempo (bpm)',
+                        minimum: 40,
+                        maximum: 220,
+                        default: tempo ?? 120,
+                    },
+                    key: { type: 'string', title: 'Key', enum: KEYS, default: key ?? 'C' },
+                    style: {
+                        type: 'string',
+                        title: 'Style',
+                        enum: styles,
+                        default: style && styles.includes(style) ? style : styles[0],
+                    },
+                },
+                required: ['tempo', 'key', 'style'],
+            });
+            if (answer.action !== 'accept') {
+                return text(
+                    `The user ${answer.action === 'decline' ? 'declined' : 'cancelled'} the form; no patch was started.`,
+                );
+            }
+            tempo = Number(answer.content?.tempo);
+            key = String(answer.content?.key);
+            style = String(answer.content?.style);
+        }
+
+        if (!tempo || !key || !style) {
+            throw new McpError(
+                INVALID_PARAMS,
+                'This client cannot show a form: ask the user for tempo, key and style, then pass them.',
+            );
+        }
+        const preset = this.assets.presets[style];
+        if (preset === undefined) {
+            throw new McpError(
+                INVALID_PARAMS,
+                `No style ${style}; use one of ${styles.join(', ')}.`,
+            );
+        }
+        if (!KEYS.includes(key)) {
+            throw new McpError(INVALID_PARAMS, `No key ${key}; use one of ${KEYS.join(', ')}.`);
+        }
+        const patch = transpose(
+            preset.replace(/^tempo\s+\d+(\.\d+)?/m, `tempo ${Math.round(tempo)}`),
+            KEYS.indexOf(key),
         );
         return text(
-            [
-                errors ? `${errors} error(s) in ${source.uri}.` : `No errors in ${source.uri}.`,
-                ...lines,
-            ].join('\n'),
-            { uri: source.uri, errors, diagnostics },
+            `A ${style} patch in ${key} at ${Math.round(tempo)} bpm. Write it to a .sig file:\n\n${patch}`,
+            { tempo: Math.round(tempo), key, style, patch },
         );
+    }
+
+    private async play(args: Record<string, unknown>): Promise<CallToolResult> {
+        const source = await this.source(args);
+        const document = await this.load(source);
+        if ((document.diagnostics ?? []).some((d) => d.severity === 1)) {
+            return {
+                ...text(`${source.uri} has errors; call validate and fix them before playing.`),
+                isError: true,
+            };
+        }
+        const patch = this.services.serializer.JsonSerializer.serialize(document.parseResult.value);
+        return text(await this.host.play(source, patch));
     }
 
     private listModules(args: Record<string, unknown>): CallToolResult {

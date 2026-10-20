@@ -10,7 +10,11 @@ import {
     window,
     workspace,
 } from 'vscode';
-import type { ContentBlock } from '@agentclientprotocol/sdk';
+import {
+    RequestError,
+    type ContentBlock,
+    type RequestPermissionRequest,
+} from '@agentclientprotocol/sdk';
 import type { Messenger } from 'vscode-messenger';
 import {
     AgentStateChanged,
@@ -22,11 +26,18 @@ import {
     ChooseAgent,
     ChooseMode,
     CompleteArgument,
+    EditApplied,
+    EditDecided,
+    EditRefused,
+    EditReview,
+    ElicitationAnswered,
+    ElicitationRequested,
     ExpandPrompt,
     ListPrompts,
     PermissionDecided,
     PermissionRequested,
     PickAttachments,
+    RevertEdit,
     SearchMentions,
     SendPrompt,
     SessionOpened,
@@ -38,11 +49,18 @@ import {
     type ChooseAgentParams,
     type ChooseModeParams,
     type CompleteArgumentParams,
+    type EditAppliedParams,
+    type EditDecidedParams,
+    type EditRefusedParams,
+    type EditReviewParams,
+    type ElicitationAnsweredParams,
+    type ElicitationRequestedParams,
     type ExpandPromptParams,
     type Mention,
     type PermissionDecidedParams,
     type PickedAttachment,
     type PromptInfo,
+    type RevertEditParams,
     type SearchMentionsParams,
     type SendPromptParams,
     type SessionOpenedParams,
@@ -50,6 +68,14 @@ import {
 import { AcpAgent, type AcpHost, type AgentCommand } from './agent/acp-client.js';
 import { AGENTS, DEFAULT_AGENT, commandFor, type AgentManifest } from './agent/agents.js';
 import type { SignaliumTools } from '../tools/signalium-tools.js';
+import {
+    allows,
+    applyEdit,
+    editsIn,
+    invalidEditMessage,
+    wasReviewed,
+    type ReviewedEdit,
+} from './edit-review.js';
 
 /** Where the chosen agent is remembered, per workspace. */
 const CHOSEN_AGENT = 'signalium.agent';
@@ -71,6 +97,18 @@ export class ChatPanel {
     private agent: AcpAgent | undefined;
     private starting: Promise<AcpAgent> | undefined;
     private state: AgentState = { state: 'stopped' };
+    /** Permission requests by id, to see what an allow covered. */
+    private readonly asked = new Map<string, RequestPermissionRequest>();
+    /** Edits the user saw and allowed in a permission request, this session. */
+    private reviewed: ReviewedEdit[] = [];
+    /** Writes waiting for the user's review, by review id. */
+    private readonly reviews = new Map<string, (accept: boolean) => void>();
+    /** Consent questions waiting for an answer, by request id. */
+    private readonly consents = new Map<string, (allow: boolean) => void>();
+    private playbackAllowed = false;
+    /** Edits allowed in a permission request, by tool call, until the call completes. */
+    private readonly allowedEdits = new Map<string, { path: string; original: string }[]>();
+    private nextId = 1;
 
     private constructor(
         private readonly panel: WebviewPanel,
@@ -92,10 +130,42 @@ export class ChatPanel {
         on<ChooseAgentParams>(ChooseAgent, ({ id }) => void this.choose(id));
         on(StartAgent, () => void this.restart());
         on<SendPromptParams>(SendPrompt, ({ prompt }) => void this.prompt(prompt));
-        on(CancelTurn, () => void this.agent?.cancel());
-        on<PermissionDecidedParams>(PermissionDecided, ({ requestId, response }) =>
-            this.agent?.answerPermission(requestId, response),
+        on(CancelTurn, () => {
+            // A write held for review is answered too: the turn is over.
+            for (const decide of this.reviews.values()) decide(false);
+            this.reviews.clear();
+            void this.agent?.cancel();
+        });
+        on<PermissionDecidedParams>(PermissionDecided, ({ requestId, response }) => {
+            const consent = this.consents.get(requestId);
+            if (consent) {
+                this.consents.delete(requestId);
+                consent(
+                    response.outcome.outcome === 'selected' &&
+                        response.outcome.optionId === 'allow',
+                );
+                return;
+            }
+            // An allowed edit was reviewed in the permission card: its write needs no second look.
+            const request = this.asked.get(requestId);
+            this.asked.delete(requestId);
+            if (
+                request &&
+                response.outcome.outcome === 'selected' &&
+                allows(request, response.outcome.optionId)
+            ) {
+                this.reviewed.push(...editsIn(request));
+                void this.awaitEdits(request);
+            }
+            this.agent?.answerPermission(requestId, response);
+        });
+        on<ElicitationAnsweredParams>(ElicitationAnswered, ({ requestId, response }) =>
+            this.agent?.answerElicitation(requestId, response),
         );
+        on<EditDecidedParams>(EditDecided, ({ reviewId, accept }) => {
+            this.reviews.get(reviewId)?.(accept);
+            this.reviews.delete(reviewId);
+        });
         on<ChooseModeParams>(ChooseMode, ({ modeId }) => void this.agent?.setMode(modeId));
 
         // The composer's sources: answered from the Signalium core.
@@ -123,6 +193,15 @@ export class ChatPanel {
                 .join('\n\n');
         });
         answer<void, readonly PickedAttachment[]>(PickAttachments, () => this.pickAttachments());
+        answer<RevertEditParams, boolean>(
+            RevertEdit,
+            async ({ path: file, original, modified }) => {
+                // Only what the agent wrote: a file changed since is left alone.
+                if ((await this.readText(file).catch(() => undefined)) !== modified) return false;
+                await this.writeText(file, original);
+                return true;
+            },
+        );
     }
 
     /** A quick pick of the workspace's .sig files and the presets, or a file dialog. */
@@ -232,6 +311,52 @@ export class ChatPanel {
         });
     }
 
+    /**
+     * Asks the user, in the chat, whether the agent may start playback. Asked
+     * once per session: the first yes stands until the agent changes or restarts.
+     */
+    static async askPlayback(): Promise<boolean | undefined> {
+        return ChatPanel.current?.askPlayback();
+    }
+
+    private askPlayback(): Promise<boolean> {
+        if (this.playbackAllowed) return Promise.resolve(true);
+        const requestId = `consent-${this.nextId++}`;
+        return new Promise<boolean>((resolve) => {
+            this.consents.set(requestId, (allow) => {
+                this.playbackAllowed ||= allow;
+                resolve(allow);
+            });
+            this.messenger.sendNotification(PermissionRequested, this.view, {
+                requestId,
+                request: {
+                    sessionId: '',
+                    toolCall: {
+                        toolCallId: requestId,
+                        title: 'Start playback in the patch view',
+                        kind: 'other',
+                    },
+                    options: [
+                        { optionId: 'allow', name: 'Allow for this session', kind: 'allow_always' },
+                        { optionId: 'deny', name: 'Not now', kind: 'reject_once' },
+                    ],
+                } satisfies RequestPermissionRequest,
+            });
+        });
+    }
+
+    /** A new session: nothing reviewed or agreed in the last one carries over. */
+    private forgetSession(): void {
+        this.reviewed = [];
+        this.asked.clear();
+        this.allowedEdits.clear();
+        this.playbackAllowed = false;
+        for (const decide of this.reviews.values()) decide(false);
+        this.reviews.clear();
+        for (const answer of this.consents.values()) answer(false);
+        this.consents.clear();
+    }
+
     /** Switches agents: the running one stops, and the next prompt starts a new session. */
     private async choose(id: string): Promise<void> {
         const agent = AGENTS.find((candidate) => candidate.id === id);
@@ -240,6 +365,7 @@ export class ChatPanel {
         await this.memory.update(CHOSEN_AGENT, agent.id);
         this.agent?.dispose();
         this.agent = undefined;
+        this.forgetSession();
         this.announceAgents();
         this.setState({ state: 'stopped' });
     }
@@ -283,6 +409,7 @@ export class ChatPanel {
     private async restart(): Promise<void> {
         this.agent?.dispose();
         this.agent = undefined;
+        this.forgetSession();
         await this.start().catch(() => undefined);
     }
 
@@ -297,45 +424,164 @@ export class ChatPanel {
                 }
                 this.setState(state);
             },
-            onUpdate: (update) => this.messenger.sendNotification(AgentUpdate, this.view, update),
-            onPermission: (requestId, request) =>
-                this.messenger.sendNotification(PermissionRequested, this.view, {
-                    requestId,
-                    request,
-                }),
+            onUpdate: (update) => {
+                this.messenger.sendNotification(AgentUpdate, this.view, update);
+                const call = update.update;
+                if (call.sessionUpdate === 'tool_call_update' && call.status === 'completed') {
+                    void this.editsCompleted(call.toolCallId);
+                }
+            },
+            onPermission: (requestId, request) => void this.permission(requestId, request),
+            onElicitation: (requestId, request) =>
+                this.messenger.sendNotification<ElicitationRequestedParams>(
+                    ElicitationRequested,
+                    this.view,
+                    { requestId, request },
+                ),
             onTools: (transport) =>
                 this.messenger.sendNotification(ToolsServed, this.view, transport),
             onSession: (modes) =>
                 this.messenger.sendNotification<SessionOpenedParams>(SessionOpened, this.view, {
                     modes,
                 }),
-            readTextFile: async (file) => {
-                // An open editor's text, unsaved edits included, wins over the disk.
-                const open = workspace.textDocuments.find(
-                    (doc) => doc.uri.fsPath === path.normalize(file),
-                );
-                if (open) return open.getText();
-                return new TextDecoder().decode(await workspace.fs.readFile(Uri.file(file)));
-            },
-            writeTextFile: async (file, content) => {
-                const uri = Uri.file(file);
-                const open = workspace.textDocuments.find((doc) => doc.uri.fsPath === uri.fsPath);
-                if (!open) {
-                    await workspace.fs.writeFile(uri, new TextEncoder().encode(content));
-                    return;
-                }
-                // Through the editor, so the change is undoable and shows at once.
-                const edit = new WorkspaceEdit();
-                edit.replace(
-                    uri,
-                    new Range(open.positionAt(0), open.positionAt(open.getText().length)),
-                    content,
-                );
-                if (!(await workspace.applyEdit(edit)) || !(await open.save())) {
-                    throw new Error(`Couldn't write ${file}.`);
-                }
-            },
+            readTextFile: (file) => this.readText(file),
+            writeTextFile: (file, content) => this.reviewWrite(file, content),
         };
+    }
+
+    /**
+     * A permission request, on its way to the user. An edit to a patch that
+     * wouldn't validate is refused here instead: the user never sees it.
+     */
+    private async permission(requestId: string, request: RequestPermissionRequest): Promise<void> {
+        for (const edit of editsIn(request)) {
+            if (!edit.path.endsWith('.sig')) continue;
+            const result = applyEdit(await this.readText(edit.path).catch(() => ''), edit);
+            if (result === undefined) continue;
+            const problems =
+                (await (
+                    await this.tools
+                )?.problems({ uri: Uri.file(edit.path).toString(), text: result })) ?? [];
+            if (!problems.length) continue;
+            const refuse = request.options.find((option) => option.kind.startsWith('reject'));
+            if (!refuse) break;
+            this.agent?.answerPermission(requestId, {
+                outcome: { outcome: 'selected', optionId: refuse.optionId },
+            });
+            this.messenger.sendNotification<EditRefusedParams>(EditRefused, this.view, {
+                path: edit.path,
+                problems,
+                // The agent hears only "refused"; the reasons follow when the turn ends.
+                followUp: invalidEditMessage(edit.path, problems),
+            });
+            return;
+        }
+        this.asked.set(requestId, request);
+        this.messenger.sendNotification(PermissionRequested, this.view, { requestId, request });
+    }
+
+    /** Remembers what an allowed edit's files held, to report the change when it completes. */
+    private async awaitEdits(request: RequestPermissionRequest): Promise<void> {
+        const edits = await Promise.all(
+            editsIn(request).map(async ({ path: file }) => ({
+                path: file,
+                original: await this.readDisk(file).catch(() => ''),
+            })),
+        );
+        if (edits.length) this.allowedEdits.set(request.toolCall.toolCallId, edits);
+    }
+
+    /** An allowed edit finished: report each file's change, as it is now on disk. */
+    private async editsCompleted(toolCallId: string): Promise<void> {
+        const edits = this.allowedEdits.get(toolCallId);
+        if (!edits) return;
+        this.allowedEdits.delete(toolCallId);
+        for (const { path: file, original } of edits) {
+            // From the disk: the agent wrote there, and an open editor may not have reloaded yet.
+            const modified = await this.readDisk(file).catch(() => undefined);
+            if (modified === undefined || modified === original) continue;
+            this.messenger.sendNotification<EditAppliedParams>(EditApplied, this.view, {
+                path: file,
+                original,
+                modified,
+            });
+        }
+    }
+
+    /**
+     * Every write the agent makes comes through here. A patch that wouldn't
+     * validate goes back to the agent with Langium's problems; anything else
+     * reaches the disk only once the user has seen it.
+     */
+    private async reviewWrite(file: string, content: string): Promise<void> {
+        const original = await this.readText(file).catch(() => '');
+        if (file.endsWith('.sig')) {
+            const problems =
+                (await (
+                    await this.tools
+                )?.problems({ uri: Uri.file(file).toString(), text: content })) ?? [];
+            if (problems.length) {
+                this.messenger.sendNotification<EditRefusedParams>(EditRefused, this.view, {
+                    path: file,
+                    problems,
+                });
+                throw RequestError.invalidParams(undefined, invalidEditMessage(file, problems));
+            }
+        }
+        if (!wasReviewed(file, original, content, this.reviewed)) {
+            const reviewId = `review-${this.nextId++}`;
+            const accepted = await new Promise<boolean>((resolve) => {
+                this.reviews.set(reviewId, resolve);
+                this.messenger.sendNotification<EditReviewParams>(EditReview, this.view, {
+                    reviewId,
+                    path: file,
+                    original,
+                    modified: content,
+                });
+            });
+            if (!accepted) {
+                throw RequestError.invalidParams(
+                    undefined,
+                    `Not written: the user rejected this edit to ${file}. Ask them what they want instead.`,
+                );
+            }
+        }
+        await this.writeText(file, content);
+        this.messenger.sendNotification<EditAppliedParams>(EditApplied, this.view, {
+            path: file,
+            original,
+            modified: content,
+        });
+    }
+
+    /** An open editor's text, unsaved edits included, wins over the disk. */
+    private async readText(file: string): Promise<string> {
+        const open = workspace.textDocuments.find((doc) => doc.uri.fsPath === path.normalize(file));
+        if (open) return open.getText();
+        return new TextDecoder().decode(await workspace.fs.readFile(Uri.file(file)));
+    }
+
+    private async readDisk(file: string): Promise<string> {
+        return new TextDecoder().decode(await workspace.fs.readFile(Uri.file(file)));
+    }
+
+    private async writeText(file: string, content: string): Promise<void> {
+        const uri = Uri.file(file);
+        const open = workspace.textDocuments.find((doc) => doc.uri.fsPath === uri.fsPath);
+        if (!open) {
+            await workspace.fs.writeFile(uri, new TextEncoder().encode(content));
+            return;
+        }
+        // Through the editor, so the change is undoable and shows at once.
+        const edit = new WorkspaceEdit();
+        edit.replace(
+            uri,
+            new Range(open.positionAt(0), open.positionAt(open.getText().length)),
+            content,
+        );
+        if (!(await workspace.applyEdit(edit)) || !(await open.save())) {
+            throw new Error(`Couldn't write ${file}.`);
+        }
     }
 
     private setState(state: AgentState): void {
@@ -355,6 +601,7 @@ export class ChatPanel {
     private dispose(): void {
         ChatPanel.current = undefined;
         this.agent?.dispose();
+        this.forgetSession();
         for (const disposable of this.disposables.splice(0)) disposable.dispose();
     }
 }

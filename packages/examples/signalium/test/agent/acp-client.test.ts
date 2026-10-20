@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
     ContentBlock,
+    CreateElicitationRequest,
     RequestPermissionRequest,
     SessionModeState,
     SessionNotification,
@@ -20,13 +21,17 @@ function fake(mode: string): AgentCommand {
 }
 
 /** A host that records everything and answers permissions as told. */
-function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => void) {
+function recordingHost(
+    answer?: (requestId: string, agent: () => AcpAgent) => void,
+    answerForm?: (requestId: string, agent: () => AcpAgent) => void,
+) {
     const states: AgentState[] = [];
     const texts: string[] = [];
     const permissions: RequestPermissionRequest[] = [];
     const writes: { file: string; content: string }[] = [];
     const transports: ToolsTransport[] = [];
     const sessions: (SessionModeState | undefined)[] = [];
+    const forms: CreateElicitationRequest[] = [];
     const modeUpdates: string[] = [];
     let agent: AcpAgent | undefined;
     const files = new Map<string, string>();
@@ -45,6 +50,10 @@ function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => vo
         },
         onTools: (transport) => transports.push(transport),
         onSession: (modes) => sessions.push(modes),
+        onElicitation: (requestId, request) => {
+            forms.push(request);
+            answerForm?.(requestId, () => agent!);
+        },
         readTextFile: async (file) => files.get(file) ?? '',
         writeTextFile: async (file, content) => {
             writes.push({ file, content });
@@ -60,6 +69,7 @@ function recordingHost(answer?: (requestId: string, agent: () => AcpAgent) => vo
         transports,
         sessions,
         modeUpdates,
+        forms,
         attach: (started: AcpAgent) => (agent = started),
     };
 }
@@ -190,6 +200,8 @@ describe('AcpAgent', () => {
                     render: async () => {
                         throw new Error('no renders');
                     },
+                    play: async () => 'not here',
+                    stop: async () => {},
                 },
                 { language: '', presets: {} },
             );
@@ -208,7 +220,9 @@ describe('AcpAgent', () => {
             expect(recorded.transports).toEqual([
                 { transport: 'acp', serverId: expect.stringMatching(/^signalium:/) },
             ]);
-            expect(recorded.texts).toEqual(['validate,list_modules,describe_patch,render']);
+            expect(recorded.texts).toEqual([
+                'validate,list_modules,describe_patch,render,start_patch,play,stop',
+            ]);
         });
 
         test('over loopback HTTP, with a token, when it does not', async () => {
@@ -257,5 +271,30 @@ describe('AcpAgent', () => {
         expect(recorded.texts).toEqual([
             'text,text,resource_link | Look at \nsignalium://presets/x:\ntempo 90\n',
         ]);
+    });
+
+    test('relays a form to the host and returns its answer', async () => {
+        const recorded = recordingHost(undefined, (requestId, agent) =>
+            agent().answerElicitation(requestId, { action: 'accept', content: { tempo: 128 } }),
+        );
+        const agent = recorded.attach(
+            await AcpAgent.start(fake('elicit'), workspace(), recorded.host),
+        );
+        await agent.prompt(text('Ask me.'));
+        agent.dispose();
+        expect(recorded.forms[0]).toMatchObject({ mode: 'form', message: 'Which tempo?' });
+        expect(JSON.parse(recorded.texts[0])).toEqual({
+            action: 'accept',
+            content: { tempo: 128 },
+        });
+    });
+
+    test('answers an open form as cancelled when the turn is cancelled', async () => {
+        let started: AcpAgent | undefined;
+        const recorded = recordingHost(undefined, () => void started!.cancel());
+        started = recorded.attach(await AcpAgent.start(fake('elicit'), workspace(), recorded.host));
+        await started.prompt(text('Ask me.'));
+        started.dispose();
+        expect(JSON.parse(recorded.texts[0])).toEqual({ action: 'cancel' });
     });
 });

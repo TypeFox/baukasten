@@ -40,6 +40,10 @@ body {
 
 /* Layout */
 
+.patch-start {
+    margin: var(--bk-padding-sm) var(--bk-padding-md) 0;
+}
+
 .patch-view {
     display: flex;
     flex-direction: column;

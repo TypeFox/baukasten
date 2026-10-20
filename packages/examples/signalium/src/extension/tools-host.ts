@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import { Uri, window, workspace } from 'vscode';
-import type { RenderParams, RenderResult } from '../protocol/patch-view.js';
+import type { PlayParams, PlayResult, RenderParams, RenderResult } from '../protocol/patch-view.js';
 import {
     INVALID_PARAMS,
     McpError,
@@ -20,6 +20,11 @@ export interface EditorToolsOptions {
         params: RenderParams,
         progress: (done: number, total: number, message: string) => void,
     ): Promise<RenderResult>;
+    /** Whether the user lets the agent start playback; asked once per session. */
+    consent(): Promise<boolean>;
+    /** Plays in the patch view, opening it if needed. */
+    play(params: PlayParams): Promise<PlayResult>;
+    stop(): Promise<void>;
 }
 
 /** An open document's text, unsaved edits included, else the file on disk. */
@@ -66,6 +71,16 @@ export function editorToolsHost(options: EditorToolsOptions): ToolsHost {
         render(_source, patch, bars, progress: Progress) {
             return options.render({ id: randomUUID(), content: patch, bars }, progress);
         },
+
+        async play(source, patch) {
+            if (!(await options.consent())) {
+                return 'The user did not allow playback. Ask before trying again.';
+            }
+            const { playing, reason } = await options.play({ uri: source.uri, content: patch });
+            return playing ? `Playing ${source.uri} in the patch view.` : `Not playing: ${reason}`;
+        },
+
+        stop: () => options.stop(),
     };
 }
 

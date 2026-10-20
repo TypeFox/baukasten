@@ -4,10 +4,14 @@ import {
     DocumentUpdated,
     PATCH_VIEW_TYPE,
     PatchViewReady,
+    PlayPatch,
     RenderPatch,
     RenderProgress,
+    StopPatch,
     RevealDeclaration,
     type DocumentUpdate,
+    type PlayParams,
+    type PlayResult,
     type RenderParams,
     type RenderProgressParams,
     type RenderResult,
@@ -84,6 +88,24 @@ export class PatchPanel {
         } finally {
             listening.dispose();
         }
+    }
+
+    /** Plays a patch live in the view, opening it without focus if needed. */
+    static async play(
+        extensionUri: Uri,
+        messenger: Messenger,
+        latest: () => DocumentUpdate | undefined,
+        params: PlayParams,
+    ): Promise<PlayResult> {
+        const patch = PatchPanel.current ?? PatchPanel.open(extensionUri, messenger, latest, true);
+        await patch.ready;
+        return messenger.sendRequest<PlayParams, PlayResult>(PlayPatch, patch.view, params);
+    }
+
+    /** Stops playback, if the view is open. */
+    static async stop(messenger: Messenger): Promise<void> {
+        const patch = PatchPanel.current;
+        if (patch) await messenger.sendRequest(StopPatch, patch.view);
     }
 
     private static open(

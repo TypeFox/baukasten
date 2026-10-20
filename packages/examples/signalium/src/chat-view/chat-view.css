@@ -78,6 +78,27 @@ body {
     color: var(--bk-color-foreground-muted);
 }
 
+.chat-answered {
+    display: flex;
+    align-items: center;
+    gap: var(--bk-gap-xs);
+    color: var(--bk-color-foreground-muted);
+}
+
+.chat-changes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bk-gap-xs);
+    max-height: 40vh;
+    overflow: auto;
+    padding: var(--bk-padding-xs) var(--bk-padding-md) 0;
+    border-top: var(--bk-border-width-1) solid var(--bk-color-border);
+}
+
+.chat-changes > button {
+    align-self: flex-start;
+}
+
 .chat-composer {
     margin: var(--bk-padding-sm) var(--bk-padding-md) var(--bk-padding-md);
 }
