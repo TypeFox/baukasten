@@ -45,6 +45,28 @@ function isSensitive(key: string, keys: readonly string[]): boolean {
 }
 
 /**
+ * Whether a header or variable *name* is sensitive.
+ *
+ * Looser than a key: names come with prefixes (`OPENAI_API_KEY`,
+ * `x-api-key`, `GITHUB_TOKEN`), so one that ends in a sensitive key counts.
+ */
+function isSensitiveName(name: string, keys: readonly string[]): boolean {
+    const normal = name.toLowerCase().replace(/-/g, '_');
+    return keys.some((candidate) => {
+        const key = candidate.toLowerCase();
+        return normal === key || normal.endsWith(`_${key}`);
+    });
+}
+
+/**
+ * A `{ name, value }` pair: how ACP and others list HTTP headers and
+ * environment variables. The secret is in `value`, under a harmless key.
+ */
+function isNamedPair(value: object): value is { name: string; value: unknown } {
+    return typeof (value as { name?: unknown }).name === 'string' && 'value' in value;
+}
+
+/**
  * Deep-copies a payload with sensitive values replaced.
  *
  * Cyclic structures are handled rather than assumed away: a payload arrives
@@ -66,9 +88,13 @@ export function redact(
     }
 
     const out: Record<string, unknown> = {};
+    const sensitivePair = isNamedPair(value) && isSensitiveName(value.name, keys);
 
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-        out[key] = isSensitive(key, keys) ? REDACTED : redact(item, keys, seen);
+        out[key] =
+            isSensitive(key, keys) || (sensitivePair && key === 'value')
+                ? REDACTED
+                : redact(item, keys, seen);
     }
 
     return out;

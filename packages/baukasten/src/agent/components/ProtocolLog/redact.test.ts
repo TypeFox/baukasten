@@ -74,4 +74,51 @@ describe('redact', () => {
             expect(redact({ [key]: 'value' })).toEqual({ [key]: REDACTED });
         }
     });
+
+    it('redacts the value of a sensitive name/value pair, as ACP lists headers', () => {
+        // session/new, as Signalium sends it for its HTTP MCP server.
+        const sessionNew = {
+            cwd: '/w',
+            mcpServers: [
+                {
+                    type: 'http',
+                    name: 'signalium',
+                    url: 'http://127.0.0.1:5000/mcp',
+                    headers: [
+                        { name: 'Authorization', value: 'Bearer 3f9c' },
+                        { name: 'Accept', value: 'application/json' },
+                    ],
+                },
+            ],
+        };
+        expect(redact(sessionNew)).toEqual({
+            ...sessionNew,
+            mcpServers: [
+                {
+                    ...sessionNew.mcpServers[0],
+                    headers: [
+                        { name: 'Authorization', value: REDACTED },
+                        { name: 'Accept', value: 'application/json' },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it('takes a prefixed name as sensitive, as environment variables are named', () => {
+        const env = [
+            { name: 'OPENAI_API_KEY', value: 'sk-1' },
+            { name: 'x-api-key', value: 'k' },
+            { name: 'GITHUB_TOKEN', value: 'gh' },
+            { name: 'PATH', value: '/usr/bin' },
+            { name: 'TOKENIZER', value: 'bpe' },
+        ];
+        expect((redact(env) as { value: unknown }[]).map((pair) => pair.value)).toEqual([
+            REDACTED,
+            REDACTED,
+            REDACTED,
+            '/usr/bin',
+            'bpe',
+        ]);
+    });
 });
