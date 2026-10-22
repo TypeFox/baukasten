@@ -15,8 +15,10 @@ import {
     type ContentBlock,
     type RequestPermissionRequest,
 } from '@agentclientprotocol/sdk';
+import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/sdk/types.js';
 import type { Messenger } from 'vscode-messenger';
 import {
+    AcpTraffic,
     AgentStateChanged,
     AgentUpdate,
     AgentsAvailable,
@@ -37,10 +39,13 @@ import {
     PermissionDecided,
     PermissionRequested,
     PickAttachments,
+    ReadResource,
     RevertEdit,
     SearchMentions,
     SendPrompt,
+    ServerInfo,
     SessionOpened,
+    SetEnabledTools,
     StartAgent,
     ToolsServed,
     TurnEnded,
@@ -60,13 +65,20 @@ import {
     type PermissionDecidedParams,
     type PickedAttachment,
     type PromptInfo,
+    type AcpTrafficParams,
+    type ReadResourceParams,
+    type ReadResourceResult,
     type RevertEditParams,
+    type ServerInfoResult,
+    type SetEnabledToolsParams,
+    type ToolsTransport,
     type SearchMentionsParams,
     type SendPromptParams,
     type SessionOpenedParams,
 } from '../protocol/agent.js';
 import { AcpAgent, type AcpHost, type AgentCommand } from './agent/acp-client.js';
 import { AGENTS, DEFAULT_AGENT, commandFor, type AgentManifest } from './agent/agents.js';
+import { MCP_PROTOCOL_VERSION } from '../tools/acp-binding.js';
 import type { SignaliumTools } from '../tools/signalium-tools.js';
 import {
     allows,
@@ -106,6 +118,8 @@ export class ChatPanel {
     /** Consent questions waiting for an answer, by request id. */
     private readonly consents = new Map<string, (allow: boolean) => void>();
     private playbackAllowed = false;
+    /** How the running agent got the tools, for the developer panel. */
+    private transport: ToolsTransport | undefined;
     /** Edits allowed in a permission request, by tool call, until the call completes. */
     private readonly allowedEdits = new Map<string, { path: string; original: string }[]>();
     private nextId = 1;
@@ -193,6 +207,17 @@ export class ChatPanel {
                 .join('\n\n');
         });
         answer<void, readonly PickedAttachment[]>(PickAttachments, () => this.pickAttachments());
+        // The developer panel.
+        answer<void, ServerInfoResult>(ServerInfo, () => this.serverInfo());
+        answer<ReadResourceParams, ReadResourceResult>(ReadResource, async ({ uri }) => {
+            const tools = await this.tools;
+            if (!tools) throw new Error('The Signalium tools are not loaded.');
+            return tools.readResource(uri);
+        });
+        on<SetEnabledToolsParams>(
+            SetEnabledTools,
+            ({ enabled }) => void this.tools.then((tools) => tools?.setEnabled(enabled)),
+        );
         answer<RevertEditParams, boolean>(
             RevertEdit,
             async ({ path: file, original, modified }) => {
@@ -345,6 +370,28 @@ export class ChatPanel {
         });
     }
 
+    private async serverInfo(): Promise<ServerInfoResult> {
+        const tools = await this.tools;
+        const listed = new Set(tools?.listTools().map((tool) => tool.name));
+        return {
+            name: tools?.info.name ?? 'signalium',
+            title: tools?.info.title ?? 'Signalium',
+            version: tools?.info.version ?? '',
+            loaded: tools !== undefined,
+            transport: this.agent ? this.transport : undefined,
+            httpVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
+            acpVersions: [MCP_PROTOCOL_VERSION],
+            clients: this.agent?.toolsStatus().clients ?? [],
+            tools: (tools?.allTools() ?? []).map(({ name, title, description }) => ({
+                name,
+                title,
+                description,
+            })),
+            enabled: [...listed],
+            resources: [...(tools?.listResources() ?? [])],
+        };
+    }
+
     /** A new session: nothing reviewed or agreed in the last one carries over. */
     private forgetSession(): void {
         this.reviewed = [];
@@ -438,8 +485,16 @@ export class ChatPanel {
                     this.view,
                     { requestId, request },
                 ),
-            onTools: (transport) =>
-                this.messenger.sendNotification(ToolsServed, this.view, transport),
+            onTools: (transport) => {
+                this.transport = transport;
+                this.messenger.sendNotification(ToolsServed, this.view, transport);
+            },
+            onTraffic: (direction, message) =>
+                this.messenger.sendNotification<AcpTrafficParams>(AcpTraffic, this.view, {
+                    direction,
+                    message,
+                    at: Date.now(),
+                }),
             onSession: (modes) =>
                 this.messenger.sendNotification<SessionOpenedParams>(SessionOpened, this.view, {
                     modes,

@@ -306,6 +306,8 @@ export class SignaliumTools {
         'validate before and after editing a patch, and render to hear what an edit did.';
     private readonly services = createSignaliumServices(NodeFileSystem).Signalium;
     private documents = 0;
+    /** Tools turned off in the developer panel; agents neither see nor call them. */
+    private readonly disabled = new Set<string>();
     /** The last document loaded, the only one kept in the index. */
     private loaded: URI | undefined;
 
@@ -317,7 +319,21 @@ export class SignaliumTools {
     // ─── Tools ──────────────────────────────────────────────────────────────
 
     listTools(): readonly ToolDescriptor[] {
+        return TOOLS.filter((tool) => !this.disabled.has(tool.name));
+    }
+
+    /** Every tool, on or off, for the developer panel. */
+    allTools(): readonly ToolDescriptor[] {
         return TOOLS;
+    }
+
+    /**
+     * Turns tools on or off. Agents list tools when a session starts, so the
+     * change shows in the next session; a call to an off tool is refused now.
+     */
+    setEnabled(names: readonly string[]): void {
+        this.disabled.clear();
+        for (const tool of TOOLS) if (!names.includes(tool.name)) this.disabled.add(tool.name);
     }
 
     async callTool(
@@ -326,6 +342,9 @@ export class SignaliumTools {
         progress?: Progress,
         elicit?: Elicit,
     ): Promise<CallToolResult> {
+        if (this.disabled.has(name)) {
+            throw new McpError(INVALID_PARAMS, `The tool ${name} is turned off.`, { name });
+        }
         switch (name) {
             case 'start_patch':
                 return this.startPatch(args, elicit);

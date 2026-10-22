@@ -33,10 +33,11 @@ import {
     type SessionModeState,
     type SessionNotification,
     type StopReason,
+    type Stream,
 } from '@agentclientprotocol/sdk';
 import type { AgentState, FailureReason, ToolsTransport } from '../../protocol/agent.js';
 import { AcpMcpBinding } from '../../tools/acp-binding.js';
-import { serveHttp, type HttpEndpoint } from '../../tools/http.js';
+import { serveHttp, type ConnectedClient, type HttpEndpoint } from '../../tools/http.js';
 import type { SignaliumTools } from '../../tools/signalium-tools.js';
 
 /** How to run an agent. */
@@ -63,6 +64,8 @@ export interface AcpHost {
     writeTextFile(file: string, content: string): Promise<void>;
     /** How the tools were offered to the agent. */
     onTools?(transport: ToolsTransport): void;
+    /** Every JSON-RPC message on the connection, as it goes by. */
+    onTraffic?(direction: 'outgoing' | 'incoming', message: unknown): void;
     /** The session is open; these are its modes, if the agent has any. */
     onSession?(modes: SessionModeState | undefined): void;
 }
@@ -166,9 +169,12 @@ export class AcpAgent {
     }
 
     private async open(tools: SignaliumTools | undefined): Promise<void> {
-        const stream = ndJsonStream(
-            Writable.toWeb(this.child.stdin!) as WritableStream<Uint8Array>,
-            Readable.toWeb(this.child.stdout!) as ReadableStream<Uint8Array>,
+        const stream = tap(
+            ndJsonStream(
+                Writable.toWeb(this.child.stdin!) as WritableStream<Uint8Array>,
+                Readable.toWeb(this.child.stdout!) as ReadableStream<Uint8Array>,
+            ),
+            (direction, message) => this.host.onTraffic?.(direction, message),
         );
         const connection = new ClientSideConnection(() => this.client(), stream);
         this.connection = connection;
@@ -337,6 +343,11 @@ export class AcpAgent {
         await connection.cancel({ sessionId });
     }
 
+    /** How the tools reach this agent, and who is connected to the HTTP endpoint. */
+    toolsStatus(): { readonly overAcp: boolean; readonly clients: readonly ConnectedClient[] } {
+        return { overAcp: this.binding !== undefined, clients: this.endpoint?.clients() ?? [] };
+    }
+
     /** The user's answer to a form. Only the first answer counts. */
     answerElicitation(requestId: string, response: CreateElicitationResponse): void {
         const resolve = this.elicitations.get(requestId);
@@ -447,6 +458,34 @@ export class AgentError extends Error {
     ) {
         super(message);
     }
+}
+
+/** A JSON-RPC message on the connection; the SDK doesn't export its name. */
+type Message = Stream['readable'] extends ReadableStream<infer M> ? M : never;
+
+/** The same connection, with every message shown to `see` on its way. */
+function tap(
+    stream: Stream,
+    see: (direction: 'outgoing' | 'incoming', message: unknown) => void,
+): Stream {
+    const outgoing = new TransformStream<Message>({
+        transform(message, controller) {
+            see('outgoing', message);
+            controller.enqueue(message);
+        },
+    });
+    void outgoing.readable.pipeTo(stream.writable).catch(() => undefined);
+    return {
+        writable: outgoing.writable,
+        readable: stream.readable.pipeThrough(
+            new TransformStream({
+                transform(message, controller) {
+                    see('incoming', message);
+                    controller.enqueue(message);
+                },
+            }),
+        ),
+    };
 }
 
 /** An embedded text resource as plain text, for an agent without embeddedContext. */

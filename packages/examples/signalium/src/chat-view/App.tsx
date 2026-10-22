@@ -49,6 +49,7 @@ import {
     type CommandItem,
     type InputRequiredEntry,
     type InputResponse,
+    type ProtocolMessage,
     type SessionChange,
     type PromptValue,
     type TranscriptFilterState,
@@ -66,6 +67,7 @@ import {
     toUsageReadout,
 } from 'baukasten-ui/agent/acp';
 import {
+    AcpTraffic,
     AgentStateChanged,
     AgentUpdate,
     AgentsAvailable,
@@ -87,6 +89,7 @@ import {
     StartAgent,
     ToolsServed,
     TurnEnded,
+    type AcpTrafficParams,
     type AgentState,
     type AgentUpdateParams,
     type AgentsAvailableParams,
@@ -107,6 +110,8 @@ import {
     type TurnEndedParams,
 } from '../protocol/agent.js';
 import { useSessionChanges } from './changes';
+import { DeveloperPanel } from './developer';
+import { TRAFFIC_LIMIT, createTrafficReader } from './traffic';
 import { EXTENSION, messenger } from './messenger';
 import { attachmentFile, toContentBlocks } from './prompt';
 import { commandSource, mentionSource } from './sources';
@@ -178,6 +183,9 @@ export function App() {
     // transcript can't record that yet, so they are tracked here.
     const [withdrawn, setWithdrawn] = useState<ReadonlySet<string>>(new Set());
     const [showChanges, setShowChanges] = useState(false);
+    const [developer, setDeveloper] = useState(false);
+    const [traffic, setTraffic] = useState<readonly ProtocolMessage[]>([]);
+    const readTraffic = useRef(createTrafficReader());
     const sessionChanges = useSessionChanges(setNote);
 
     // Kept in refs: the messenger's handlers are registered once.
@@ -221,6 +229,10 @@ export function App() {
         messenger.onNotification<AgentState>(AgentStateChanged, setAgent);
         messenger.onNotification<AgentsAvailableParams>(AgentsAvailable, setAgents);
         messenger.onNotification<ToolsTransport>(ToolsServed, setTools);
+        messenger.onNotification<AcpTrafficParams>(AcpTraffic, (params) => {
+            const message = readTraffic.current(params);
+            setTraffic((current) => [...current.slice(-(TRAFFIC_LIMIT - 1)), message]);
+        });
         messenger.onNotification<SessionOpenedParams>(SessionOpened, ({ modes }) =>
             setModes(modes ?? undefined),
         );
@@ -552,6 +564,26 @@ export function App() {
                         </Tooltip>
                     )}
                     <span className="chat-spacer" />
+                    <Tooltip
+                        content={
+                            developer
+                                ? 'Back to the conversation'
+                                : 'Developer: ACP traffic and the MCP server'
+                        }
+                    >
+                        <IconButton
+                            icon={
+                                <Icon name={developer ? 'comment-discussion' : 'debug-console'} />
+                            }
+                            aria-label={
+                                developer ? 'Show the conversation' : 'Show the developer panel'
+                            }
+                            aria-pressed={developer}
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setDeveloper((shown) => !shown)}
+                        />
+                    </Tooltip>
                     <Tooltip content={agent.state === 'stopped' ? 'Start' : 'Restart'}>
                         <IconButton
                             icon={
@@ -576,36 +608,44 @@ export function App() {
                     </Alert>
                 )}
 
-                {entries.length > 0 && (
-                    <TranscriptFilter
-                        className="chat-filter"
-                        value={filter}
-                        onChange={setFilter}
-                        counts={counts}
-                        density={density}
-                        onCollapseAll={expansion.collapseAll}
-                        onExpandAll={expansion.expandAll}
-                    />
-                )}
+                {developer ? (
+                    <main className="chat-developer">
+                        <DeveloperPanel traffic={traffic} />
+                    </main>
+                ) : (
+                    <>
+                        {entries.length > 0 && (
+                            <TranscriptFilter
+                                className="chat-filter"
+                                value={filter}
+                                onChange={setFilter}
+                                counts={counts}
+                                density={density}
+                                onCollapseAll={expansion.collapseAll}
+                                onExpandAll={expansion.expandAll}
+                            />
+                        )}
 
-                <main className="chat-transcript">
-                    <ExpansionProvider store={expansion}>
-                        <Transcript
-                            entries={shown}
-                            renderers={renderers}
-                            marks={marks}
-                            density={density}
-                            label="Conversation with the agent"
-                            empty={
-                                <Text className="chat-empty">
-                                    {entries.length > 0
-                                        ? 'Nothing matches the filter.'
-                                        : 'Ask the agent about this workspace. Type @ to mention a declaration, module or preset, and / for commands. It asks before it changes anything.'}
-                                </Text>
-                            }
-                        />
-                    </ExpansionProvider>
-                </main>
+                        <main className="chat-transcript">
+                            <ExpansionProvider store={expansion}>
+                                <Transcript
+                                    entries={shown}
+                                    renderers={renderers}
+                                    marks={marks}
+                                    density={density}
+                                    label="Conversation with the agent"
+                                    empty={
+                                        <Text className="chat-empty">
+                                            {entries.length > 0
+                                                ? 'Nothing matches the filter.'
+                                                : 'Ask the agent about this workspace. Type @ to mention a declaration, module or preset, and / for commands. It asks before it changes anything.'}
+                                        </Text>
+                                    }
+                                />
+                            </ExpansionProvider>
+                        </main>
+                    </>
+                )}
 
                 {note && <Text className="chat-note">{note}</Text>}
 

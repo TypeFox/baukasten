@@ -101,6 +101,16 @@ export interface EditRefusedParams {
     readonly followUp?: string;
 }
 
+/** One JSON-RPC message between the extension and the agent, for the developer panel. */
+export const AcpTraffic = { method: 'agent/traffic' };
+export interface AcpTrafficParams {
+    /** Outgoing is from the extension (the client) to the agent. */
+    readonly direction: 'outgoing' | 'incoming';
+    readonly message: unknown;
+    /** Milliseconds since the epoch. */
+    readonly at: number;
+}
+
 /** The turn ended (`session/prompt` returned). */
 export const TurnEnded = { method: 'agent/turnEnded' };
 export interface TurnEndedParams {
@@ -174,6 +184,46 @@ export interface EditDecidedParams {
 }
 
 // View → extension, answered
+
+/** The Signalium MCP server, as the developer panel shows it. */
+export const ServerInfo = { method: 'agent/serverInfo' };
+export interface ServerInfoResult {
+    readonly name: string;
+    readonly title: string;
+    readonly version: string;
+    /** Whether the tools are loaded at all. */
+    readonly loaded: boolean;
+    readonly transport?: ToolsTransport;
+    /** MCP versions each transport speaks. */
+    readonly httpVersions: readonly string[];
+    readonly acpVersions: readonly string[];
+    /** Agents connected over HTTP, with the version each negotiated. */
+    readonly clients: readonly { name: string; version: string; protocolVersion: string }[];
+    readonly tools: readonly { name: string; title: string; description: string }[];
+    readonly enabled: readonly string[];
+    readonly resources: readonly {
+        uri: string;
+        name: string;
+        title: string;
+        description: string;
+        mimeType: string;
+    }[];
+}
+
+/** Turn the server's tools on or off; agents see the change in their next session. */
+export const SetEnabledTools = { method: 'agent/setEnabledTools' };
+export interface SetEnabledToolsParams {
+    readonly enabled: readonly string[];
+}
+
+/** A resource's contents, for the developer panel's preview. */
+export const ReadResource = { method: 'agent/readResource' };
+export interface ReadResourceParams {
+    readonly uri: string;
+}
+export interface ReadResourceResult {
+    readonly contents: readonly { uri: string; mimeType: string; text: string }[];
+}
 
 /**
  * Put a file back as it was before an applied edit. Answers whether it did:

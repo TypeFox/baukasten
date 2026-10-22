@@ -53,6 +53,24 @@ body {
     flex-direction: column;
 }
 
+.chat-developer {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--bk-padding-sm) var(--bk-padding-md);
+}
+
+.developer-server {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bk-gap-md);
+    padding-top: var(--bk-padding-sm);
+}
+
+.developer-hint {
+    color: var(--bk-color-foreground-muted);
+}
+
 .chat-empty {
     color: var(--bk-color-foreground-muted);
     padding: var(--bk-padding-lg);

@@ -31,11 +31,20 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { McpError, type Elicit, type SignaliumTools } from './signalium-tools.js';
 
+/** A client with a session on the endpoint, as its initialize described it. */
+export interface ConnectedClient {
+    readonly name: string;
+    readonly version: string;
+    readonly protocolVersion: string;
+}
+
 /** What a running endpoint tells `session/new`. */
 export interface HttpEndpoint {
     readonly url: string;
     /** The header an agent must send. */
     readonly headers: readonly { name: string; value: string }[];
+    /** The clients with an open session. */
+    clients(): readonly ConnectedClient[];
     close(): Promise<void>;
 }
 
@@ -127,6 +136,7 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 export async function serveHttp(tools: SignaliumTools): Promise<HttpEndpoint> {
     const token = randomBytes(24).toString('hex');
     const sessions = new Map<string, StreamableHTTPServerTransport>();
+    const clients = new Map<string, ConnectedClient>();
 
     const handle = async (request: IncomingMessage, response: ServerResponse) => {
         const refuse = (status: number, message: string) => {
@@ -165,10 +175,15 @@ export async function serveHttp(tools: SignaliumTools): Promise<HttpEndpoint> {
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (id) => {
                 sessions.set(id, transport);
+                const { clientInfo, protocolVersion } = body.params;
+                clients.set(id, { ...clientInfo, protocolVersion });
             },
         });
         transport.onclose = () => {
-            if (transport.sessionId) sessions.delete(transport.sessionId);
+            if (transport.sessionId) {
+                sessions.delete(transport.sessionId);
+                clients.delete(transport.sessionId);
+            }
             void server.close();
         };
         await server.connect(transport);
@@ -187,6 +202,7 @@ export async function serveHttp(tools: SignaliumTools): Promise<HttpEndpoint> {
     return {
         url: `http://127.0.0.1:${port}/mcp`,
         headers: [{ name: 'Authorization', value: `Bearer ${token}` }],
+        clients: () => [...clients.values()],
         close: async () => {
             await Promise.all([...sessions.values()].map((transport) => transport.close()));
             // An open GET stream would otherwise keep the server from closing.

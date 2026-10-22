@@ -213,6 +213,18 @@ describe('starting and playing', () => {
     });
 });
 
+describe('turning tools off', () => {
+    test('hides a tool from the list and refuses a call to it, until turned back on', async () => {
+        const { tools: server } = tools();
+        server.setEnabled(['validate', 'list_modules']);
+        expect(server.listTools().map((tool) => tool.name)).toEqual(['validate', 'list_modules']);
+        expect(server.allTools()).toHaveLength(7);
+        await expect(server.callTool('render')).rejects.toThrow('turned off');
+        server.setEnabled(server.allTools().map((tool) => tool.name));
+        expect(server.listTools()).toHaveLength(7);
+    });
+});
+
 describe('chat mentions', () => {
     test("offer the open patch's declarations from the index, with their lines", async () => {
         const { tools: server } = tools();
@@ -414,6 +426,13 @@ describe('serveHttp', () => {
         );
         const started = await client.callTool({ name: 'start_patch', arguments: {} });
         expect(asked).toEqual(['How should the new patch start?']);
+        expect(endpoint.clients()).toEqual([
+            expect.objectContaining({
+                name: 'test',
+                version: '1',
+                protocolVersion: expect.any(String),
+            }),
+        ]);
         expect(started.structuredContent).toMatchObject({ tempo: 100, key: 'F' });
         await client.close();
     });
