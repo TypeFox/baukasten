@@ -3,7 +3,14 @@
  * Signalium prompts from the extension, the agent's own commands from its
  * `available_commands_update`. The editor never learns which is which.
  */
-import type { CommandItem, CommandSource, MentionItem, MentionSource } from 'baukasten-ui/agent';
+import {
+    serverId,
+    type CommandItem,
+    type CommandSource,
+    type MentionItem,
+    type MentionSource,
+} from 'baukasten-ui/agent';
+import { createCommandSource, type McpPort } from 'baukasten-ui/agent/mcp';
 import {
     CompleteArgument,
     ListPrompts,
@@ -48,36 +55,58 @@ export const mentionSource: MentionSource = {
     },
 };
 
+/**
+ * The Signalium server, as the MCP adapter's port: its prompts and argument
+ * completion, asked of the extension. The adapter does the mapping.
+ */
+const signaliumPort: McpPort = {
+    async listPrompts() {
+        return {
+            prompts: await messenger.sendRequest<void, readonly PromptInfo[]>(
+                ListPrompts,
+                EXTENSION,
+            ),
+        };
+    },
+    async listResources() {
+        // `@` takes resources from the Langium-backed source instead.
+        return { resources: [] };
+    },
+    async complete({ ref, argument }) {
+        const values =
+            ref.type === 'ref/prompt'
+                ? await messenger.sendRequest<CompleteArgumentParams, readonly string[]>(
+                      CompleteArgument,
+                      EXTENSION,
+                      { prompt: ref.name, argument: argument.name, partial: argument.value },
+                  )
+                : [];
+        return { completion: { values } };
+    },
+};
+
 /** The agent's commands and Signalium's prompts, in one `/` menu. */
 export function commandSource(agentCommands: () => readonly CommandItem[]): CommandSource {
-    let prompts: Promise<readonly PromptInfo[]> | undefined;
+    const prompts = createCommandSource(signaliumPort, { serverId: serverId('signalium') });
     return {
-        async search({ query }) {
-            prompts ??= messenger.sendRequest<void, readonly PromptInfo[]>(ListPrompts, EXTENSION);
-            const signalium = (await prompts).map(
-                (prompt): CommandItem => ({
-                    name: prompt.name,
-                    label: prompt.name,
-                    description: prompt.description,
-                    group: 'Signalium',
-                    arguments: prompt.arguments,
-                    data: { signalium: true } satisfies SignaliumCommand,
-                }),
-            );
+        async search(query) {
+            const { items } = await prompts.search(query);
+            // A pinned command keeps only its data, so the mark goes there.
+            const signalium = items.map((item) => ({
+                ...item,
+                group: 'Signalium',
+                data: { signalium: true } satisfies SignaliumCommand,
+            }));
             const agent = agentCommands().map((command) => ({ ...command, group: 'Agent' }));
-            const wanted = query.toLowerCase();
+            const wanted = query.query.toLowerCase();
             return {
-                items: [...signalium, ...agent].filter((command) =>
-                    command.name.toLowerCase().includes(wanted),
-                ),
+                items: [
+                    ...signalium,
+                    ...agent.filter((command) => command.name.toLowerCase().includes(wanted)),
+                ],
             };
         },
-        async completeArgument(command, argument, partial) {
-            return messenger.sendRequest<CompleteArgumentParams, readonly string[]>(
-                CompleteArgument,
-                EXTENSION,
-                { prompt: command, argument, partial },
-            );
-        },
+        // Only Signalium's prompts declare arguments: ACP commands take free text.
+        completeArgument: prompts.completeArgument,
     };
 }

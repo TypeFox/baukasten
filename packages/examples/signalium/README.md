@@ -36,6 +36,7 @@ scope main <- out
 | `src/protocol/`   | The messages between the extension and its webviews.                                                                                                                                                               |
 | `src/cli/`        | `signalium-cli check <file>` prints every diagnostic with its code; `ast <file>` prints the parsed patch as JSON.                                                                                                  |
 | `samples/`        | Example patches.                                                                                                                                                                                                   |
+| `src/tools/`      | Signalium's MCP server: the tools, resources and prompts, served over loopback HTTP or MCP-over-ACP.                                                                                                               |
 | `test/`           | Parsing, linking, completion and validation tests (every rule, failing and passing), and the ACP client against a fake agent.                                                                                      |
 
 ## Run it
@@ -64,11 +65,15 @@ node bin/cli.js check samples/techno.sig
 ## Agent testbed
 
 Signalium is where `baukasten-ui/agent` is exercised in a real extension.
-**Signalium: Open Agent Chat** opens a chat with Claude, run over the Agent
-Client Protocol through `npx @agentclientprotocol/claude-agent-acp`; it signs
-in with the same account as the `claude` CLI. The agent works in the open
-folder, reads files through the editor (unsaved edits included), and asks
-before it writes. Stop answers any open approval as cancelled, as ACP requires.
+**Signalium: Open Agent Chat** opens a chat with Claude, Codex or Gemini, each
+run over the Agent Client Protocol through `npx` and signed in with your own
+account. The agent gets Signalium's MCP server (validate, describe, render,
+start and play patches; the language guide and presets as resources), over
+its ACP connection when it can take MCP that way and loopback HTTP otherwise.
+Edits that would not validate are refused, the rest are reviewed as diffs
+before they reach the disk, and playback asks once per session.
+
+- [docs/demo.md](docs/demo.md): the demo in five moments.
 
 `src/extension/agent/acp-client.ts` is the whole ACP client in one module,
 independent of VS Code: copy it to add an agent to another extension. Its tests

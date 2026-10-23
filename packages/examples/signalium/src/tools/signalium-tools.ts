@@ -6,7 +6,7 @@
  * connection (MCP-over-ACP). What it needs from the editor (the current file,
  * a render in the patch view) comes through a {@link ToolsHost}.
  */
-import { URI, type LangiumDocument } from 'langium';
+import { AstUtils, URI, type LangiumDocument } from 'langium';
 import { NodeFileSystem } from 'langium/node';
 import type { Patch } from '../language/generated/ast.js';
 import {
@@ -623,6 +623,15 @@ export class SignaliumTools {
                     break;
                 case 'Chain':
                     out.cables.push(textOf(statement));
+                    // Effects written inline in a chain, which most patches use.
+                    for (const node of AstUtils.streamAllContents(statement)) {
+                        if (node.$type === 'Effect') {
+                            out.effects.push({
+                                inline: textOf(node as never),
+                                in: textOf(statement),
+                            });
+                        }
+                    }
                     break;
                 case 'Screen':
                     out.screens.push({
@@ -638,6 +647,7 @@ export class SignaliumTools {
             `${source.uri}: ${out.tempo} bpm${out.swing ? `, swing ${out.swing}` : ''}${errors ? `, ${errors} error(s) (call validate)` : ''}.`,
             `Patterns: ${out.patterns.map((p) => (p as { name: string }).name).join(', ') || 'none'}.`,
             `Voices: ${out.voices.map((v) => `${(v as { name: string }).name} (${(v as { kind: string }).kind})`).join(', ') || 'none'}.`,
+            `Effects: ${out.effects.map((e) => (e as { name?: string; inline?: string }).name ?? (e as { inline: string }).inline).join(', ') || 'none'}.`,
             `Knobs: ${out.knobs.map((k) => (k as { name: string }).name).join(', ') || 'none'}.`,
             'Cables:',
             ...out.cables.map((cable) => `  ${cable}`),

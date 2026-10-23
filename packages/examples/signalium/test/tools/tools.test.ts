@@ -92,6 +92,14 @@ describe('SignaliumTools', () => {
         );
     });
 
+    test('lists the effects written inline in chains', async () => {
+        const { tools: server } = tools();
+        const described = await server.callTool('describe_patch');
+        const effects = (described.structuredContent as { effects: { inline?: string }[] }).effects;
+        expect(effects.map((effect) => effect.inline)).toContain('reverb(2.5, wet: .2)');
+        expect(textOf(described)).toMatch(/Effects: .*filter bandpass\(1800\)/);
+    });
+
     test('lists modules and describes the patch', async () => {
         const { tools: server } = tools();
         const voices = (await server.callTool('list_modules', { kind: 'voice' }))

@@ -5,7 +5,7 @@
  * An agent that writes files itself only reports diffs on its tool calls;
  * those are shown for any file the editor didn't write.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ApprovalDecision, SessionChange } from 'baukasten-ui/agent';
 import { isAcpToolCall, isAcpToolCallProgress, toSessionChanges } from 'baukasten-ui/agent/acp';
 import type { SessionNotification } from '@agentclientprotocol/sdk';
@@ -35,12 +35,17 @@ export function useSessionChanges(onNote: (note: string) => void) {
         setWritten((current) => merge(current, { path, original, modified }));
     }, []);
 
+    // A call's diff usually comes while it is pending; it counts once the call completes.
+    const pending = useRef(new Map<string, readonly SessionChange[]>());
     const fromUpdate = useCallback(({ update }: SessionNotification) => {
         if (!(isAcpToolCall(update) || isAcpToolCallProgress(update))) return;
+        const diffs = toSessionChanges(update);
+        if (diffs.length) pending.current.set(update.toolCallId, diffs);
         if (update.status !== 'completed') return;
-        for (const change of toSessionChanges(update)) {
+        for (const change of pending.current.get(update.toolCallId) ?? []) {
             setReported((current) => merge(current, change));
         }
+        pending.current.delete(update.toolCallId);
     }, []);
 
     const changes = useMemo(

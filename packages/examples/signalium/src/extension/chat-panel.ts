@@ -120,6 +120,8 @@ export class ChatPanel {
     private playbackAllowed = false;
     /** How the running agent got the tools, for the developer panel. */
     private transport: ToolsTransport | undefined;
+    /** The reviewed mode to switch a new session to, once it has started. */
+    private startingMode: string | undefined;
     /** Edits allowed in a permission request, by tool call, until the call completes. */
     private readonly allowedEdits = new Map<string, { path: string; original: string }[]>();
     private nextId = 1;
@@ -447,6 +449,8 @@ export class ChatPanel {
                     agent.dispose();
                     throw new Error('replaced by another agent');
                 }
+                if (this.startingMode) void agent.setMode(this.startingMode);
+                this.startingMode = undefined;
                 return (this.agent = agent);
             })
             .finally(() => (this.starting = undefined));
@@ -495,10 +499,22 @@ export class ChatPanel {
                     message,
                     at: Date.now(),
                 }),
-            onSession: (modes) =>
+            onSession: (modes) => {
+                // Start where the agent asks before editing, if it has such a mode.
+                const reviewed = this.chosen.reviewedMode;
+                this.startingMode =
+                    reviewed &&
+                    modes?.currentModeId !== reviewed &&
+                    modes?.availableModes.some((mode) => mode.id === reviewed)
+                        ? reviewed
+                        : undefined;
                 this.messenger.sendNotification<SessionOpenedParams>(SessionOpened, this.view, {
-                    modes,
-                }),
+                    modes:
+                        modes && this.startingMode
+                            ? { ...modes, currentModeId: this.startingMode }
+                            : modes,
+                });
+            },
             readTextFile: (file) => this.readText(file),
             writeTextFile: (file, content) => this.reviewWrite(file, content),
         };

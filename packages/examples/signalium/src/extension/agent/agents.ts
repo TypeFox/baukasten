@@ -21,6 +21,12 @@ export interface AgentManifest {
     };
     /** Not in the registry: what to do when the agent says it needs a sign-in. */
     readonly signIn: string;
+    /**
+     * Not in the registry: the session mode in which the agent asks before
+     * every edit. Sessions start in it, so nothing reaches the disk unreviewed;
+     * the user can still pick another mode.
+     */
+    readonly reviewedMode?: string;
 }
 
 /** The agents the picker offers, pinned to the registry's versions. */
@@ -42,6 +48,8 @@ export const AGENTS: readonly AgentManifest[] = [
         repository: 'https://github.com/agentclientprotocol/codex-acp',
         distribution: { npx: { package: '@agentclientprotocol/codex-acp@2.2.2' } },
         signIn: 'Run `codex login` in a terminal (ChatGPT account), or set OPENAI_API_KEY before starting VS Code.',
+        // Its default, "Auto review", edits workspace files without asking.
+        reviewedMode: 'read-only',
     },
     {
         id: 'gemini',
