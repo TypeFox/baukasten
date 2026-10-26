@@ -1,9 +1,6 @@
 import type { ReactNode } from 'react';
 import { Handle, Position } from '@xyflow/react';
-import { Badge, Icon, Tooltip, type BadgeProps, type CodiconName } from 'baukasten-ui/core';
-
-// `BadgeVariant` isn't exported from baukasten-ui/core, so it's derived here.
-type BadgeVariant = NonNullable<BadgeProps['variant']>;
+import { Badge, Icon, Tooltip, type BadgeVariant, type CodiconName } from 'baukasten-ui/core';
 
 const KINDS = {
     pattern: { icon: 'list-ordered', label: 'Pattern', badge: 'info' },
