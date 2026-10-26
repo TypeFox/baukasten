@@ -3,5 +3,8 @@
     "compilerOptions": {
         "noEmit": true
     },
-    "include": ["src/agent/acp/conformance.test.ts"]
+    "include": [
+        "src/agent/acp/conformance.test.ts",
+        "src/components/IconButton/IconButton.test.tsx"
+    ]
 }

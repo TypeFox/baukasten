@@ -48,7 +48,7 @@ export function Transport({
                     <Icon name="file-code" size="sm" /> {file}
                 </span>
                 <IconButton
-                    icon={<Icon name={sound.playing ? 'debug-stop' : 'play'} />}
+                    icon={sound.playing ? 'debug-stop' : 'play'}
                     variant={sound.playing ? 'secondary' : 'primary'}
                     aria-label={sound.playing ? 'Stop' : 'Play'}
                     disabled={!sound.loaded}

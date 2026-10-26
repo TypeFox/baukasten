@@ -18,7 +18,7 @@ export { Icon } from './components/Icon';
 export type { IconProps, IconSize, CodiconName } from './components/Icon';
 
 export { IconButton } from './components/IconButton';
-export type { IconButtonProps, IconButtonVariant } from './components/IconButton';
+export type { IconButtonIcon, IconButtonProps, IconButtonVariant } from './components/IconButton';
 
 // ─── Form Controls ──────────────────────────────────────────────────────────
 

@@ -9,7 +9,7 @@ import {
     type Edge,
     type OnNodesChange,
 } from '@xyflow/react';
-import { Icon, IconButton } from 'baukasten-ui/core';
+import { IconButton } from 'baukasten-ui/core';
 import type { Patch } from '../language/generated/ast.js';
 import { layoutFlow } from './flow/layout';
 import { toFlow, type PatchNode, type SourcePosition } from './flow/to-flow';
@@ -107,7 +107,7 @@ export function PatchFlow({
             <Controls showInteractive={false} />
             <Panel position="top-right">
                 <IconButton
-                    icon={<Icon name="screen-full" />}
+                    icon="screen-full"
                     variant="secondary"
                     aria-label="Fit the patch to the view"
                     onClick={() => flow.fitView({ padding: 0.2 })}

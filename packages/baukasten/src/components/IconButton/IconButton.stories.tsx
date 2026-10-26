@@ -17,7 +17,7 @@ const meta = {
     },
     tags: ['autodocs'],
     args: {
-        icon: <Icon name="check" />,
+        icon: 'check',
         'aria-label': 'Action',
     },
     argTypes: {
@@ -46,8 +46,13 @@ const meta = {
             description: 'Whether the button is disabled',
         },
         icon: {
-            control: false,
-            description: 'The icon to display inside the button (React node)',
+            control: 'select',
+            options: ['check', 'close', 'add', 'edit', 'trash', 'gear', 'search', 'attach'],
+            description:
+                'A codicon name, rendered as `<Icon name={icon} />` and sized by the button, or an element (an `<Icon />` with its own props, or an SVG)',
+            table: {
+                type: { summary: 'CodiconName | ReactElement' },
+            },
         },
         'aria-label': {
             control: 'text',
@@ -65,7 +70,7 @@ type Story = StoryObj<typeof meta>;
  */
 export const Interactive: Story = {
     args: {
-        icon: <Icon name="check" />,
+        icon: 'check',
         variant: 'primary',
         size: 'md',
         outline: false,
@@ -94,10 +99,10 @@ export const Variants: Story = {
                 alignItems: 'center',
             }}
         >
-            <IconButton icon={<Icon name="check" />} variant="primary" aria-label="Primary" />
-            <IconButton icon={<Icon name="check" />} variant="secondary" aria-label="Secondary" />
-            <IconButton icon={<Icon name="check" />} variant="ghost" aria-label="Ghost" />
-            <IconButton icon={<Icon name="check" />} variant="link" aria-label="Link" />
+            <IconButton icon="check" variant="primary" aria-label="Primary" />
+            <IconButton icon="check" variant="secondary" aria-label="Secondary" />
+            <IconButton icon="check" variant="ghost" aria-label="Ghost" />
+            <IconButton icon="check" variant="link" aria-label="Link" />
         </div>
     ),
     parameters: {
@@ -122,11 +127,11 @@ export const Sizes: Story = {
                 alignItems: 'flex-end',
             }}
         >
-            <IconButton icon={<Icon name="add" />} size="xs" aria-label="Extra Small" />
-            <IconButton icon={<Icon name="add" />} size="sm" aria-label="Small" />
-            <IconButton icon={<Icon name="add" />} size="md" aria-label="Medium" />
-            <IconButton icon={<Icon name="add" />} size="lg" aria-label="Large" />
-            <IconButton icon={<Icon name="add" />} size="xl" aria-label="Extra Large" />
+            <IconButton icon="add" size="xs" aria-label="Extra Small" />
+            <IconButton icon="add" size="sm" aria-label="Small" />
+            <IconButton icon="add" size="md" aria-label="Medium" />
+            <IconButton icon="add" size="lg" aria-label="Large" />
+            <IconButton icon="add" size="xl" aria-label="Extra Large" />
         </div>
     ),
     parameters: {
@@ -151,24 +156,9 @@ export const OutlineVariants: Story = {
                 alignItems: 'center',
             }}
         >
-            <IconButton
-                icon={<Icon name="edit" />}
-                variant="primary"
-                outline
-                aria-label="Primary Outline"
-            />
-            <IconButton
-                icon={<Icon name="edit" />}
-                variant="secondary"
-                outline
-                aria-label="Secondary Outline"
-            />
-            <IconButton
-                icon={<Icon name="edit" />}
-                variant="ghost"
-                outline
-                aria-label="Ghost Outline"
-            />
+            <IconButton icon="edit" variant="primary" outline aria-label="Primary Outline" />
+            <IconButton icon="edit" variant="secondary" outline aria-label="Secondary Outline" />
+            <IconButton icon="edit" variant="ghost" outline aria-label="Ghost Outline" />
         </div>
     ),
     parameters: {
@@ -204,16 +194,12 @@ export const WithDifferentIcons: Story = {
                         alignItems: 'center',
                     }}
                 >
-                    <IconButton icon={<Icon name="close" />} variant="ghost" aria-label="Close" />
-                    <IconButton icon={<Icon name="add" />} variant="primary" aria-label="Add" />
-                    <IconButton icon={<Icon name="edit" />} variant="secondary" aria-label="Edit" />
-                    <IconButton icon={<Icon name="trash" />} variant="ghost" aria-label="Delete" />
-                    <IconButton icon={<Icon name="save" />} variant="primary" aria-label="Save" />
-                    <IconButton
-                        icon={<Icon name="refresh" />}
-                        variant="secondary"
-                        aria-label="Refresh"
-                    />
+                    <IconButton icon="close" variant="ghost" aria-label="Close" />
+                    <IconButton icon="add" variant="primary" aria-label="Add" />
+                    <IconButton icon="edit" variant="secondary" aria-label="Edit" />
+                    <IconButton icon="trash" variant="ghost" aria-label="Delete" />
+                    <IconButton icon="save" variant="primary" aria-label="Save" />
+                    <IconButton icon="refresh" variant="secondary" aria-label="Refresh" />
                 </div>
             </div>
             <div>
@@ -234,28 +220,12 @@ export const WithDifferentIcons: Story = {
                         alignItems: 'center',
                     }}
                 >
-                    <IconButton
-                        icon={<Icon name="chevron-left" />}
-                        variant="secondary"
-                        aria-label="Previous"
-                    />
-                    <IconButton
-                        icon={<Icon name="chevron-right" />}
-                        variant="secondary"
-                        aria-label="Next"
-                    />
-                    <IconButton
-                        icon={<Icon name="chevron-up" />}
-                        variant="secondary"
-                        aria-label="Up"
-                    />
-                    <IconButton
-                        icon={<Icon name="chevron-down" />}
-                        variant="secondary"
-                        aria-label="Down"
-                    />
-                    <IconButton icon={<Icon name="search" />} variant="ghost" aria-label="Search" />
-                    <IconButton icon={<Icon name="filter" />} variant="ghost" aria-label="Filter" />
+                    <IconButton icon="chevron-left" variant="secondary" aria-label="Previous" />
+                    <IconButton icon="chevron-right" variant="secondary" aria-label="Next" />
+                    <IconButton icon="chevron-up" variant="secondary" aria-label="Up" />
+                    <IconButton icon="chevron-down" variant="secondary" aria-label="Down" />
+                    <IconButton icon="search" variant="ghost" aria-label="Search" />
+                    <IconButton icon="filter" variant="ghost" aria-label="Filter" />
                 </div>
             </div>
             <div>
@@ -276,23 +246,10 @@ export const WithDifferentIcons: Story = {
                         alignItems: 'center',
                     }}
                 >
-                    <IconButton icon={<Icon name="play" />} variant="primary" aria-label="Play" />
-                    <IconButton
-                        icon={<Icon name="debug-pause" />}
-                        variant="secondary"
-                        aria-label="Pause"
-                    />
-                    <IconButton
-                        icon={<Icon name="debug-stop" />}
-                        variant="ghost"
-                        aria-label="Stop"
-                    />
-                    <IconButton
-                        icon={<Icon name="record" />}
-                        variant="primary"
-                        outline
-                        aria-label="Record"
-                    />
+                    <IconButton icon="play" variant="primary" aria-label="Play" />
+                    <IconButton icon="debug-pause" variant="secondary" aria-label="Pause" />
+                    <IconButton icon="debug-stop" variant="ghost" aria-label="Stop" />
+                    <IconButton icon="record" variant="primary" outline aria-label="Record" />
                 </div>
             </div>
         </div>
@@ -300,7 +257,7 @@ export const WithDifferentIcons: Story = {
     parameters: {
         docs: {
             description: {
-                story: 'IconButton works with any Codicon. Pass an `<Icon />` component as the `icon` prop.',
+                story: 'IconButton works with any Codicon. Pass its name as the `icon` prop.',
             },
         },
     },
@@ -331,25 +288,20 @@ export const States: Story = {
                     }}
                 >
                     <IconButton
-                        icon={<Icon name="check" />}
+                        icon="check"
                         variant="primary"
                         disabled
                         aria-label="Primary Disabled"
                     />
                     <IconButton
-                        icon={<Icon name="check" />}
+                        icon="check"
                         variant="secondary"
                         disabled
                         aria-label="Secondary Disabled"
                     />
+                    <IconButton icon="check" variant="ghost" disabled aria-label="Ghost Disabled" />
                     <IconButton
-                        icon={<Icon name="check" />}
-                        variant="ghost"
-                        disabled
-                        aria-label="Ghost Disabled"
-                    />
-                    <IconButton
-                        icon={<Icon name="check" />}
+                        icon="check"
                         variant="primary"
                         outline
                         disabled
@@ -363,6 +315,42 @@ export const States: Story = {
         docs: {
             description: {
                 story: 'Disabled icon buttons have reduced opacity and prevent all interactions.',
+            },
+        },
+    },
+};
+
+/**
+ * The two forms of the `icon` prop: a codicon name, or an element.
+ */
+export const IconForms: Story = {
+    render: () => (
+        <div
+            style={{
+                display: 'flex',
+                gap: 'var(--bk-gap-sm)',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+            }}
+        >
+            <IconButton icon="attach" variant="secondary" aria-label="Attach" />
+            <IconButton
+                icon={<Icon name="attach" size="lg" />}
+                variant="secondary"
+                aria-label="Attach (large glyph)"
+            />
+            <IconButton
+                icon={<Icon name="error" color="var(--bk-color-danger)" />}
+                variant="ghost"
+                aria-label="Error"
+            />
+            <IconButton icon={<Icon name="loading" spin />} variant="ghost" aria-label="Loading" />
+        </div>
+    ),
+    parameters: {
+        docs: {
+            description: {
+                story: 'Pass a codicon name (`icon="attach"`) for the usual case: the glyph is sized by the button. Pass an element when the icon needs props of its own, such as a fixed `size`, a `color` or `spin`, or when it is a custom SVG. Strings that are not codicon names are a type error.',
             },
         },
     },
@@ -390,7 +378,7 @@ export const ComparisonWithButton: Story = {
                             Button
                         </Button>
                         <IconButton
-                            icon={<Icon name="ellipsis" />}
+                            icon="ellipsis"
                             variant="primary"
                             size={size}
                             aria-label="More"
@@ -399,17 +387,12 @@ export const ComparisonWithButton: Story = {
                             Secondary
                         </Button>
                         <IconButton
-                            icon={<Icon name="gear" />}
+                            icon="gear"
                             variant="secondary"
                             size={size}
                             aria-label="Settings"
                         />
-                        <IconButton
-                            icon={<Icon name="close" />}
-                            variant="ghost"
-                            size={size}
-                            aria-label="Close"
-                        />
+                        <IconButton icon="close" variant="ghost" size={size} aria-label="Close" />
                     </div>
                 </div>
             ))}
@@ -456,18 +439,10 @@ export const Showcase: Story = {
                         alignItems: 'center',
                     }}
                 >
-                    <IconButton
-                        icon={<Icon name="check" />}
-                        variant="primary"
-                        aria-label="Primary"
-                    />
-                    <IconButton
-                        icon={<Icon name="check" />}
-                        variant="secondary"
-                        aria-label="Secondary"
-                    />
-                    <IconButton icon={<Icon name="check" />} variant="ghost" aria-label="Ghost" />
-                    <IconButton icon={<Icon name="check" />} variant="link" aria-label="Link" />
+                    <IconButton icon="check" variant="primary" aria-label="Primary" />
+                    <IconButton icon="check" variant="secondary" aria-label="Secondary" />
+                    <IconButton icon="check" variant="ghost" aria-label="Ghost" />
+                    <IconButton icon="check" variant="link" aria-label="Link" />
                 </div>
             </div>
 
@@ -491,23 +466,18 @@ export const Showcase: Story = {
                     }}
                 >
                     <IconButton
-                        icon={<Icon name="edit" />}
+                        icon="edit"
                         variant="primary"
                         outline
                         aria-label="Primary Outline"
                     />
                     <IconButton
-                        icon={<Icon name="edit" />}
+                        icon="edit"
                         variant="secondary"
                         outline
                         aria-label="Secondary Outline"
                     />
-                    <IconButton
-                        icon={<Icon name="edit" />}
-                        variant="ghost"
-                        outline
-                        aria-label="Ghost Outline"
-                    />
+                    <IconButton icon="edit" variant="ghost" outline aria-label="Ghost Outline" />
                 </div>
             </div>
 
@@ -530,11 +500,11 @@ export const Showcase: Story = {
                         alignItems: 'flex-end',
                     }}
                 >
-                    <IconButton icon={<Icon name="add" />} size="xs" aria-label="XS" />
-                    <IconButton icon={<Icon name="add" />} size="sm" aria-label="SM" />
-                    <IconButton icon={<Icon name="add" />} size="md" aria-label="MD" />
-                    <IconButton icon={<Icon name="add" />} size="lg" aria-label="LG" />
-                    <IconButton icon={<Icon name="add" />} size="xl" aria-label="XL" />
+                    <IconButton icon="add" size="xs" aria-label="XS" />
+                    <IconButton icon="add" size="sm" aria-label="SM" />
+                    <IconButton icon="add" size="md" aria-label="MD" />
+                    <IconButton icon="add" size="lg" aria-label="LG" />
+                    <IconButton icon="add" size="xl" aria-label="XL" />
                 </div>
             </div>
 
@@ -551,12 +521,8 @@ export const Showcase: Story = {
                 </h3>
                 <div style={{ display: 'flex', gap: 'var(--bk-gap-sm)', alignItems: 'center' }}>
                     <Button variant="primary">Save Changes</Button>
-                    <IconButton
-                        icon={<Icon name="ellipsis" />}
-                        variant="secondary"
-                        aria-label="More options"
-                    />
-                    <IconButton icon={<Icon name="close" />} variant="ghost" aria-label="Close" />
+                    <IconButton icon="ellipsis" variant="secondary" aria-label="More options" />
+                    <IconButton icon="close" variant="ghost" aria-label="Close" />
                 </div>
             </div>
 
@@ -582,26 +548,16 @@ export const Showcase: Story = {
                         width: 'fit-content',
                     }}
                 >
+                    <IconButton icon="bold" variant="ghost" size="sm" aria-label="Bold" />
+                    <IconButton icon="italic" variant="ghost" size="sm" aria-label="Italic" />
                     <IconButton
-                        icon={<Icon name="bold" />}
-                        variant="ghost"
-                        size="sm"
-                        aria-label="Bold"
-                    />
-                    <IconButton
-                        icon={<Icon name="italic" />}
-                        variant="ghost"
-                        size="sm"
-                        aria-label="Italic"
-                    />
-                    <IconButton
-                        icon={<Icon name="list-unordered" />}
+                        icon="list-unordered"
                         variant="ghost"
                         size="sm"
                         aria-label="Unordered List"
                     />
                     <IconButton
-                        icon={<Icon name="list-ordered" />}
+                        icon="list-ordered"
                         variant="ghost"
                         size="sm"
                         aria-label="Ordered List"
@@ -615,13 +571,13 @@ export const Showcase: Story = {
                         }}
                     />
                     <IconButton
-                        icon={<Icon name="link-external" />}
+                        icon="link-external"
                         variant="ghost"
                         size="sm"
                         aria-label="Insert Link"
                     />
                     <IconButton
-                        icon={<Icon name="file-media" />}
+                        icon="file-media"
                         variant="ghost"
                         size="sm"
                         aria-label="Insert Image"
@@ -649,25 +605,20 @@ export const Showcase: Story = {
                     }}
                 >
                     <IconButton
-                        icon={<Icon name="check" />}
+                        icon="check"
                         variant="primary"
                         disabled
                         aria-label="Primary Disabled"
                     />
                     <IconButton
-                        icon={<Icon name="check" />}
+                        icon="check"
                         variant="secondary"
                         disabled
                         aria-label="Secondary Disabled"
                     />
+                    <IconButton icon="check" variant="ghost" disabled aria-label="Ghost Disabled" />
                     <IconButton
-                        icon={<Icon name="check" />}
-                        variant="ghost"
-                        disabled
-                        aria-label="Ghost Disabled"
-                    />
-                    <IconButton
-                        icon={<Icon name="check" />}
+                        icon="check"
                         variant="primary"
                         outline
                         disabled

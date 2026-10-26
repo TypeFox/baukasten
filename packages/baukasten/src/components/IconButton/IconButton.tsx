@@ -1,6 +1,7 @@
 import React from 'react';
 import clsx from 'clsx';
 import { type Size } from '../../styles';
+import { Icon, type CodiconName } from '../Icon';
 import { iconButton } from './IconButton.css';
 
 /**
@@ -13,16 +14,28 @@ import { iconButton } from './IconButton.css';
 export type IconButtonVariant = 'primary' | 'secondary' | 'ghost' | 'link';
 
 /**
+ * What an IconButton shows: a codicon name, or an element.
+ *
+ * Plain strings other than codicon names are refused, so a typo or a label
+ * passed by mistake is a type error rather than text inside the button.
+ */
+export type IconButtonIcon = CodiconName | React.ReactElement;
+
+/**
  * IconButton component props
  * Extends all standard HTML button attributes
  */
 export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
     /**
-     * The icon to display inside the button
-     * Typically an `<Icon />` component or an SVG element
-     * @example <Icon name="close" />
+     * The icon to display inside the button.
+     *
+     * A codicon name is rendered as `<Icon name={icon} />` and sized by the
+     * button. Pass an element instead for a fixed size, a colour, a spinner or
+     * a custom SVG.
+     * @example icon="close"
+     * @example icon={<Icon name="loading" spin />}
      */
-    icon: React.ReactNode;
+    icon: IconButtonIcon;
 
     /**
      * Visual style variant of the button
@@ -69,19 +82,22 @@ export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEl
  *
  * @example
  * ```tsx
- * // Basic usage
- * <IconButton icon={<Icon name="close" />} aria-label="Close" />
+ * // Basic usage, with a codicon name
+ * <IconButton icon="close" aria-label="Close" />
  *
  * // With variant and size
- * <IconButton icon={<Icon name="save" />} variant="secondary" size="lg" aria-label="Save" />
+ * <IconButton icon="save" variant="secondary" size="lg" aria-label="Save" />
  *
  * // Outline style
- * <IconButton icon={<Icon name="edit" />} outline aria-label="Edit" />
+ * <IconButton icon="edit" outline aria-label="Edit" />
+ *
+ * // An element, when the icon needs props of its own
+ * <IconButton icon={<Icon name="loading" spin />} aria-label="Loading" />
  *
  * // Aligned with a regular Button
  * <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
  *   <Button>Save Changes</Button>
- *   <IconButton icon={<Icon name="ellipsis" />} variant="secondary" aria-label="More options" />
+ *   <IconButton icon="ellipsis" variant="secondary" aria-label="More options" />
  * </div>
  * ```
  */
@@ -99,7 +115,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
             className={clsx(iconButton({ variant, size, outline }), className)}
             {...props}
         >
-            {icon}
+            {typeof icon === 'string' ? <Icon name={icon} /> : icon}
         </button>
     );
 };

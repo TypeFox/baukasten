@@ -572,9 +572,7 @@ export function App() {
                         }
                     >
                         <IconButton
-                            icon={
-                                <Icon name={developer ? 'comment-discussion' : 'debug-console'} />
-                            }
+                            icon={developer ? 'comment-discussion' : 'debug-console'}
                             aria-label={
                                 developer ? 'Show the conversation' : 'Show the developer panel'
                             }
@@ -586,9 +584,7 @@ export function App() {
                     </Tooltip>
                     <Tooltip content={agent.state === 'stopped' ? 'Start' : 'Restart'}>
                         <IconButton
-                            icon={
-                                <Icon name={agent.state === 'stopped' ? 'play' : 'debug-restart'} />
-                            }
+                            icon={agent.state === 'stopped' ? 'play' : 'debug-restart'}
                             aria-label={agent.state === 'stopped' ? 'Start' : 'Restart'}
                             size="sm"
                             variant="ghost"
@@ -694,7 +690,7 @@ export function App() {
                         <div className="chat-composer-footer">
                             <Tooltip content="Attach a .sig file or a preset">
                                 <IconButton
-                                    icon={<Icon name="attach" />}
+                                    icon="attach"
                                     aria-label="Attach a file or preset"
                                     size="sm"
                                     variant="ghost"
