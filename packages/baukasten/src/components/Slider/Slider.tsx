@@ -265,17 +265,22 @@ export const Slider: React.FC<SliderProps> = ({
     }, [marks, min, max, step]);
 
     const hasMarks = marksArray.length > 0;
+    const hasMarkLabels = marksArray.some((mark) => Boolean(mark.label));
 
     return (
         <div className={sliderWrapper({ size, fullWidth })}>
-            <div className={sliderLabels}>
-                {showMinMax && <span className={sliderMinMax}>{min}</span>}
-                {showValue && (
-                    <span className={sliderValue({ centered: showMinMax })}>{displayValue}</span>
-                )}
-                {showMinMax && <span className={sliderMinMax}>{max}</span>}
-            </div>
-            <div className={sliderTrack({ size, hasMarks })}>
+            {(showMinMax || showValue) && (
+                <div className={sliderLabels}>
+                    {showMinMax && <span className={sliderMinMax}>{min}</span>}
+                    {showValue && (
+                        <span className={sliderValue({ centered: showMinMax })}>
+                            {displayValue}
+                        </span>
+                    )}
+                    {showMinMax && <span className={sliderMinMax}>{max}</span>}
+                </div>
+            )}
+            <div className={sliderTrack({ size, hasMarks, hasMarkLabels })}>
                 <div
                     className={sliderFill({ size, hasMarks })}
                     style={{ width: `${percentage}%` }}

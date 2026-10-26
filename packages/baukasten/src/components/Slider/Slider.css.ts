@@ -102,23 +102,18 @@ export const sliderTrack = recipe({
         size: {
             xs: {
                 height: 'var(--bk-spacing-1)',
-                marginBottom: 'var(--bk-spacing-8)',
             },
             sm: {
                 height: 'var(--bk-spacing-1-5)',
-                marginBottom: 'var(--bk-spacing-8)',
             },
             md: {
                 height: 'var(--bk-spacing-2)',
-                marginBottom: 'var(--bk-spacing-10)',
             },
             lg: {
                 height: 'var(--bk-spacing-2-5)',
-                marginBottom: 'var(--bk-spacing-10)',
             },
             xl: {
                 height: 'var(--bk-spacing-3)',
-                marginBottom: 'var(--bk-spacing-12)',
             },
         },
         hasMarks: {
@@ -129,11 +124,41 @@ export const sliderTrack = recipe({
                 borderRadius: 'var(--bk-radius-full)',
             },
         },
+        // Mark labels are absolutely positioned below the track, so the track
+        // reserves room for them only when at least one mark has a label.
+        hasMarkLabels: {
+            true: {},
+            false: {},
+        },
     },
+
+    compoundVariants: [
+        {
+            variants: { size: 'xs', hasMarkLabels: true },
+            style: { marginBottom: 'var(--bk-spacing-8)' },
+        },
+        {
+            variants: { size: 'sm', hasMarkLabels: true },
+            style: { marginBottom: 'var(--bk-spacing-8)' },
+        },
+        {
+            variants: { size: 'md', hasMarkLabels: true },
+            style: { marginBottom: 'var(--bk-spacing-10)' },
+        },
+        {
+            variants: { size: 'lg', hasMarkLabels: true },
+            style: { marginBottom: 'var(--bk-spacing-10)' },
+        },
+        {
+            variants: { size: 'xl', hasMarkLabels: true },
+            style: { marginBottom: 'var(--bk-spacing-12)' },
+        },
+    ],
 
     defaultVariants: {
         size: 'md',
         hasMarks: false,
+        hasMarkLabels: false,
     },
 });
 

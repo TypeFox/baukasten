@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { Slider } from './Slider';
+import { IconButton } from '../IconButton';
+import { Icon } from '../Icon';
+import { Text } from '../Typography';
 
 const meta = {
     title: 'Components/Slider',
@@ -1064,6 +1067,58 @@ export const PerformanceOptimized: Story = {
         docs: {
             description: {
                 story: 'Demonstrates the difference between `onChange` (fires continuously during drag) and `onChangeCommitted` (fires once when drag ends). Use `onChangeCommitted` for expensive operations like API calls to avoid performance issues.',
+            },
+        },
+    },
+};
+
+/**
+ * A bare slider inside a single-row toolbar
+ */
+export const InToolbar: Story = {
+    render: () => {
+        const [position, setPosition] = useState(42);
+        const [playing, setPlaying] = useState(false);
+        const seconds = Math.round((position / 100) * 180);
+        const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+        return (
+            <div
+                style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 'var(--bk-gap-sm)',
+                    padding: 'var(--bk-padding-sm) var(--bk-padding-md)',
+                    background: 'var(--bk-color-background-secondary)',
+                    borderRadius: 'var(--bk-radius-md)',
+                }}
+            >
+                <IconButton
+                    variant="ghost"
+                    size="sm"
+                    icon={<Icon name={playing ? 'debug-pause' : 'play'} />}
+                    aria-label={playing ? 'Pause' : 'Play'}
+                    onClick={() => setPlaying((p) => !p)}
+                />
+                <div style={{ flex: 1, display: 'flex' }}>
+                    <Slider
+                        fullWidth
+                        size="sm"
+                        value={position}
+                        onChange={setPosition}
+                        aria-label="Playback position"
+                    />
+                </div>
+                <Text size="sm" color="muted" monospace>
+                    {time}
+                </Text>
+            </div>
+        );
+    },
+    parameters: {
+        docs: {
+            description: {
+                story: 'A slider without labels or labelled marks takes only the height of its track, so it lines up with the other controls in a toolbar row. Space below the track is reserved only when marks carry labels.',
             },
         },
     },
