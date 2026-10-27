@@ -39,7 +39,10 @@ export interface ServerDescriptor {
     readonly version?: string;
     readonly description?: string;
     readonly icons?: readonly IconSource[];
-    /** What the server advertises, when it names a single revision. */
+    /**
+     * The revision in use: the one negotiated, or the single one the server
+     * advertises.
+     */
     readonly protocolVersion?: string;
     /**
      * Every revision the server supports, when it lists several — MCP's

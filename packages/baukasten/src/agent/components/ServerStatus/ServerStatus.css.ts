@@ -129,6 +129,26 @@ export const description = style({
     lineHeight: 'var(--bk-line-height-relaxed)',
 });
 
+export const protocol = style({
+    display: 'grid',
+    gridTemplateColumns: 'auto 1fr',
+    columnGap: 'var(--bk-gap-sm)',
+    margin: 0,
+    marginTop: 'var(--bk-spacing-1)',
+    fontSize: 'var(--bk-font-size-xs)',
+    color: 'var(--bk-color-foreground-muted)',
+});
+
+export const protocolLabel = style({
+    margin: 0,
+});
+
+export const protocolValue = style({
+    margin: 0,
+    fontFamily: 'var(--bk-font-family-mono)',
+    overflowWrap: 'anywhere',
+});
+
 export const capabilities = style({
     display: 'flex',
     flexWrap: 'wrap',

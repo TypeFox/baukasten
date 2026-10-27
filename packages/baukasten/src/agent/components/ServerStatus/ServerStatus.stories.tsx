@@ -36,7 +36,7 @@ const meta = {
         server: { control: false, description: 'Identity, capabilities and recent health' },
         showCapabilities: {
             control: 'boolean',
-            description: 'Show the capabilities the server advertises',
+            description: 'Show advertised capabilities and protocol versions',
             table: { defaultValue: { summary: 'true' } },
         },
         onRefresh: {
@@ -127,6 +127,26 @@ export const ProtocolMismatch: Story = {
     },
 };
 
+/** A compatible server, with the revision in use and every one it supports. */
+export const ProtocolVersions: Story = {
+    args: {
+        server: server({
+            name: 'Signalium',
+            protocolVersion: '2026-07-28',
+            supportedProtocolVersions: ['2025-11-25', '2026-07-28'],
+            expectedProtocolVersion: '2026-07-28',
+        }),
+        showCapabilities: true,
+    },
+    parameters: {
+        docs: {
+            description: {
+                story: 'With `showCapabilities` on, a compatible server lists the revision in use and every revision it supports, so a dual-era server shows which one this client is speaking. When the two disagree the mismatch warning replaces this list, so the versions are never stated twice.',
+            },
+        },
+    },
+};
+
 /** Supply a handler and each card offers a way to re-ask. */
 export const Refreshable: Story = {
     args: {
@@ -197,6 +217,15 @@ export const Showcase: Story = {
                         capabilities: ['tools'],
                     }),
                     server({ id: FILESYSTEM, name: 'Filesystem', health: 'ok' }),
+                    server({
+                        id: serverId('remote#signalium'),
+                        name: 'Signalium',
+                        health: 'ok',
+                        protocolVersion: '2026-07-28',
+                        supportedProtocolVersions: ['2025-11-25', '2026-07-28'],
+                        expectedProtocolVersion: '2026-07-28',
+                        capabilities: ['tools', 'resources', 'prompts'],
+                    }),
                     server({
                         id: serverId('local#sqlite'),
                         name: 'SQLite',

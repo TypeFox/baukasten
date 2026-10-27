@@ -23,7 +23,7 @@ const HEALTH_LABELS: Record<ServerHealth, string> = {
 
 export interface ServerStatusProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
     server: ServerDescriptor;
-    /** Shows advertised capabilities. @default true */
+    /** Shows advertised capabilities and protocol versions. @default true */
     showCapabilities?: boolean;
     /** Offered as a button when supplied. Takes the id, so one handler serves a list. */
     onRefresh?: (id: ServerDescriptor['id']) => void;
@@ -46,6 +46,10 @@ export interface ServerStatusProps extends Omit<React.HTMLAttributes<HTMLDivElem
  * inscrutable — the user meets a broken agent with no way to tell that the
  * cause is a server they can upgrade.
  *
+ * With `showCapabilities` on, the protocol revision in use and every revision
+ * the server supports are listed too. When they disagree, the mismatch warning
+ * replaces that list, so the versions are stated once.
+ *
  * The heading is the application's own id for the server, not `serverInfo.name`:
  * the specification says the advertised name is not unique and must not be used
  * to disambiguate, and two installs of the same server prove it.
@@ -65,6 +69,13 @@ export const ServerStatus: React.FC<ServerStatusProps> = ({
 }) => {
     const mismatch = hasProtocolMismatch(server);
     const health: ServerHealth = mismatch ? 'incompatible' : (server.health ?? 'unknown');
+    // With only a supported list, a compatible server is speaking the revision
+    // this client expects, so that is the one in use.
+    const inUse =
+        server.protocolVersion ??
+        (server.supportedProtocolVersions ? server.expectedProtocolVersion : undefined);
+    const supported = server.supportedProtocolVersions?.join(', ');
+    const showVersions = showCapabilities && !mismatch && Boolean(inUse || supported);
 
     return (
         <div
@@ -111,6 +122,23 @@ export const ServerStatus: React.FC<ServerStatusProps> = ({
             )}
 
             {server.description && <div className={styles.description}>{server.description}</div>}
+
+            {showVersions && (
+                <dl className={styles.protocol} aria-label="Protocol versions">
+                    {inUse && (
+                        <>
+                            <dt className={styles.protocolLabel}>Protocol</dt>
+                            <dd className={styles.protocolValue}>{inUse}</dd>
+                        </>
+                    )}
+                    {supported && (
+                        <>
+                            <dt className={styles.protocolLabel}>Supports</dt>
+                            <dd className={styles.protocolValue}>{supported}</dd>
+                        </>
+                    )}
+                </dl>
+            )}
 
             {showCapabilities && server.capabilities && server.capabilities.length > 0 && (
                 <ul className={styles.capabilities} aria-label="Advertised capabilities">

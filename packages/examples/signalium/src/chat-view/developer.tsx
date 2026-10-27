@@ -41,15 +41,14 @@ function describeServer(info: ServerInfoResult): ServerDescriptor {
         supportedProtocolVersions: overAcp ? info.acpVersions : info.httpVersions,
         capabilities: ['tools', 'resources', 'prompts', 'elicitation'],
         health: !info.loaded ? 'unreachable' : info.transport ? 'ok' : 'unknown',
-        // The card shows versions only when they disagree, so the message names them.
         expectedProtocolVersion: overAcp ? undefined : client?.protocolVersion,
         statusMessage: !info.loaded
             ? 'The tools did not load; agents start without them.'
             : !info.transport
               ? 'Offered to the agent when it starts.'
               : overAcp
-                ? `On the agent’s own connection (MCP-over-ACP), MCP ${info.acpVersions.join(', ')}.`
-                : `Over HTTP at ${info.transport.url}${client ? `, used by ${client.name} ${client.version} on MCP ${client.protocolVersion}` : ''}. Speaks MCP ${info.httpVersions.join(', ')}.`,
+                ? 'On the agent’s own connection (MCP-over-ACP).'
+                : `Over HTTP at ${info.transport.url}${client ? `, used by ${client.name} ${client.version}` : ''}.`,
     };
 }
 

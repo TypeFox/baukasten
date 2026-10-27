@@ -54,6 +54,72 @@ describe('ServerStatus', () => {
         expect(container.firstElementChild).toHaveAttribute('data-health', 'ok');
     });
 
+    it('lists the version in use and every supported version when they agree', () => {
+        render(
+            <ServerStatus
+                showCapabilities
+                server={server({
+                    health: 'ok',
+                    protocolVersion: '2026-07-28',
+                    supportedProtocolVersions: ['2025-11-25', '2026-07-28'],
+                    expectedProtocolVersion: '2026-07-28',
+                    capabilities: ['tools'],
+                })}
+            />,
+        );
+
+        const versions = screen.getByLabelText('Protocol versions');
+        expect(within(versions).getByText('Protocol')).toBeInTheDocument();
+        expect(within(versions).getByText('2026-07-28')).toBeInTheDocument();
+        expect(within(versions).getByText('Supports')).toBeInTheDocument();
+        expect(within(versions).getByText('2025-11-25, 2026-07-28')).toBeInTheDocument();
+    });
+
+    it('falls back to the expected version when only a supported list is known', () => {
+        render(
+            <ServerStatus
+                server={server({
+                    supportedProtocolVersions: ['2025-11-25', '2026-07-28'],
+                    expectedProtocolVersion: '2026-07-28',
+                })}
+            />,
+        );
+
+        const versions = screen.getByLabelText('Protocol versions');
+        expect(within(versions).getByText('2026-07-28')).toBeInTheDocument();
+    });
+
+    it('hides versions with showCapabilities={false}', () => {
+        render(
+            <ServerStatus
+                showCapabilities={false}
+                server={server({
+                    protocolVersion: '2026-07-28',
+                    supportedProtocolVersions: ['2025-11-25', '2026-07-28'],
+                    expectedProtocolVersion: '2026-07-28',
+                })}
+            />,
+        );
+
+        expect(screen.queryByText(/2025-11-25/)).toBeNull();
+        expect(screen.queryByLabelText('Protocol versions')).toBeNull();
+    });
+
+    it('states versions once on a mismatch', () => {
+        render(
+            <ServerStatus
+                showCapabilities
+                server={server({
+                    protocolVersion: '2025-06-18',
+                    expectedProtocolVersion: '2026-07-28',
+                })}
+            />,
+        );
+
+        expect(screen.getAllByText(/2025-06-18/)).toHaveLength(1);
+        expect(screen.queryByLabelText('Protocol versions')).toBeNull();
+    });
+
     it('lists every supported revision when none is ours', () => {
         render(
             <ServerStatus
