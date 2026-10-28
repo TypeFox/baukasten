@@ -1,15 +1,7 @@
 import React from 'react';
 import clsx from 'clsx';
-import type { Mark, MarkKind } from '../../transcriptView';
+import { MARK_LABELS, type Mark } from '../../transcriptView';
 import * as styles from './OverviewRuler.css';
-
-const MARK_LABELS: Record<MarkKind, string> = {
-    failure: 'Failed',
-    'protocol-failure': 'Protocol error',
-    blocked: 'Waiting for you',
-    approval: 'Permission requested',
-    edit: 'Edit',
-};
 
 export interface OverviewRulerProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onSelect'> {
     marks: readonly Mark[];

@@ -6,7 +6,15 @@ import { renderEntry, type TranscriptRenderers } from '../../renderers';
 import type { TranscriptEntry } from '../../types';
 import { useDensity, type Density } from '../../density';
 import { ExpansionProvider, useExpansionContext, useExpansionStore } from '../../expansion';
-import { undoneAfter, type Mark } from '../../transcriptView';
+import {
+    DEFAULT_NAVIGABLE_KINDS,
+    MARK_LABELS,
+    nextMark,
+    undoneAfter,
+    type Mark,
+    type MarkKind,
+} from '../../transcriptView';
+import { visuallyHidden } from '../../a11y.css';
 import { OverviewRuler } from './OverviewRuler';
 import { useStickToBottom } from './useStickToBottom';
 import * as styles from './Transcript.css';
@@ -57,6 +65,21 @@ export interface TranscriptProps extends Omit<React.HTMLAttributes<HTMLDivElemen
     /** Ruler selection and error navigation both land here. */
     onNavigate?: (entryId: string) => void;
     /**
+     * The entry navigation last landed on: highlighted on the ruler and the
+     * point F8 / Shift+F8 step on from.
+     *
+     * Optional. Left out, the transcript tracks it itself. Supplied, a change
+     * from outside — a "Next problem" button driving `useMarkNavigation` —
+     * also scrolls the entry into view.
+     */
+    activeEntryId?: string;
+    /**
+     * Which marks F8 / Shift+F8 stop at. The ruler still shows every mark.
+     *
+     * @default ['failure', 'protocol-failure', 'blocked']
+     */
+    navigableKinds?: readonly MarkKind[];
+    /**
      * The last entry that survives a rewind. Everything after it is dimmed.
      *
      * Presentation only. What restoring does to a working tree, the model
@@ -104,6 +127,13 @@ export interface TranscriptProps extends Omit<React.HTMLAttributes<HTMLDivElemen
  * </div>
  * ```
  *
+ * **F8 and Shift+F8 step between marks** while focus is anywhere inside it —
+ * the editor's next/previous problem keys, so the habit carries over. They
+ * stop at the kinds in `navigableKinds`, skip marks whose entries a filter has
+ * hidden, wrap at the ends, move focus to the entry landed on and announce it
+ * ("Protocol error, 2 of 3") in a polite status region. The keys are bound on
+ * this component rather than the document, so a composer beside it keeps them.
+ *
  * Expansion state for the rows is held here rather than in them, since
  * windowing unmounts a row that scrolls out of the overscan window. Provide an
  * {@link ExpansionProvider} above this component when something outside it —
@@ -133,9 +163,12 @@ export const Transcript: React.FC<TranscriptProps> = ({
     estimatedEntryHeight = 96,
     marks,
     onNavigate,
+    activeEntryId: activeEntryIdProp,
+    navigableKinds = DEFAULT_NAVIGABLE_KINDS,
     checkpointId,
     density: densityProp,
     className,
+    onKeyDown,
     ...props
 }) => {
     const density = useDensity(densityProp);
@@ -220,25 +253,140 @@ export const Transcript: React.FC<TranscriptProps> = ({
      * Two paths because the windowed one has no element to scroll to until the
      * virtualizer has been told to produce it.
      */
-    const scrollToEntry = (entryId: string) => {
+    const scrollToEntry = (entryId: string): boolean => {
         const index = entries.findIndex((entry) => entry.id === entryId);
-        if (index === -1) return;
-
-        onNavigate?.(entryId);
+        if (index === -1) return false;
 
         if (windowed) {
             virtualizer.scrollToIndex(index, { align: 'center' });
+        } else {
+            containerRef.current
+                ?.querySelector(`[data-entry-id="${CSS.escape(entryId)}"]`)
+                ?.scrollIntoView?.({ block: 'center' });
+        }
+        return true;
+    };
+
+    // Controlled when the caller passes `activeEntryId`, otherwise held here,
+    // so the ruler highlight and F8 work with no wiring at the call site.
+    const [ownActiveEntryId, setOwnActiveEntryId] = useState<string | undefined>(undefined);
+    const activeEntryId = activeEntryIdProp ?? ownActiveEntryId;
+
+    // Whole-session marks over a filtered list are expected, so only marks
+    // whose entries are actually drawn can be stepped to.
+    const navigable = useMemo(() => {
+        if (!marks) return [];
+        const shown = new Set(entries.map((entry) => entry.id));
+        return marks.filter(
+            (mark) => navigableKinds.includes(mark.kind) && shown.has(mark.entryId),
+        );
+    }, [marks, entries, navigableKinds]);
+
+    /**
+     * The last entry this component scrolled to itself, so a controlled
+     * `activeEntryId` echoing that navigation back does not scroll again.
+     */
+    const landedOn = useRef<string | undefined>(undefined);
+
+    /**
+     * The entry to focus once it is rendered and focusable. Focus waits for a
+     * render because a row only takes `tabIndex={-1}` once it is active, and a
+     * windowed row does not exist until the virtualizer has scrolled to it.
+     */
+    const pendingFocus = useRef<string | null>(null);
+
+    const navigateTo = (entryId: string, { focus }: { focus: boolean }) => {
+        if (!scrollToEntry(entryId)) return;
+        landedOn.current = entryId;
+        setOwnActiveEntryId(entryId);
+        // An undone row is inert and cannot take focus. It is still scrolled
+        // to and announced.
+        pendingFocus.current = focus && !undone.has(entryId) ? entryId : null;
+        onNavigate?.(entryId);
+    };
+
+    useEffect(() => {
+        if (activeEntryIdProp === undefined || activeEntryIdProp === landedOn.current) return;
+        landedOn.current = activeEntryIdProp;
+        scrollToEntry(activeEntryIdProp);
+        // Only a change of the prop itself scrolls. The list changing
+        // underneath must not drag the reader back to the active entry.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeEntryIdProp]);
+
+    // No dependency list on purpose: a windowed row appears a render or two
+    // after the virtualizer is told to scroll to it.
+    useEffect(() => {
+        const entryId = pendingFocus.current;
+        if (!entryId) return;
+        const row = containerRef.current?.querySelector<HTMLElement>(
+            `[data-entry-id="${CSS.escape(entryId)}"]`,
+        );
+        if (!row || row.tabIndex !== -1) return;
+        pendingFocus.current = null;
+        row.focus({ preventScroll: true });
+    });
+
+    /**
+     * What the status region says. The sequence number re-keys the text, so
+     * landing on the same mark twice is announced twice rather than read as no
+     * change.
+     */
+    const [announcement, setAnnouncement] = useState<{ text: string; seq: number } | null>(null);
+    const announce = (text: string) =>
+        setAnnouncement((previous) => ({ text, seq: (previous?.seq ?? 0) + 1 }));
+
+    const step = (direction: 1 | -1) => {
+        if (navigable.length === 0) {
+            announce('Nothing to go to');
             return;
         }
 
-        containerRef.current
-            ?.querySelector(`[data-entry-id="${CSS.escape(entryId)}"]`)
-            ?.scrollIntoView?.({ block: 'center' });
+        // Positions compare in mark index space, which is the whole session's,
+        // not the (possibly filtered) list's.
+        const current = marks?.find((mark) => mark.entryId === activeEntryId);
+        const from = current?.index ?? -1;
+        const target = nextMark(navigable, from, direction);
+        if (!target) return;
+
+        const wrapped =
+            current !== undefined &&
+            (direction === 1 ? target.index <= from : target.index >= from);
+        const position = navigable.indexOf(target) + 1;
+
+        navigateTo(target.entryId, { focus: true });
+        announce(
+            `${MARK_LABELS[target.kind]}, ${position} of ${navigable.length}` +
+                (wrapped ? `, wrapped to ${direction === 1 ? 'first' : 'last'}` : ''),
+        );
     };
+
+    /**
+     * F8 / Shift+F8, the editor's next/previous problem keys.
+     *
+     * Bound on the root rather than the document, so it covers the log, the
+     * rows and the ruler without reaching a composer elsewhere on the page.
+     * Modified presses are left alone, since those chords belong to the host,
+     * and so is a press the caller's own handler has already dealt with.
+     */
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        onKeyDown?.(event);
+        if (event.defaultPrevented || !marks || event.key !== 'F8') return;
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+        event.preventDefault();
+        step(event.shiftKey ? -1 : 1);
+    };
+
+    const keyShortcuts = navigable.length > 0 ? 'F8 Shift+F8' : undefined;
 
     return (
         <ExpansionProvider store={expansion}>
-            <div className={clsx(styles.transcript({ density }), className)} {...props}>
+            <div
+                className={clsx(styles.transcript({ density }), className)}
+                onKeyDown={handleKeyDown}
+                {...props}
+            >
                 <div className={styles.body}>
                     <div
                         ref={containerRef}
@@ -258,6 +406,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
                         // The whole region is not a unit: a new entry should be
                         // announced, not the entries around it re-read.
                         aria-atomic="false"
+                        aria-keyshortcuts={keyShortcuts}
                     >
                         {entries.length === 0 && empty ? (
                             <div className={styles.empty}>{empty}</div>
@@ -271,6 +420,10 @@ export const Transcript: React.FC<TranscriptProps> = ({
                             >
                                 {rows.map(({ entry, index, start }) => {
                                     const isUndone = undone.has(entry.id);
+                                    // Focusable only while active, so navigation
+                                    // can put focus on the entry it landed on
+                                    // without every row joining the tab order.
+                                    const isActive = entry.id === activeEntryId && !isUndone;
 
                                     return (
                                         <div
@@ -289,6 +442,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
                                             // inside an undone entry has nothing
                                             // left to act on.
                                             inert={isUndone ? true : undefined}
+                                            tabIndex={isActive ? -1 : undefined}
                                             className={clsx(
                                                 windowed ? styles.virtualRow : styles.row,
                                                 isUndone && styles.undone,
@@ -312,9 +466,27 @@ export const Transcript: React.FC<TranscriptProps> = ({
                     </div>
 
                     {marks && marks.length > 0 && (
-                        <OverviewRuler marks={marks} onSelect={scrollToEntry} />
+                        <OverviewRuler
+                            marks={marks}
+                            activeEntryId={activeEntryId}
+                            // A pointer user keeps their place: clicking a mark
+                            // scrolls and highlights but leaves focus alone.
+                            onSelect={(entryId) => navigateTo(entryId, { focus: false })}
+                            aria-keyshortcuts={keyShortcuts}
+                        />
                     )}
                 </div>
+
+                {/*
+                 * A sibling of the log, not inside it: the log announces
+                 * additions, so text placed there would be read out as a new
+                 * entry in the conversation.
+                 */}
+                {marks && (
+                    <div role="status" aria-live="polite" className={visuallyHidden}>
+                        {announcement && <span key={announcement.seq}>{announcement.text}</span>}
+                    </div>
+                )}
 
                 {!isPinned && (
                     <button

@@ -115,6 +115,11 @@ export const content = style({
 export const row = style({
     flexShrink: 0,
     minWidth: 0,
+    // A row is focused only when keyboard navigation lands on it.
+    ':focus-visible': {
+        outline: 'var(--bk-border-width-2) solid var(--bk-color-focus)',
+        outlineOffset: 'var(--bk-spacing-0-5)',
+    },
 });
 
 /**
@@ -140,6 +145,12 @@ export const virtualRow = style({
     paddingRight: 'var(--bk-transcript-padding, var(--bk-spacing-4))',
     paddingBottom: 'var(--bk-transcript-gap, var(--bk-gap-md))',
     boxSizing: 'border-box',
+    // Drawn inside the box: the row spans the full width of a container that
+    // clips horizontally, so an outline outside it would be cut off.
+    ':focus-visible': {
+        outline: 'var(--bk-border-width-2) solid var(--bk-color-focus)',
+        outlineOffset: 'calc(-1 * var(--bk-border-width-2))',
+    },
 });
 
 /**

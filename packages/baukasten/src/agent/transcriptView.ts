@@ -144,6 +144,31 @@ export function countByKind(entries: readonly TranscriptEntry[]): Readonly<Recor
  */
 export type MarkKind = 'failure' | 'protocol-failure' | 'blocked' | 'approval' | 'edit';
 
+/**
+ * What each mark is called, wherever it is named: a ruler button's accessible
+ * name and the announcement made when navigation lands on one. Kept in one
+ * place so the two never describe the same mark in different words.
+ */
+export const MARK_LABELS: Readonly<Record<MarkKind, string>> = {
+    failure: 'Failed',
+    'protocol-failure': 'Protocol error',
+    blocked: 'Waiting for you',
+    approval: 'Permission requested',
+    edit: 'Edit',
+};
+
+/**
+ * The marks next/previous steps through unless told otherwise: the ones that
+ * need a person. Edits and approvals are on the ruler but not stopped at,
+ * because a run that edited twenty files would otherwise take twenty presses
+ * to get past.
+ */
+export const DEFAULT_NAVIGABLE_KINDS: readonly MarkKind[] = [
+    'failure',
+    'protocol-failure',
+    'blocked',
+];
+
 export interface Mark {
     readonly entryId: string;
     readonly index: number;

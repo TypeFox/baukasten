@@ -189,6 +189,7 @@ export const WithNavigation: Story = {
                         entries={ENTRIES}
                         renderers={renderers}
                         marks={nav.marks}
+                        activeEntryId={nav.activeEntryId}
                         onNavigate={nav.setActive}
                     />
                 </div>
@@ -198,7 +199,7 @@ export const WithNavigation: Story = {
     parameters: {
         docs: {
             description: {
-                story: 'The ruler shows **everything**; the buttons step only through what needs a person. Conflating those gives you either a ruler that hides edits or a "next problem" button that stops twenty times in a run that edited twenty files. Navigation wraps, because a control that stops working at the end reads as broken rather than as finished.',
+                story: 'The ruler shows **everything**; the buttons step only through what needs a person. Conflating those gives you either a ruler that hides edits or a "next problem" button that stops twenty times in a run that edited twenty files. Navigation wraps, because a control that stops working at the end reads as broken rather than as finished. Passing `activeEntryId` back into the transcript is what makes the buttons scroll and highlight. With focus inside the transcript, **F8** and **Shift+F8** do the same as the buttons.',
             },
         },
     },
@@ -226,6 +227,7 @@ export const Showcase: Story = {
                         entries={ENTRIES}
                         renderers={renderers}
                         marks={nav.marks}
+                        activeEntryId={nav.activeEntryId}
                         onNavigate={nav.setActive}
                     />
                 </div>

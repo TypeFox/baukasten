@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState, type ComponentProps } from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DensityProvider } from '../../density';
 import { marksFor, type TranscriptFilterState } from '../../transcriptView';
@@ -210,5 +210,282 @@ describe('the transcript hosts the ruler', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Protocol error/ }));
         expect(onNavigate).toHaveBeenCalledWith('t1');
+    });
+});
+
+describe('stepping between marks by keyboard', () => {
+    const failed = (id: string): TranscriptEntry => ({
+        id,
+        kind: 'tool',
+        tool: {
+            correlationId: id,
+            kind: 'execute',
+            title: 'Terminal',
+            status: 'failed',
+            error: { scope: 'protocol', message: 'Broke' },
+        },
+    });
+    const edit = (id: string): TranscriptEntry => ({
+        id,
+        kind: 'tool',
+        tool: { correlationId: id, kind: 'edit', title: 'Edit', status: 'completed' },
+    });
+    const say = (id: string): TranscriptEntry => ({
+        id,
+        kind: 'message',
+        role: 'agent',
+        text: `Said ${id}`,
+        streaming: false,
+    });
+
+    const session: TranscriptEntry[] = [
+        say('m0'),
+        failed('t1'),
+        say('m1'),
+        edit('e1'),
+        failed('t2'),
+    ];
+
+    const setup = (props: Partial<ComponentProps<typeof Transcript>> = {}) => {
+        const onNavigate = vi.fn();
+        const utils = render(
+            <Transcript
+                entries={session}
+                renderers={renderers}
+                marks={marksFor(session)}
+                onNavigate={onNavigate}
+                {...props}
+            />,
+        );
+        const log = screen.getByRole('log');
+        return { ...utils, onNavigate, log };
+    };
+
+    it('goes to the first problem on F8 and the last on Shift+F8', () => {
+        const first = setup();
+        fireEvent.keyDown(first.log, { key: 'F8' });
+        expect(first.onNavigate).toHaveBeenLastCalledWith('t1');
+
+        cleanup();
+        const second = setup();
+        fireEvent.keyDown(second.log, { key: 'F8', shiftKey: true });
+        expect(second.onNavigate).toHaveBeenLastCalledWith('t2');
+    });
+
+    it('steps forward from where it landed, and wraps', () => {
+        const { onNavigate, log } = setup();
+
+        fireEvent.keyDown(log, { key: 'F8' });
+        fireEvent.keyDown(log, { key: 'F8' });
+        fireEvent.keyDown(log, { key: 'F8' });
+
+        expect(onNavigate.mock.calls.map(([id]) => id)).toEqual(['t1', 't2', 't1']);
+    });
+
+    it('steps backward from where it landed', () => {
+        const { onNavigate, log } = setup();
+
+        fireEvent.keyDown(log, { key: 'F8' });
+        fireEvent.keyDown(log, { key: 'F8' });
+        fireEvent.keyDown(log, { key: 'F8', shiftKey: true });
+
+        expect(onNavigate.mock.calls.map(([id]) => id)).toEqual(['t1', 't2', 't1']);
+    });
+
+    it('highlights the landed mark on the ruler', () => {
+        const { log } = setup();
+        fireEvent.keyDown(log, { key: 'F8' });
+
+        const current = within(screen.getByRole('group', { name: 'Session overview' }))
+            .getAllByRole('button')
+            .filter((button) => button.getAttribute('aria-current') === 'true');
+        expect(current).toHaveLength(1);
+        expect(current[0]).toHaveAccessibleName('Protocol error — entry 2');
+    });
+
+    it('marks a ruler click as the current one too', () => {
+        setup();
+        fireEvent.click(screen.getByRole('button', { name: 'Edit — entry 4' }));
+        expect(screen.getByRole('button', { name: 'Edit — entry 4' })).toHaveAttribute(
+            'aria-current',
+            'true',
+        );
+    });
+
+    it('announces where it landed, politely and outside the log', () => {
+        const { log } = setup();
+        fireEvent.keyDown(log, { key: 'F8' });
+
+        const status = screen.getByRole('status');
+        expect(status).toHaveAttribute('aria-live', 'polite');
+        expect(status).toHaveTextContent('Protocol error, 1 of 2');
+        // Inside the log, `aria-relevant="additions"` would read it as a new entry.
+        expect(log).not.toContainElement(status);
+    });
+
+    it('says when it wrapped', () => {
+        const { log } = setup();
+        fireEvent.keyDown(log, { key: 'F8' });
+        fireEvent.keyDown(log, { key: 'F8' });
+        fireEvent.keyDown(log, { key: 'F8' });
+
+        expect(screen.getByRole('status')).toHaveTextContent(
+            'Protocol error, 1 of 2, wrapped to first',
+        );
+    });
+
+    it('says so when there is nothing to go to', () => {
+        const calm = [say('m0'), edit('e1')];
+        const onNavigate = vi.fn();
+        render(
+            <Transcript
+                entries={calm}
+                renderers={renderers}
+                marks={marksFor(calm)}
+                onNavigate={onNavigate}
+            />,
+        );
+
+        fireEvent.keyDown(screen.getByRole('log'), { key: 'F8' });
+        expect(onNavigate).not.toHaveBeenCalled();
+        expect(screen.getByRole('status')).toHaveTextContent('Nothing to go to');
+    });
+
+    it('moves focus to the landed entry without adding rows to the tab order', () => {
+        const { container, log } = setup();
+        expect(container.querySelector('[data-entry-id][tabindex]')).toBeNull();
+
+        fireEvent.keyDown(log, { key: 'F8' });
+
+        const row = container.querySelector('[data-entry-id="t1"]');
+        expect(row).toHaveAttribute('tabindex', '-1');
+        expect(document.activeElement).toBe(row);
+    });
+
+    it('does not move focus when the ruler is clicked', () => {
+        const { log } = setup();
+        log.focus();
+        fireEvent.click(screen.getByRole('button', { name: 'Protocol error — entry 2' }));
+        expect(document.activeElement).toBe(log);
+    });
+
+    it('works from a focused ruler mark', () => {
+        const { onNavigate } = setup();
+        const mark = screen.getByRole('button', { name: 'Edit — entry 4' });
+        mark.focus();
+        fireEvent.keyDown(mark, { key: 'F8' });
+        expect(onNavigate).toHaveBeenLastCalledWith('t1');
+    });
+
+    it.each([
+        ['Ctrl', { ctrlKey: true }],
+        ['Alt', { altKey: true }],
+        ['Meta', { metaKey: true }],
+    ])('leaves F8 alone with %s held', (_name, modifier) => {
+        const { onNavigate, log } = setup();
+        fireEvent.keyDown(log, { key: 'F8', ...modifier });
+        expect(onNavigate).not.toHaveBeenCalled();
+    });
+
+    it("defers to a caller's onKeyDown that handled the key", () => {
+        const { onNavigate, log } = setup({ onKeyDown: (event) => event.preventDefault() });
+        fireEvent.keyDown(log, { key: 'F8' });
+        expect(onNavigate).not.toHaveBeenCalled();
+    });
+
+    it('ignores keys pressed outside the transcript', () => {
+        const onNavigate = vi.fn();
+        render(
+            <>
+                <textarea aria-label="Composer" />
+                <Transcript
+                    entries={session}
+                    renderers={renderers}
+                    marks={marksFor(session)}
+                    onNavigate={onNavigate}
+                />
+            </>,
+        );
+
+        fireEvent.keyDown(screen.getByRole('textbox', { name: 'Composer' }), { key: 'F8' });
+        expect(onNavigate).not.toHaveBeenCalled();
+    });
+
+    it('steps through edits only when asked to', () => {
+        const { onNavigate, log } = setup({ navigableKinds: ['edit'] });
+        fireEvent.keyDown(log, { key: 'F8' });
+        expect(onNavigate).toHaveBeenLastCalledWith('e1');
+        expect(screen.getByRole('status')).toHaveTextContent('Edit, 1 of 1');
+    });
+
+    it('skips marks whose entries the filter has hidden', () => {
+        const onNavigate = vi.fn();
+        const shown = session.filter((entry) => entry.id !== 't1');
+        render(
+            <Transcript
+                entries={shown}
+                renderers={renderers}
+                marks={marksFor(session)}
+                onNavigate={onNavigate}
+            />,
+        );
+
+        fireEvent.keyDown(screen.getByRole('log'), { key: 'F8' });
+        expect(onNavigate.mock.calls).toEqual([['t2']]);
+        expect(screen.getByRole('status')).toHaveTextContent('Protocol error, 1 of 1');
+    });
+
+    it('scrolls to and marks an active entry set from outside', () => {
+        const scrollIntoView = vi.fn();
+        const original = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = scrollIntoView;
+        try {
+            const { rerender, container } = setup();
+            rerender(
+                <Transcript
+                    entries={session}
+                    renderers={renderers}
+                    marks={marksFor(session)}
+                    activeEntryId="t2"
+                />,
+            );
+
+            expect(scrollIntoView.mock.contexts).toContain(
+                container.querySelector('[data-entry-id="t2"]'),
+            );
+            expect(
+                screen.getByRole('button', { name: 'Protocol error — entry 5' }),
+            ).toHaveAttribute('aria-current', 'true');
+        } finally {
+            Element.prototype.scrollIntoView = original;
+        }
+    });
+
+    it('navigates a windowed list too', () => {
+        const long: TranscriptEntry[] = Array.from({ length: 120 }, (_, index) =>
+            index === 100 ? failed(`f${index}`) : say(`s${index}`),
+        );
+        const onNavigate = vi.fn();
+        render(
+            <Transcript
+                entries={long}
+                renderers={renderers}
+                marks={marksFor(long)}
+                onNavigate={onNavigate}
+            />,
+        );
+
+        fireEvent.keyDown(screen.getByRole('log'), { key: 'F8' });
+        expect(onNavigate).toHaveBeenLastCalledWith('f100');
+        expect(screen.getByRole('status')).toHaveTextContent('Protocol error, 1 of 1');
+    });
+
+    it('advertises the keys only when there is something to step through', () => {
+        const { log, rerender } = setup();
+        expect(log).toHaveAttribute('aria-keyshortcuts', 'F8 Shift+F8');
+
+        const calm = [say('m0')];
+        rerender(<Transcript entries={calm} renderers={renderers} marks={marksFor(calm)} />);
+        expect(screen.getByRole('log')).not.toHaveAttribute('aria-keyshortcuts');
     });
 });

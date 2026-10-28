@@ -1,5 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { marksFor, nextMark, type Mark, type MarkKind } from './transcriptView';
+import {
+    DEFAULT_NAVIGABLE_KINDS,
+    marksFor,
+    nextMark,
+    type Mark,
+    type MarkKind,
+} from './transcriptView';
 import type { TranscriptEntry } from './types';
 
 export interface UseMarkNavigationOptions {
@@ -25,8 +31,6 @@ export interface UseMarkNavigationReturn {
     readonly setActive: (entryId: string) => void;
 }
 
-const DEFAULT_KINDS: readonly MarkKind[] = ['failure', 'protocol-failure', 'blocked'];
-
 /**
  * Stepping between the moments in a session that need a person.
  *
@@ -39,7 +43,12 @@ const DEFAULT_KINDS: readonly MarkKind[] = ['failure', 'protocol-failure', 'bloc
  * ```tsx
  * const nav = useMarkNavigation(entries);
  *
- * <Transcript entries={entries} marks={nav.marks} onNavigate={nav.setActive} />
+ * <Transcript
+ *   entries={entries}
+ *   marks={nav.marks}
+ *   activeEntryId={nav.activeEntryId}
+ *   onNavigate={nav.setActive}
+ * />
  * <button onClick={() => nav.goNext()}>Next problem</button>
  * ```
  */
@@ -47,7 +56,7 @@ export function useMarkNavigation(
     entries: readonly TranscriptEntry[],
     options: UseMarkNavigationOptions = {},
 ): UseMarkNavigationReturn {
-    const { kinds = DEFAULT_KINDS } = options;
+    const { kinds = DEFAULT_NAVIGABLE_KINDS } = options;
 
     const marks = useMemo(() => marksFor(entries), [entries]);
     const navigable = useMemo(

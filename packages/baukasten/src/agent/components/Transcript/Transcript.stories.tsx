@@ -4,6 +4,7 @@ import { Button } from '../../../components/Button';
 import { createMockAgent, DEMO_SCRIPT } from '../../testing';
 import { useTranscript } from '../../useTranscript';
 import { mergeRenderers } from '../../renderers';
+import { marksFor } from '../../transcriptView';
 import { defaultRenderers } from '../defaultRenderers';
 import { Approval } from '../Approval';
 import type { TranscriptEntry } from '../../types';
@@ -102,6 +103,22 @@ const meta = {
             table: { defaultValue: { summary: '80' } },
         },
         empty: { control: 'text', description: 'Shown when there is nothing yet' },
+        marks: {
+            control: false,
+            description: 'Marks for the overview ruler and F8 navigation, from `marksFor(entries)`',
+        },
+        activeEntryId: {
+            control: 'text',
+            description:
+                'The entry navigation landed on. Optional: tracked internally when left out',
+        },
+        navigableKinds: {
+            control: 'check',
+            options: ['failure', 'protocol-failure', 'blocked', 'approval', 'edit'],
+            description: 'Which marks F8 / Shift+F8 stop at',
+            table: { defaultValue: { summary: "['failure', 'protocol-failure', 'blocked']" } },
+        },
+        onNavigate: { description: 'Called with the entry id whenever navigation lands' },
     },
 } satisfies Meta<typeof Transcript>;
 
@@ -222,6 +239,60 @@ export const Empty: Story = {
             <Transcript {...args} />
         </Framed>
     ),
+};
+
+/** A run with a few problems in it, for stepping between them by keyboard. */
+const WITH_PROBLEMS: TranscriptEntry[] = Array.from({ length: 30 }, (_, index) => {
+    if (index === 5 || index === 18 || index === 26) {
+        return {
+            id: `p${index}`,
+            kind: 'tool',
+            tool: {
+                correlationId: `p${index}`,
+                kind: 'execute',
+                title: 'Terminal',
+                status: 'failed',
+                error:
+                    index === 18
+                        ? {
+                              scope: 'protocol',
+                              message: 'Server advertises an unsupported revision.',
+                          }
+                        : { scope: 'execution', message: 'Exited with code 1.' },
+            },
+        } satisfies TranscriptEntry;
+    }
+    if (index === 11) {
+        return {
+            id: `p${index}`,
+            kind: 'tool',
+            tool: { correlationId: `p${index}`, kind: 'edit', title: 'Edit', status: 'completed' },
+        } satisfies TranscriptEntry;
+    }
+    return message(
+        `p${index}`,
+        `Step ${index + 1} of the run.`,
+        index % 4 === 0 ? 'user' : 'agent',
+    );
+});
+
+/**
+ * F8 and Shift+F8 between the problems.
+ */
+export const KeyboardNavigation: Story = {
+    args: { entries: WITH_PROBLEMS, renderers, marks: marksFor(WITH_PROBLEMS) },
+    render: (args) => (
+        <Framed height={420}>
+            <Transcript {...args} />
+        </Framed>
+    ),
+    parameters: {
+        docs: {
+            description: {
+                story: 'Click into the transcript (or Tab to it) and press **F8** for the next problem, **Shift+F8** for the previous one — the editor\'s own next/previous problem keys. Navigation stops at failures and entries waiting for you, not at the edit, which stays on the ruler. Focus moves to the entry it lands on, the ruler highlights its mark, and a screen reader hears "Failed, 1 of 3", with "wrapped to first" when it goes round. The keys are bound on the transcript, so a composer next to it keeps F8 to itself.',
+            },
+        },
+    },
 };
 
 /**
