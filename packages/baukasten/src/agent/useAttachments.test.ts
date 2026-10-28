@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PromptAttachment } from './types';
 import { useAttachments } from './useAttachments';
 
 function file(name: string, type: string, size = 100): File {
@@ -200,5 +201,118 @@ describe('paste and drop', () => {
         });
 
         expect(consumed).toBe(false);
+    });
+});
+
+describe('attaching host-built attachments', () => {
+    it('keeps every field, assigns a fresh id and returns what it accepted', () => {
+        const { result } = renderHook(() => useAttachments());
+
+        let returned: readonly PromptAttachment[] = [];
+        act(() => {
+            returned = result.current.attach([
+                {
+                    kind: 'text',
+                    name: 'counter.sig',
+                    mimeType: 'text/x-signalium',
+                    size: 42,
+                    previewUrl: 'blob:host/1',
+                    data: { uri: 'signalium://presets/counter' },
+                },
+                { kind: 'file', name: 'selection', data: { lines: [3, 9] } },
+            ]);
+        });
+
+        expect(returned).toHaveLength(2);
+        expect(result.current.attachments).toEqual(returned);
+        const [first, second] = result.current.attachments;
+        expect(first).toMatchObject({
+            kind: 'text',
+            name: 'counter.sig',
+            mimeType: 'text/x-signalium',
+            size: 42,
+            previewUrl: 'blob:host/1',
+            data: { uri: 'signalium://presets/counter' },
+        });
+        expect(first.file).toBeUndefined();
+        expect(second.data).toEqual({ lines: [3, 9] });
+        expect(first.id).not.toBe(second.id);
+        expect(created).toEqual([]);
+    });
+
+    it('assigns its own id even when the caller passes one', () => {
+        const { result } = renderHook(() => useAttachments());
+
+        act(() => {
+            result.current.add([file('a.txt', 'text/plain')]);
+            result.current.attach([
+                { id: 'att0', kind: 'text', name: 'b' } as unknown as Omit<PromptAttachment, 'id'>,
+            ]);
+        });
+
+        const ids = result.current.attachments.map((a) => a.id);
+        expect(new Set(ids).size).toBe(2);
+    });
+
+    it('shares max with added files and reports the refused attachment', () => {
+        const onReject = vi.fn();
+        const { result } = renderHook(() => useAttachments({ max: 2, onReject }));
+
+        act(() => {
+            result.current.add([file('a.txt', 'text/plain')]);
+        });
+        let returned: readonly PromptAttachment[] = [];
+        act(() => {
+            returned = result.current.attach([
+                { kind: 'text', name: 'b' },
+                { kind: 'text', name: 'c', data: 'c' },
+            ]);
+        });
+
+        expect(returned.map((a) => a.name)).toEqual(['b']);
+        expect(result.current.attachments).toHaveLength(2);
+        expect(onReject).toHaveBeenCalledTimes(1);
+        expect(onReject).toHaveBeenCalledWith(
+            { kind: 'text', name: 'c', data: 'c' },
+            'At most 2 attachments.',
+        );
+    });
+
+    it('does not consult accept', () => {
+        const accept = vi.fn(() => 'never');
+        const { result } = renderHook(() => useAttachments({ accept }));
+
+        act(() => {
+            result.current.attach([{ kind: 'text', name: 'b' }]);
+        });
+
+        expect(accept).not.toHaveBeenCalled();
+        expect(result.current.attachments).toHaveLength(1);
+    });
+
+    it('can be removed, and never has its preview URL revoked', () => {
+        const { result, unmount } = renderHook(() => useAttachments());
+
+        act(() => {
+            result.current.attach([
+                { kind: 'image', name: 'one', previewUrl: 'blob:host/1' },
+                { kind: 'image', name: 'two', previewUrl: 'blob:host/2' },
+                { kind: 'image', name: 'three', previewUrl: 'blob:host/3' },
+            ]);
+        });
+        const [one] = result.current.attachments;
+
+        act(() => result.current.remove(one.id));
+        expect(result.current.attachments.map((a) => a.name)).toEqual(['two', 'three']);
+
+        act(() => result.current.clear());
+        expect(result.current.attachments).toEqual([]);
+
+        act(() => {
+            result.current.attach([{ kind: 'image', name: 'four', previewUrl: 'blob:host/4' }]);
+        });
+        unmount();
+
+        expect(revoked).toEqual([]);
     });
 });

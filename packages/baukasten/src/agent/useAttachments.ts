@@ -17,9 +17,16 @@ export interface UseAttachmentsOptions {
      * protection rather than a nicety.
      */
     accept?: (file: File) => string | null;
-    /** Called with the reason whenever {@link UseAttachmentsOptions.accept} refuses one. */
-    onReject?: (file: File, reason: string) => void;
-    /** Beyond this many, further files are refused. */
+    /**
+     * Called with the reason whenever something is refused: a file that
+     * {@link UseAttachmentsOptions.accept} turned down, or a file or
+     * host-built attachment beyond {@link UseAttachmentsOptions.max}.
+     */
+    onReject?: (item: File | Omit<PromptAttachment, 'id'>, reason: string) => void;
+    /**
+     * Beyond this many attachments, further ones are refused, whether they
+     * came through `add` or `attach`.
+     */
     max?: number;
 }
 
@@ -27,6 +34,17 @@ export interface UseAttachmentsReturn {
     readonly attachments: readonly PromptAttachment[];
     /** Adds files, returning only those actually accepted. */
     readonly add: (files: Iterable<File>) => readonly PromptAttachment[];
+    /**
+     * Adds attachments the host built itself (a picked preset, a selection, an
+     * object of its own with no bytes), returning those accepted with the ids
+     * the hook gave them. `data` and every other field round-trip untouched.
+     *
+     * Only `max` applies: `accept` judges files and is not consulted. A
+     * `previewUrl` passed here stays the caller's to revoke.
+     */
+    readonly attach: (
+        attachments: Iterable<Omit<PromptAttachment, 'id'>>,
+    ) => readonly PromptAttachment[];
     readonly remove: (id: string) => void;
     readonly clear: () => void;
     /**
@@ -85,45 +103,84 @@ export function useAttachments(options: UseAttachmentsOptions = {}): UseAttachme
         [],
     );
 
-    const add = useCallback((files: Iterable<File>) => {
-        const { accept: check, onReject: reject, max: limit } = optionsRef.current;
-        const added: PromptAttachment[] = [];
-
-        for (const file of files) {
-            if (limit !== undefined && countRef.current + added.length >= limit) {
-                reject?.(file, `At most ${limit} attachments.`);
-                continue;
-            }
-
-            const refusal = check?.(file) ?? null;
-            if (refusal !== null) {
-                reject?.(file, refusal);
-                continue;
-            }
-
-            const kind = kindFor(file);
-            // Only images get a preview URL. Creating one for a 200MB archive
-            // buys nothing and costs a revoke we would have to remember.
-            let previewUrl: string | undefined;
-            if (kind === 'image' && typeof URL.createObjectURL === 'function') {
-                previewUrl = URL.createObjectURL(file);
-                created.current.add(previewUrl);
-            }
-
-            added.push({
-                id: `att${nextId.current++}`,
-                kind,
-                name: file.name || 'pasted',
-                mimeType: file.type || undefined,
-                size: file.size,
-                previewUrl,
-                file,
-            });
-        }
-
-        if (added.length > 0) setAttachments((current) => [...current, ...added]);
-        return added;
+    /** Whether `max` is reached, counting what the current call has taken so far. */
+    const full = useCallback((taken: number) => {
+        const limit = optionsRef.current.max;
+        return limit !== undefined && countRef.current + taken >= limit;
     }, []);
+
+    // Both entry points end here, so they share the id counter and the limit.
+    const append = useCallback((added: readonly PromptAttachment[]) => {
+        if (added.length === 0) return;
+        // Counted now rather than on the next render, so two calls in one
+        // event still respect `max`.
+        countRef.current += added.length;
+        setAttachments((current) => [...current, ...added]);
+    }, []);
+
+    const add = useCallback(
+        (files: Iterable<File>) => {
+            const { accept: check, onReject: reject, max: limit } = optionsRef.current;
+            const added: PromptAttachment[] = [];
+
+            for (const file of files) {
+                if (full(added.length)) {
+                    reject?.(file, `At most ${limit} attachments.`);
+                    continue;
+                }
+
+                const refusal = check?.(file) ?? null;
+                if (refusal !== null) {
+                    reject?.(file, refusal);
+                    continue;
+                }
+
+                const kind = kindFor(file);
+                // Only images get a preview URL. Creating one for a 200MB archive
+                // buys nothing and costs a revoke we would have to remember.
+                let previewUrl: string | undefined;
+                if (kind === 'image' && typeof URL.createObjectURL === 'function') {
+                    previewUrl = URL.createObjectURL(file);
+                    created.current.add(previewUrl);
+                }
+
+                added.push({
+                    id: `att${nextId.current++}`,
+                    kind,
+                    name: file.name || 'pasted',
+                    mimeType: file.type || undefined,
+                    size: file.size,
+                    previewUrl,
+                    file,
+                });
+            }
+
+            append(added);
+            return added;
+        },
+        [full, append],
+    );
+
+    const attach = useCallback(
+        (items: Iterable<Omit<PromptAttachment, 'id'>>) => {
+            const { onReject: reject, max: limit } = optionsRef.current;
+            const added: PromptAttachment[] = [];
+
+            for (const item of items) {
+                if (full(added.length)) {
+                    reject?.(item, `At most ${limit} attachments.`);
+                    continue;
+                }
+                // The hook's id wins over any the caller slipped in, so attached
+                // and added items can never collide.
+                added.push({ ...item, id: `att${nextId.current++}` });
+            }
+
+            append(added);
+            return added;
+        },
+        [full, append],
+    );
 
     const remove = useCallback((id: string) => {
         setAttachments((current) => {
@@ -194,6 +251,7 @@ export function useAttachments(options: UseAttachmentsOptions = {}): UseAttachme
     return {
         attachments,
         add,
+        attach,
         remove,
         clear,
         handlePaste,

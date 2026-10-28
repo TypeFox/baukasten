@@ -300,8 +300,8 @@ export interface PromptAttachment {
      * A URL for previewing this.
      *
      * Usually an object URL, which someone has to revoke. {@link useAttachments}
-     * owns that for the ones it creates; an attachment added by hand is the
-     * caller's to clean up.
+     * owns that for the ones it creates; one passed in through
+     * `useAttachments().attach` is the caller's to clean up.
      */
     readonly previewUrl?: string;
     /** The underlying file, when the attachment came from one. */

@@ -113,7 +113,7 @@ import { useSessionChanges } from './changes';
 import { DeveloperPanel } from './developer';
 import { TRAFFIC_LIMIT, createTrafficReader } from './traffic';
 import { EXTENSION, messenger } from './messenger';
-import { attachmentFile, toContentBlocks } from './prompt';
+import { toContentBlocks, type PickedData } from './prompt';
 import { commandSource, mentionSource } from './sources';
 
 const STATE_BADGES = {
@@ -216,9 +216,17 @@ export function App() {
         [],
     );
 
-    const { attachments, add, remove, clear, isDraggingOver, dropProps } = useAttachments({
+    const {
+        attachments,
+        add,
+        attach: attachPicked,
+        remove,
+        clear,
+        isDraggingOver,
+        dropProps,
+    } = useAttachments({
         accept: acceptAttachment,
-        onReject: (file, reason) => setNote(`${file.name}: ${reason}`),
+        onReject: (item, reason) => setNote(`${item.name}: ${reason}`),
         max: 8,
     });
 
@@ -428,12 +436,19 @@ export function App() {
             PickAttachments,
             EXTENSION,
         );
-        add(
-            picked.map(({ name, text, mimeType, uri }) =>
-                attachmentFile(name, text, mimeType, uri),
-            ),
-        );
-    }, [add]);
+        // `accept` judges only pasted and dropped files, so the size limit is
+        // applied to picked ones here.
+        const fitting = picked.flatMap(({ name, text, mimeType, uri }) => {
+            const size = new TextEncoder().encode(text).length;
+            if (size > MAX_ATTACHMENT) {
+                setNote(`${name}: Larger than 500 KB.`);
+                return [];
+            }
+            const data: PickedData = { uri, text };
+            return [{ kind: 'text' as const, name, mimeType, size, data }];
+        });
+        attachPicked(fitting);
+    }, [attachPicked]);
 
     const renderers = useMemo(
         () =>

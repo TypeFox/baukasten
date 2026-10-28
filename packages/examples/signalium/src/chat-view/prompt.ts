@@ -15,14 +15,17 @@ import { ExpandPrompt, type ExpandPromptParams, type Mention } from '../protocol
 import { EXTENSION, messenger } from './messenger';
 import { isSignaliumCommand } from './sources';
 
-/** Where an attached file came from, when the extension picked it. */
-const origins = new WeakMap<File, string>();
+/** What a file picked in VS Code carries as its attachment's `data`. */
+export interface PickedData {
+    readonly uri: string;
+    readonly text: string;
+}
 
-/** A file the extension read, as an attachment `useAttachments` can hold. */
-export function attachmentFile(name: string, text: string, mimeType: string, uri: string): File {
-    const file = new File([text], name, { type: mimeType });
-    origins.set(file, uri);
-    return file;
+function pickedData(attachment: PromptAttachment): PickedData | undefined {
+    const data = attachment.data as Partial<PickedData> | undefined;
+    return typeof data?.uri === 'string' && typeof data.text === 'string'
+        ? { uri: data.uri, text: data.text }
+        : undefined;
 }
 
 export async function toContentBlocks(
@@ -49,16 +52,21 @@ export async function toContentBlocks(
         blocks.push({ ...(mention.data as Mention).block } as ContentBlock);
     }
     for (const attachment of attachments) {
-        if (!attachment.file) continue;
+        // Picked in VS Code: the extension already read it and knows its URI.
+        // Pasted or dropped: only the file itself, under a URI of our own.
+        const picked = pickedData(attachment);
+        const resource = picked
+            ? picked
+            : attachment.file
+              ? {
+                    uri: `attachment:///${encodeURIComponent(attachment.name)}`,
+                    text: await attachment.file.text(),
+                }
+              : undefined;
+        if (!resource) continue;
         blocks.push({
             type: 'resource',
-            resource: {
-                uri:
-                    origins.get(attachment.file) ??
-                    `attachment:///${encodeURIComponent(attachment.name)}`,
-                mimeType: attachment.mimeType || 'text/plain',
-                text: await attachment.file.text(),
-            },
+            resource: { ...resource, mimeType: attachment.mimeType || 'text/plain' },
         });
     }
     return blocks;
