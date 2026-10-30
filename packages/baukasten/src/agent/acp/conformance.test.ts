@@ -82,7 +82,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 
 import { TOOL_KINDS, type KnownToolKind } from '../types';
-import { acpPermissionOutcome } from './map';
+import { acpPermissionOutcome, toSessionChanges } from './map';
 import type {
     AcpAvailableCommand,
     AcpAvailableCommandsUpdate,
@@ -178,6 +178,11 @@ export const _receivesCost: AcpCost = {} as Cost;
 export const _receivesCommand: AcpAvailableCommand = {} as AvailableCommand;
 export const _receivesPermissionOption: AcpPermissionOption = {} as PermissionOption;
 export const _receivesPermissionRequest: AcpRequestPermission = {} as RequestPermissionRequest;
+
+// A permission request's tool call carries no `sessionUpdate`, and its diffs
+// are what a host shows for review before allowing the call.
+export const _permissionCallHasChanges = (request: RequestPermissionRequest) =>
+    toSessionChanges(request.toolCall);
 
 export const _receivesFormElicitation: AcpFormElicitation = {} as Variant<
     CreateElicitationRequest,
@@ -334,7 +339,7 @@ export const CONTENT_BLOCKS: Record<ContentBlock['type'], Handling> = {
  * and `content` is what the user should see of a call's result.
  */
 export const TOOL_CALL_CONTENT: Record<ToolCallContent['type'], Handling> = {
-    diff: mapped('toSessionChanges → SessionChange[]'),
+    diff: mapped('toSessionChanges → SessionChange[], also on a request_permission toolCall'),
     content: mapped('toToolOutput → ToolInvocation.output, and the error text on failure'),
     terminal: ignored(
         'An embedded live terminal, by id. Needs the terminal/* client methods ' +

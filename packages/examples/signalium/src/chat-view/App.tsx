@@ -63,6 +63,7 @@ import {
     toCommandItems,
     toInputRequest,
     toPermissionResponse,
+    toSessionChanges,
     toTranscriptAction,
     toUsageReadout,
 } from 'baukasten-ui/agent/acp';
@@ -264,15 +265,8 @@ export function App() {
             ({ requestId, request }) => {
                 const mapped = toApprovalRequest(request, requestId, { serverId: agentId.current });
                 const approval = { ...mapped, toolName: mapped.toolName ?? toolNameOf(request) };
-                // toSessionChanges wants a session update; a permission's call is the bare call.
-                const diff = request.toolCall.content?.find((content) => content.type === 'diff');
-                if (diff?.type === 'diff') {
-                    diffs.current.set(requestId, {
-                        path: diff.path,
-                        original: diff.oldText ?? '',
-                        modified: diff.newText,
-                    });
-                }
+                const [diff] = toSessionChanges(request.toolCall);
+                if (diff) diffs.current.set(requestId, diff);
                 dispatch({ type: 'agent/approval', request: approval });
 
                 // Already answered "always" for this tool in this session.

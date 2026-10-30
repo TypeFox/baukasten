@@ -24,7 +24,7 @@ import {
     toUsageReadout,
 } from './map';
 import { isAcpAvailableCommands, isAcpDiff } from './protocol';
-import type { AcpSessionUpdate } from './protocol';
+import type { AcpRequestPermission, AcpSessionUpdate } from './protocol';
 
 /**
  * The point of these tests is narrower than it looks.
@@ -627,6 +627,29 @@ describe('file changes', () => {
         // Every line added, which is the truthful rendering.
         expect(change.original).toBe('');
         expect(change.modified).toBe('hello');
+    });
+
+    it("reads diffs off a permission request's bare tool call", () => {
+        // A permission request carries the call it would run, without the
+        // `sessionUpdate` tag, so a host can review the edit before allowing it.
+        const request: AcpRequestPermission = {
+            sessionId: 's1',
+            toolCall: {
+                toolCallId: 'c1',
+                title: 'Write two files',
+                kind: 'edit',
+                content: [
+                    { type: 'diff', path: 'src/a.ts', oldText: 'a', newText: 'b' },
+                    { type: 'diff', path: 'src/new.ts', oldText: null, newText: 'hello' },
+                ],
+            },
+            options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
+        };
+
+        expect(toSessionChanges(request.toolCall)).toEqual([
+            { path: 'src/a.ts', original: 'a', modified: 'b' },
+            { path: 'src/new.ts', original: '', modified: 'hello' },
+        ]);
     });
 
     it('is empty for a call that changed no files', () => {

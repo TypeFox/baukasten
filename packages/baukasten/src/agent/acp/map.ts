@@ -493,11 +493,19 @@ export function elicitationToolCall(request: AcpElicitation): string | undefined
  * channel. `oldText` is null for a file being created, which becomes an empty
  * original: a diff against nothing is every line added, which is the truthful
  * rendering.
+ *
+ * It reads any tool call: a `tool_call` or `tool_call_update` session update,
+ * or the bare `toolCall` of a `session/request_permission`, which has no
+ * `sessionUpdate` tag. The last is how a host shows a permission's edit as a
+ * `DiffReview` before allowing it.
  */
 export function toSessionChanges(
-    update: AcpToolCallUpdate | AcpToolCallProgressUpdate,
+    // The session updates are listed beside the bare call they extend so that
+    // an object literal tagged with `sessionUpdate` still passes the excess
+    // property check.
+    toolCall: AcpToolCallFields | AcpToolCallUpdate | AcpToolCallProgressUpdate,
 ): readonly SessionChange[] {
-    return (update.content ?? []).filter(isAcpDiff).map((diff) => ({
+    return (toolCall.content ?? []).filter(isAcpDiff).map((diff) => ({
         path: diff.path,
         original: diff.oldText ?? '',
         modified: diff.newText,
