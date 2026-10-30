@@ -76,8 +76,31 @@ export const serverIcon = style({
     objectFit: 'contain',
 });
 
+/**
+ * Wraps the header in its tooltip without changing the header's layout: the
+ * wrapper fills the card's width and may shrink below its content, so the
+ * header inside it still ellipsises instead of overflowing the card.
+ */
+export const headerTooltip = style({
+    display: 'flex',
+    minWidth: 0,
+});
+
+/**
+ * The call's title.
+ *
+ * A short title such as "Read" keeps its full width. A long one, as when a
+ * source puts a whole shell command in the title, shrinks and ellipsises, but
+ * never takes more than half the header, so the target, the elapsed readout
+ * and the chevron still fit in a narrow panel.
+ */
 export const label = style({
-    flexShrink: 0,
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '50%',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
     fontSize: 'var(--bk-font-size-xs)',
     fontWeight: 'var(--bk-font-weight-semibold)',
 });
@@ -100,6 +123,13 @@ export const target = style({
     fontFamily: 'var(--bk-font-family-mono)',
     fontSize: 'var(--bk-font-size-xs)',
     color: 'var(--bk-color-foreground-muted)',
+});
+
+/** The full target, in the header's tooltip. Wraps anywhere, as paths have few spaces. */
+export const tooltipTarget = style({
+    fontFamily: 'var(--bk-font-family-mono)',
+    fontSize: 'var(--bk-font-size-xs)',
+    overflowWrap: 'anywhere',
 });
 
 /** Last line of output, shown while the call is still running. */

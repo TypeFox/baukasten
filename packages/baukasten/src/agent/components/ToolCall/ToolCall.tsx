@@ -5,6 +5,7 @@ import { Icon } from '../../../components/Icon';
 import type { CodiconName } from '../../../components/Icon';
 import { Spinner } from '../../../components/Spinner';
 import { ProgressBar } from '../../../components/ProgressBar';
+import { Tooltip } from '../../../components/Tooltip';
 import type { ToolEntry, ToolInvocation, ToolStatus } from '../../types';
 import { visuallyHidden } from '../../a11y.css';
 import { formatElapsed, useElapsed } from './useElapsed';
@@ -29,6 +30,13 @@ const KIND_ICONS: Record<string, CodiconName> = {
     switch_mode: 'settings',
     other: 'circle-filled',
 };
+
+/**
+ * How long the pointer rests on a header before its target is shown. Short
+ * enough to feel responsive, long enough that moving across a transcript does
+ * not flash a tooltip on every row.
+ */
+const TOOLTIP_DELAY_MS = 400;
 
 /** Status in words, for the accessible name. */
 const STATUS_TEXT: Record<string, string> = {
@@ -169,38 +177,53 @@ export const ToolCall: React.FC<ToolCallProps> = ({
             data-status={tool.status}
             {...props}
         >
-            <button
-                type="button"
-                className={styles.header}
-                onClick={expandable ? toggleExpanded : undefined}
-                disabled={!expandable}
-                aria-expanded={expandable ? expanded : undefined}
+            {/*
+             * The target is truncated in a narrow panel, so the whole of it is
+             * offered on hover and on keyboard focus. The tooltip wraps the
+             * whole header because the target span inside the button cannot
+             * take focus itself. It is there even without a target, so a
+             * target that arrives mid-call does not remount the button and
+             * drop its focus; with nothing to say it stays closed.
+             */}
+            <Tooltip
+                content={
+                    tool.target ? <span className={styles.tooltipTarget}>{tool.target}</span> : null
+                }
+                placement="bottom-start"
+                delay={TOOLTIP_DELAY_MS}
+                className={styles.headerTooltip}
             >
-                <span className={styles.statusSlot}>
-                    <StatusIcon status={tool.status} />
-                </span>
-
-                <KindIcon tool={tool} />
-                <span className={styles.label}>{tool.title}</span>
-
-                {showTail ? (
-                    <span className={styles.tail}>{tail}</span>
-                ) : tool.target ? (
-                    <span className={styles.target} title={tool.target}>
-                        {tool.target}
+                <button
+                    type="button"
+                    className={styles.header}
+                    onClick={expandable ? toggleExpanded : undefined}
+                    disabled={!expandable}
+                    aria-expanded={expandable ? expanded : undefined}
+                >
+                    <span className={styles.statusSlot}>
+                        <StatusIcon status={tool.status} />
                     </span>
-                ) : (
-                    <span className={styles.spacer} />
-                )}
 
-                {elapsed !== null && (
-                    <span className={styles.elapsed}>{formatElapsed(elapsed)}</span>
-                )}
+                    <KindIcon tool={tool} />
+                    <span className={styles.label}>{tool.title}</span>
 
-                {expandable && (
-                    <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size="xs" />
-                )}
-            </button>
+                    {showTail ? (
+                        <span className={styles.tail}>{tail}</span>
+                    ) : tool.target ? (
+                        <span className={styles.target}>{tool.target}</span>
+                    ) : (
+                        <span className={styles.spacer} />
+                    )}
+
+                    {elapsed !== null && (
+                        <span className={styles.elapsed}>{formatElapsed(elapsed)}</span>
+                    )}
+
+                    {expandable && (
+                        <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size="xs" />
+                    )}
+                </button>
+            </Tooltip>
 
             {running && tool.progress && tool.progress.total ? (
                 <div className={styles.progress}>

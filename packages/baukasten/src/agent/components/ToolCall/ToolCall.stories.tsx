@@ -261,23 +261,58 @@ export const Blocked: Story = {
 export const InANarrowPanel: Story = {
     args: { entry: entry({}) },
     render: () => (
-        <div style={{ width: 300, border: '1px dashed var(--bk-color-border)' }}>
+        <div
+            style={{
+                width: 300,
+                border: 'var(--bk-border-width-1) dashed var(--bk-color-border)',
+            }}
+        >
             <div style={{ padding: 'var(--bk-spacing-2)' }}>
-                <ToolCall
-                    entry={entry({
-                        status: 'running',
-                        title: 'Read',
-                        target: 'src/services/telemetry/collectors/uploader.ts',
-                    })}
-                    elapsedAfterMs={0}
-                />
+                <Row>
+                    <ToolCall
+                        entry={entry({
+                            correlationId: 'n1',
+                            status: 'running',
+                            title: 'Read',
+                            target: 'src/services/telemetry/collectors/uploader.ts',
+                        })}
+                        elapsedAfterMs={0}
+                    />
+                    <ToolCall
+                        entry={entry({
+                            correlationId: 'n2',
+                            kind: 'edit',
+                            title: 'Edit',
+                            target: '/Users/someone/code/project/packages/app/src/services/telemetry/uploader.ts',
+                            output: [{ type: 'text', text: 'Applied 1 edit.' }],
+                        })}
+                    />
+                    <ToolCall
+                        entry={entry({
+                            correlationId: 'n3',
+                            kind: 'execute',
+                            status: 'running',
+                            title: 'Run npm test -- --watch=false --reporter=verbose telemetry',
+                            target: '/Users/someone/code/project/packages/app',
+                        })}
+                        elapsedAfterMs={0}
+                    />
+                    <ToolCall
+                        entry={entry({
+                            correlationId: 'n4',
+                            kind: 'search',
+                            title: 'Search',
+                            target: 'a.ts',
+                        })}
+                    />
+                </Row>
             </div>
         </div>
     ),
     parameters: {
         docs: {
             description: {
-                story: 'At 300px the path truncates from the left, because the tail of a path is the informative half — every row in a run shares the same prefix.',
+                story: 'At 300px a long path truncates from the left, because the tail of a path is the informative half: every row in a run shares the same prefix. A long title, such as a whole shell command, shrinks and ellipsises too, but never past half the header, so the target, the elapsed time and the chevron stay inside the card. Hover over a header, or focus it with the keyboard, to see the full target.',
             },
         },
     },

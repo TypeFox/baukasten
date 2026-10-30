@@ -15,6 +15,7 @@ import {
     useTransitionStatus,
     type Placement,
 } from '@floating-ui/react';
+import clsx from 'clsx';
 import React, { useRef, useState } from 'react';
 import { usePortalRoot } from '../../context';
 import * as styles from './Tooltip.css';
@@ -59,7 +60,9 @@ export interface TooltipProps {
     children: React.ReactNode;
 
     /**
-     * Content to display in the tooltip
+     * Content to display in the tooltip. With none (`null`, `undefined`,
+     * `false` or an empty string) the tooltip stays closed, so a trigger can
+     * stay wrapped while it has nothing to say.
      */
     content: React.ReactNode;
 
@@ -92,6 +95,15 @@ export interface TooltipProps {
      * @default 0
      */
     delay?: number;
+
+    /**
+     * Extra class for the element that wraps the trigger.
+     *
+     * The wrapper is `inline-block` so it shrink-wraps its trigger. A trigger
+     * that has to fill or shrink with its container, such as a full-width row
+     * in a flex column, needs the wrapper to take part in that layout too.
+     */
+    className?: string;
 }
 
 /**
@@ -155,6 +167,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
     showArrow = true,
     maxWidth = DEFAULT_MAX_WIDTH,
     delay = 0,
+    className,
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const arrowRef = useRef(null);
@@ -163,8 +176,11 @@ export const Tooltip: React.FC<TooltipProps> = ({
     const floatingPlacement: Placement = placement as Placement;
 
     // Floating UI setup
+    const hasContent =
+        content !== null && content !== undefined && content !== false && content !== '';
+
     const { refs, floatingStyles, context } = useFloating({
-        open: isOpen,
+        open: isOpen && hasContent,
         onOpenChange: setIsOpen,
         placement: floatingPlacement,
         whileElementsMounted: autoUpdate,
@@ -207,7 +223,11 @@ export const Tooltip: React.FC<TooltipProps> = ({
 
     return (
         <>
-            <div ref={refs.setReference} className={styles.triggerWrapper} {...getReferenceProps()}>
+            <div
+                ref={refs.setReference}
+                className={clsx(styles.triggerWrapper, className)}
+                {...getReferenceProps()}
+            >
                 {children}
             </div>
 

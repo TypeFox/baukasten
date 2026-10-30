@@ -19,6 +19,9 @@ function entry(tool: Partial<ToolInvocation> = {}, rest: Partial<ToolEntry> = {}
     };
 }
 
+const LONG_TARGET =
+    '/Users/someone/code/baukasten/packages/baukasten/src/agent/components/ToolCall/ToolCall.tsx';
+
 describe('status', () => {
     it('distinguishes all four statuses, not just running and done', () => {
         for (const status of ['pending', 'running', 'completed', 'failed'] as const) {
@@ -28,10 +31,41 @@ describe('status', () => {
         }
     });
 
-    it('shows the target, with the full value available on hover', () => {
+    it('shows the target in the header', () => {
         render(<ToolCall entry={entry({ target: 'src/services/telemetry/uploader.ts' })} />);
-        const target = screen.getByTitle('src/services/telemetry/uploader.ts');
-        expect(target).toBeInTheDocument();
+        expect(screen.getByRole('button')).toHaveTextContent('src/services/telemetry/uploader.ts');
+    });
+
+    it('shows the full target in a tooltip when the header takes keyboard focus', async () => {
+        render(<ToolCall entry={entry({ target: LONG_TARGET })}>body</ToolCall>);
+
+        await act(async () => {
+            fireEvent.focus(screen.getByRole('button'));
+        });
+
+        expect(screen.getByRole('tooltip')).toHaveTextContent(LONG_TARGET);
+    });
+
+    it('shows the full target in a tooltip on hover, even when the card cannot expand', async () => {
+        render(<ToolCall entry={entry({ target: LONG_TARGET })} />);
+        const header = screen.getByRole('button');
+        expect(header).toBeDisabled();
+
+        fireEvent.mouseEnter(header.parentElement!);
+
+        // Hover opens after a short delay, so a pointer crossing a transcript
+        // does not flash a tooltip on every row.
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(LONG_TARGET);
+    });
+
+    it('offers no tooltip for a call without a target', async () => {
+        render(<ToolCall entry={entry()}>body</ToolCall>);
+
+        await act(async () => {
+            fireEvent.focus(screen.getByRole('button'));
+        });
+
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     });
 
     it('prefers a server-supplied icon over the local kind mapping', () => {
@@ -156,7 +190,7 @@ describe('long-running calls', () => {
         );
 
         expect(screen.queryByText('stale line')).not.toBeInTheDocument();
-        expect(screen.getByTitle('a.ts')).toBeInTheDocument();
+        expect(screen.getByText('a.ts')).toBeInTheDocument();
     });
 
     it('renders a determinate bar when progress has a total', () => {
