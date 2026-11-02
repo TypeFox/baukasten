@@ -109,6 +109,16 @@ export interface ToolCallProps extends Omit<React.HTMLAttributes<HTMLDivElement>
     defaultExpanded?: boolean;
     /** Milliseconds a call must run before the elapsed readout appears. @default 3000 */
     elapsedAfterMs?: number;
+    /**
+     * What answers the call's pending `inputRequests`, typically
+     * `<InputRequired requests={entry.inputRequests} … />`.
+     *
+     * Shown inside the card, under the line saying the call is waiting,
+     * whenever the entry has pending requests, and dropped as soon as it has
+     * none. It does not depend on expansion and does not replace `children`,
+     * because a blocked call must not hide what it is waiting on.
+     */
+    input?: React.ReactNode;
 }
 
 /**
@@ -143,6 +153,7 @@ export const ToolCall: React.FC<ToolCallProps> = ({
     tail,
     defaultExpanded = false,
     elapsedAfterMs = 3000,
+    input,
     className,
     ...props
 }) => {
@@ -153,6 +164,7 @@ export const ToolCall: React.FC<ToolCallProps> = ({
     const [expanded, toggleExpanded] = useExpansion(entry.id, defaultExpanded);
     const { tool, inputRequests } = entry;
     const running = tool.status === 'running';
+    const blocked = Boolean(inputRequests && inputRequests.length > 0);
 
     const elapsed = useElapsed({
         running,
@@ -251,7 +263,7 @@ export const ToolCall: React.FC<ToolCallProps> = ({
                 </div>
             )}
 
-            {inputRequests && inputRequests.length > 0 && (
+            {blocked && (
                 <div className={styles.errorRow({ scope: 'execution' })}>
                     <Icon name="question" size="xs" />
                     <span className={styles.errorText}>
@@ -259,6 +271,8 @@ export const ToolCall: React.FC<ToolCallProps> = ({
                     </span>
                 </div>
             )}
+
+            {blocked && input ? <div className={styles.input}>{input}</div> : null}
 
             {expandable && expanded && <div className={styles.body}>{body}</div>}
         </div>

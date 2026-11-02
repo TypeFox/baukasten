@@ -164,6 +164,12 @@ export const body = style({
     minWidth: 0,
 });
 
+/** The form a blocked call is waiting on, directly under the waiting line. */
+export const input = style({
+    padding: '0 var(--bk-padding-sm) var(--bk-padding-sm)',
+    minWidth: 0,
+});
+
 export const errorRow = recipe({
     base: {
         display: 'flex',

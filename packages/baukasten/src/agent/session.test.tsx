@@ -357,31 +357,26 @@ function BlockedCall({ handle, completed }: { handle: Handle; completed: InputRe
         handle.dispatch = dispatch;
     }, [handle, dispatch]);
 
+    // The form goes in the card's input slot, as an application wires it.
     const renderers = useMemo(
         () =>
-            mergeRenderers(defaultRenderers(), {
-                tool: ({ entry }) => (
-                    <>
-                        <ToolCall entry={entry} />
-                        {entry.inputRequests && entry.inputRequests.length > 0 && (
-                            <InputRequired
-                                requests={entry.inputRequests}
-                                onComplete={(responses) => {
-                                    completed.push([...responses]);
-                                    // The retry. Recording alone would not be a
-                                    // fair test: the render-phase report is only
-                                    // a violation because `onComplete` updates
-                                    // another component, which is what every
-                                    // real handler does.
-                                    dispatch({
-                                        type: 'agent/tool-update',
-                                        correlationId: entry.tool.correlationId,
-                                        patch: { status: 'running' },
-                                    });
-                                }}
-                            />
-                        )}
-                    </>
+            defaultRenderers({
+                toolInput: (entry) => (
+                    <InputRequired
+                        requests={entry.inputRequests!}
+                        onComplete={(responses) => {
+                            completed.push([...responses]);
+                            // The retry. Recording alone would not be a fair
+                            // test: the render-phase report is only a violation
+                            // because `onComplete` updates another component,
+                            // which is what every real handler does.
+                            dispatch({
+                                type: 'agent/tool-update',
+                                correlationId: entry.tool.correlationId,
+                                patch: { status: 'running' },
+                            });
+                        }}
+                    />
                 ),
             }),
         [completed, dispatch],
@@ -428,6 +423,27 @@ describe('a call that blocks for input twice', () => {
         ask('Which directory should I clean?');
         answer('dist');
     }
+
+    it('asks inside the call it blocks rather than beside it', () => {
+        send(blocked);
+        ask('Which directory should I clean?');
+
+        const question = screen.getByText('Which directory should I clean?');
+        const card = question.closest('[data-status]');
+        expect(card).not.toBeNull();
+        expect(card).toHaveAttribute('data-status', 'running');
+        expect(card).toHaveTextContent('Clean');
+        expect(document.querySelectorAll('[data-status]')).toHaveLength(1);
+    });
+
+    it('takes the form away once the call is resolved', () => {
+        send(blocked);
+        ask('Which directory should I clean?');
+        send({ type: 'agent/input-resolved', correlationId: 'call-1', responses: [] });
+
+        expect(screen.queryByText('Which directory should I clean?')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
+    });
 
     it('reports the first round without updating a component mid-render', () => {
         firstRound();

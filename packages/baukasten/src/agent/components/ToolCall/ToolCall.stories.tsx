@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
+import { Button } from '../../../components/Button';
 import { Code } from '../../../components/Typography';
-import { TOOL_KINDS, type ToolEntry, type ToolInvocation } from '../../types';
+import { TOOL_KINDS, type InputRequest, type ToolEntry, type ToolInvocation } from '../../types';
+import { InputRequired } from '../InputRequired';
 import { ToolCall } from './ToolCall';
 
 function entry(tool: Partial<ToolInvocation>, rest: Partial<ToolEntry> = {}): ToolEntry {
@@ -46,6 +49,11 @@ const meta = {
             control: 'boolean',
             description: 'Whether the body starts open',
             table: { defaultValue: { summary: 'false' } },
+        },
+        input: {
+            control: false,
+            description:
+                'What answers the pending input requests, shown inside the card while any are pending',
         },
         elapsedAfterMs: {
             control: 'number',
@@ -250,6 +258,76 @@ export const Blocked: Story = {
         docs: {
             description: {
                 story: 'A blocked call says so. Left looking merely slow, it is indistinguishable from one that has hung.',
+            },
+        },
+    },
+};
+
+// Held at module level so the array keeps its identity across renders, as a
+// reducer's would. InputRequired reads a new array as a new round of questions.
+const RETRY_REQUESTS: readonly InputRequest[] = [
+    {
+        key: 'attempts',
+        kind: 'form',
+        message: 'How many retry attempts?',
+        schema: {
+            type: 'object',
+            properties: { attempts: { type: 'integer', title: 'Attempts', minimum: 1 } },
+            required: ['attempts'],
+        },
+    },
+];
+
+function BlockedWithFormDemo() {
+    const [answered, setAnswered] = useState<string | null>(null);
+    const blockedEntry = entry(
+        {
+            status: 'running',
+            kind: 'edit',
+            title: 'Edit',
+            target: 'src/uploader.ts',
+            output: [{ type: 'text', text: 'Reading src/uploader.ts…' }],
+        },
+        { inputRequests: answered === null ? RETRY_REQUESTS : undefined },
+    );
+
+    return (
+        <Row>
+            <ToolCall
+                entry={blockedEntry}
+                input={
+                    <InputRequired
+                        requests={RETRY_REQUESTS}
+                        orientation="vertical"
+                        onComplete={(responses) =>
+                            setAnswered(JSON.stringify(responses[0]?.content ?? null))
+                        }
+                        onCancel={() => setAnswered('cancelled')}
+                    />
+                }
+            />
+            {answered !== null && (
+                <div style={{ display: 'flex', gap: 'var(--bk-gap-sm)', alignItems: 'center' }}>
+                    <Code>{answered}</Code>
+                    <Button size="sm" variant="secondary" onClick={() => setAnswered(null)}>
+                        Ask again
+                    </Button>
+                </div>
+            )}
+        </Row>
+    );
+}
+
+/**
+ * A blocked call showing the form it waits on.
+ */
+export const BlockedWithForm: Story = {
+    args: { entry: entry({}) },
+    render: () => <BlockedWithFormDemo />,
+    parameters: {
+        docs: {
+            description: {
+                story: 'Pass the form in `input` and it sits inside the card, under the waiting line, without the card having to be expanded and without replacing the output. It goes away as soon as the entry has no pending requests. With `defaultRenderers`, supply it through the `toolInput` option.',
             },
         },
     },

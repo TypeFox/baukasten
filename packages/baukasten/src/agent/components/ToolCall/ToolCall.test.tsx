@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ToolEntry, ToolInvocation } from '../../types';
+import type { InputRequest, ToolEntry, ToolInvocation } from '../../types';
+import { InputRequired } from '../InputRequired';
 import { ToolCall } from './ToolCall';
 import { formatElapsed } from './useElapsed';
 
@@ -274,5 +275,50 @@ describe('blocked calls', () => {
         );
 
         expect(screen.getByText(/waiting for input/i)).toBeInTheDocument();
+    });
+
+    const branchRequest: InputRequest = {
+        key: 'branch',
+        kind: 'form',
+        message: 'Which branch?',
+        schema: { type: 'object', properties: { branch: { type: 'string', title: 'Branch' } } },
+    };
+
+    it('shows the form it is waiting on inside the card, without expanding it', () => {
+        const blocked = entry(
+            { status: 'running', output: [{ type: 'text', text: 'partial output' }] },
+            { inputRequests: [branchRequest] },
+        );
+        const { container } = render(
+            <ToolCall
+                entry={blocked}
+                input={<InputRequired requests={blocked.inputRequests!} />}
+            />,
+        );
+        const card = container.firstElementChild!;
+
+        expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument();
+        expect(card).toContainElement(screen.getByText('Which branch?'));
+        expect(card).toContainElement(screen.getByRole('button', { name: 'Submit' }));
+        expect(screen.getByText(/waiting for input/i)).toBeInTheDocument();
+
+        // The form is beside the output, not in place of it.
+        fireEvent.click(screen.getByRole('button', { expanded: false }));
+        expect(screen.getByText('partial output')).toBeInTheDocument();
+        expect(screen.getByText('Which branch?')).toBeInTheDocument();
+    });
+
+    it('drops the form once nothing is pending', () => {
+        const blocked = entry({ status: 'running' }, { inputRequests: [branchRequest] });
+        const input = <InputRequired requests={blocked.inputRequests!} />;
+        const { rerender } = render(<ToolCall entry={blocked} input={input} />);
+        expect(screen.getByText('Which branch?')).toBeInTheDocument();
+
+        rerender(<ToolCall entry={{ ...blocked, inputRequests: undefined }} input={input} />);
+        expect(screen.queryByText('Which branch?')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
+
+        rerender(<ToolCall entry={{ ...blocked, inputRequests: [] }} input={input} />);
+        expect(screen.queryByText('Which branch?')).not.toBeInTheDocument();
     });
 });
