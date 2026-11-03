@@ -24,6 +24,7 @@ export { useTranscript } from './useTranscript';
 export type { UseTranscriptReturn } from './useTranscript';
 
 export {
+    commandToText,
     isPromptEmpty,
     normalizePrompt,
     promptCommand,
@@ -32,6 +33,7 @@ export {
     promptToText,
     textToPrompt,
 } from './prompt';
+export type { CommandToTextOptions, PromptToTextOptions } from './prompt';
 
 export { commandTrigger, detectTrigger, mentionTrigger } from './triggers';
 export type {

@@ -441,6 +441,25 @@ describe('useTranscript', () => {
         expect((result.current.entries[0] as { text: string }).text).toBe('compare a.ts');
     });
 
+    it('keeps a command and its argument values in the derived display string', () => {
+        const { result } = renderHook(() => useTranscript());
+
+        act(() => {
+            result.current.sendUserMessage([
+                {
+                    type: 'command',
+                    name: 'review',
+                    label: 'Review',
+                    arguments: { path: 'src/a.ts', depth: '2' },
+                },
+            ]);
+        });
+
+        expect((result.current.entries[0] as { text: string }).text).toBe(
+            '/review path=src/a.ts depth=2',
+        );
+    });
+
     it('resets', () => {
         const { result } = renderHook(() => useTranscript());
 

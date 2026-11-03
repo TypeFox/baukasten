@@ -5,23 +5,8 @@ import {
     type TranscriptAction,
     type TranscriptState,
 } from './transcript';
+import { promptToText } from './prompt';
 import type { PromptValue, TranscriptEntry } from './types';
-
-/**
- * Provisional flattening of a {@link PromptValue} to a display string.
- *
- * Deliberately minimal and deliberately private. Real serialisation — to
- * protocol content blocks, and back again — belongs with the prompt editor,
- * which is the thing that knows what a pinned token should become on the wire.
- * This exists only so a caller can send a message without being forced to
- * supply a display string it does not care about.
- */
-function flattenPrompt(value: PromptValue): string {
-    return value
-        .map((node) => (node.type === 'text' ? node.text : node.label))
-        .join('')
-        .trim();
-}
 
 export interface UseTranscriptReturn {
     /** The folded, render-ready list. */
@@ -37,6 +22,10 @@ export interface UseTranscriptReturn {
      * be swallowed while a request is in flight. Settle it with
      * {@link UseTranscriptReturn.markSent} or
      * {@link UseTranscriptReturn.markFailed}.
+     *
+     * `text` is what the transcript shows; it defaults to
+     * {@link promptToText} of the value, so a command reads back as
+     * `/name key=value`.
      */
     readonly sendUserMessage: (value: PromptValue, text?: string) => string;
     readonly markSent: (id: string) => void;
@@ -88,7 +77,7 @@ export function useTranscript(): UseTranscriptReturn {
 
     const sendUserMessage = useCallback((value: PromptValue, text?: string) => {
         const id = `u:${nextUserId.current++}`;
-        dispatch({ type: 'user/send', id, value, text: text ?? flattenPrompt(value) });
+        dispatch({ type: 'user/send', id, value, text: text ?? promptToText(value).trim() });
         return id;
     }, []);
 

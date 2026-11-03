@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    commandToText,
     isPromptEmpty,
     normalizePrompt,
     promptCommand,
@@ -9,7 +10,13 @@ import {
     textToPrompt,
 } from './prompt';
 import { commandTrigger, detectTrigger, mentionTrigger, type Trigger } from './triggers';
-import type { CommandSource, MentionSource, PromptValue } from './types';
+import type {
+    CommandArgument,
+    CommandSource,
+    MentionSource,
+    PromptCommandNode,
+    PromptValue,
+} from './types';
 
 const noSource = {
     search: async () => ({ items: [] }),
@@ -33,6 +40,76 @@ describe('promptToText', () => {
         expect(
             promptToText([{ type: 'command', name: 'review', label: 'Review', arguments: {} }]),
         ).toBe('/review');
+    });
+
+    it("writes a command's argument values as name=value pairs", () => {
+        expect(
+            promptToText([
+                {
+                    type: 'command',
+                    name: 'review',
+                    label: 'Review',
+                    arguments: { path: 'src/a.ts', depth: '2' },
+                },
+            ]),
+        ).toBe('/review path=src/a.ts depth=2');
+    });
+
+    it('leaves the free text after an argument-less command alone', () => {
+        // The shape an ACP command takes: no named arguments, its input is
+        // the text that follows.
+        expect(
+            promptToText([
+                { type: 'command', name: 'plan', label: 'Plan', arguments: {} },
+                { type: 'text', text: ' fix the tests' },
+            ]),
+        ).toBe('/plan fix the tests');
+    });
+
+    it('can omit argument values', () => {
+        expect(
+            promptToText(
+                [{ type: 'command', name: 'review', label: 'Review', arguments: { path: 'a' } }],
+                { commands: { arguments: 'omit' } },
+            ),
+        ).toBe('/review');
+    });
+});
+
+describe('commandToText', () => {
+    const node = (args: Record<string, string>): PromptCommandNode => ({
+        type: 'command',
+        name: 'review',
+        label: 'Review',
+        arguments: args,
+    });
+
+    const declared: CommandArgument[] = [{ name: 'path' }, { name: 'depth' }];
+
+    it('writes values in declared order, whatever order they were filled in', () => {
+        expect(
+            commandToText(node({ depth: '2', extra: 'x', path: 'a.ts' }), { order: declared }),
+        ).toBe('/review path=a.ts depth=2 extra=x');
+    });
+
+    it('follows the record order without declarations', () => {
+        expect(commandToText(node({ depth: '2', path: 'a.ts' }))).toBe('/review depth=2 path=a.ts');
+    });
+
+    it('skips empty and blank values', () => {
+        expect(commandToText(node({ path: '', depth: '  ', mode: 'fast' }))).toBe(
+            '/review mode=fast',
+        );
+    });
+
+    it('quotes a value that would not read back as one word', () => {
+        expect(commandToText(node({ path: 'my file.ts', q: 'say "hi"', eq: 'a=b' }))).toBe(
+            '/review path="my file.ts" q="say \\"hi\\"" eq="a=b"',
+        );
+    });
+
+    it("omits the values when asked, giving the command's name alone", () => {
+        expect(commandToText(node({ path: 'a.ts' }), { arguments: 'omit' })).toBe('/review');
     });
 });
 
