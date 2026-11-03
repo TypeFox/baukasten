@@ -13,7 +13,7 @@ import {
 } from 'baukasten-ui/agent';
 import { ExpandPrompt, type ExpandPromptParams, type Mention } from '../protocol/agent.js';
 import { EXTENSION, messenger } from './messenger';
-import { isSignaliumCommand } from './sources';
+import { SIGNALIUM } from './sources';
 
 /** What a file picked in VS Code carries as its attachment's `data`. */
 export interface PickedData {
@@ -34,7 +34,7 @@ export async function toContentBlocks(
 ): Promise<ContentBlock[]> {
     const command = promptCommand(value);
     let text = promptToText(value);
-    if (command && isSignaliumCommand(command.data)) {
+    if (command?.serverId === SIGNALIUM) {
         const rest = promptToText(value.slice(1)).trim();
         const expanded = await messenger.sendRequest<ExpandPromptParams, string>(
             ExpandPrompt,

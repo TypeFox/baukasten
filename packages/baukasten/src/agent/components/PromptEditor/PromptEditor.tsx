@@ -75,6 +75,7 @@ function toNode(item: SourceItem): PromptNode {
             name: item.name,
             label: item.label,
             arguments: {},
+            serverId: item.serverId,
             data: item.data,
         };
     }

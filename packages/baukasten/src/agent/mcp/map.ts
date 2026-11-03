@@ -84,7 +84,7 @@ export function toTemplateMentionItem(
     };
 }
 
-/** A prompt, as a slash command. */
+/** A prompt, as a slash command; the prompt itself rides along as `data`. */
 export function toCommandItem(prompt: McpPrompt, server?: ServerId): CommandItem {
     return {
         name: prompt.name,
@@ -92,6 +92,7 @@ export function toCommandItem(prompt: McpPrompt, server?: ServerId): CommandItem
         description: prompt.description,
         icons: toIcons(prompt.icons),
         serverId: server,
+        data: prompt,
         arguments: prompt.arguments?.map((argument) => ({
             name: argument.name,
             title: argument.title,

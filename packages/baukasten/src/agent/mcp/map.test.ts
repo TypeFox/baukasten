@@ -139,6 +139,16 @@ describe('prompts to commands', () => {
             { name: 'code', description: 'The code to review', required: true },
         ]);
     });
+
+    it('keeps the prompt as data, and the server it came from', () => {
+        const prompt = { name: 'review', title: 'Review', arguments: [{ name: 'path' }] };
+        const server = serverId('signalium');
+
+        const item = toCommandItem(prompt, server);
+
+        expect(item.data).toEqual(prompt);
+        expect(item.serverId).toBe(server);
+    });
 });
 
 describe('tools', () => {

@@ -10,12 +10,13 @@ import {
     textToPrompt,
 } from './prompt';
 import { commandTrigger, detectTrigger, mentionTrigger, type Trigger } from './triggers';
-import type {
-    CommandArgument,
-    CommandSource,
-    MentionSource,
-    PromptCommandNode,
-    PromptValue,
+import {
+    serverId,
+    type CommandArgument,
+    type CommandSource,
+    type MentionSource,
+    type PromptCommandNode,
+    type PromptValue,
 } from './types';
 
 const noSource = {
@@ -169,6 +170,33 @@ describe('promptEquals', () => {
             promptEquals(
                 [{ type: 'command', name: 'review', label: 'review', arguments: {} }],
                 [{ type: 'mention', id: 'review', kind: 'file', label: 'review' }],
+            ),
+        ).toBe(false);
+    });
+
+    it('tells apart two commands of the same name from different servers', () => {
+        const args = {};
+
+        expect(
+            promptEquals(
+                [
+                    {
+                        type: 'command',
+                        name: 'review',
+                        label: 'review',
+                        arguments: args,
+                        serverId: serverId('a'),
+                    },
+                ],
+                [
+                    {
+                        type: 'command',
+                        name: 'review',
+                        label: 'review',
+                        arguments: args,
+                        serverId: serverId('b'),
+                    },
+                ],
             ),
         ).toBe(false);
     });

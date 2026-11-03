@@ -22,14 +22,11 @@ import {
 } from '../protocol/agent.js';
 import { EXTENSION, messenger } from './messenger';
 
-/** Marks a command as one of Signalium's prompts rather than the agent's. */
-export interface SignaliumCommand {
-    readonly signalium: true;
-}
-
-export function isSignaliumCommand(data: unknown): data is SignaliumCommand {
-    return (data as Partial<SignaliumCommand> | undefined)?.signalium === true;
-}
+/**
+ * The Signalium server's id. Its prompts carry it as `serverId`, and so does a
+ * pinned one, which is how it is told apart from the agent's own commands.
+ */
+export const SIGNALIUM = serverId('signalium');
 
 export const mentionSource: MentionSource = {
     async search({ query }) {
@@ -87,16 +84,11 @@ const signaliumPort: McpPort = {
 
 /** The agent's commands and Signalium's prompts, in one `/` menu. */
 export function commandSource(agentCommands: () => readonly CommandItem[]): CommandSource {
-    const prompts = createCommandSource(signaliumPort, { serverId: serverId('signalium') });
+    const prompts = createCommandSource(signaliumPort, { serverId: SIGNALIUM });
     return {
         async search(query) {
             const { items } = await prompts.search(query);
-            // A pinned command keeps only its data, so the mark goes there.
-            const signalium = items.map((item) => ({
-                ...item,
-                group: 'Signalium',
-                data: { signalium: true } satisfies SignaliumCommand,
-            }));
+            const signalium = items.map((item) => ({ ...item, group: 'Signalium' }));
             const agent = agentCommands().map((command) => ({ ...command, group: 'Agent' }));
             const wanted = query.query.toLowerCase();
             return {

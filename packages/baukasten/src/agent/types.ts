@@ -269,6 +269,12 @@ export interface PromptCommandNode {
     readonly name: string;
     readonly label: string;
     readonly arguments: Readonly<Record<string, string>>;
+    /**
+     * The server the command came from, copied from the picked
+     * {@link CommandItem}, so a host that merges several command sources can
+     * tell which one a pinned command belongs to.
+     */
+    readonly serverId?: ServerId;
     readonly data?: unknown;
 }
 

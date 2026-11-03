@@ -2,14 +2,19 @@ import { useState } from 'react';
 import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { commandTrigger, mentionTrigger } from '../../triggers';
-import type { CommandSource, MentionSource, PromptValue } from '../../types';
+import { serverId, type CommandSource, type MentionSource, type PromptValue } from '../../types';
 import { PromptEditor } from './PromptEditor';
 
 const commands: CommandSource = {
     async search({ query }) {
         return {
             items: [
-                { name: 'test', label: 'test', data: { from: 'the host' } },
+                {
+                    name: 'test',
+                    label: 'test',
+                    data: { from: 'the host' },
+                    serverId: serverId('mcp#a'),
+                },
                 { name: 'review', label: 'review' },
             ].filter((item) => item.name.includes(query)),
         };
@@ -212,6 +217,12 @@ describe('deleting a pinned token', () => {
         const { seen } = await pinCommand();
         const command = seen.at(-1)?.find((node) => node.type === 'command');
         expect(command?.data).toEqual({ from: 'the host' });
+    });
+
+    it("keeps the item's serverId on the pinned command", async () => {
+        const { seen } = await pinCommand();
+        const command = seen[seen.length - 1]?.find((node) => node.type === 'command');
+        expect(command?.type === 'command' && command.serverId).toBe(serverId('mcp#a'));
     });
 
     it('arms on the first backspace and removes on the second', async () => {

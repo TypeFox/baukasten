@@ -11,7 +11,6 @@ import {
     ResourcePreview,
     ServerStatus,
     ToolPicker,
-    serverId,
     type ProtocolMessage,
     type ResourceContent,
     type ServerDescriptor,
@@ -26,8 +25,7 @@ import {
     type SetEnabledToolsParams,
 } from '../protocol/agent.js';
 import { EXTENSION, messenger } from './messenger';
-
-const SIGNALIUM = serverId('signalium');
+import { SIGNALIUM } from './sources';
 
 function describeServer(info: ServerInfoResult): ServerDescriptor {
     const overAcp = info.transport?.transport === 'acp';

@@ -184,6 +184,7 @@ function nodeEquals(a: PromptNode, b: PromptNode): boolean {
         b.type === 'command' &&
         a.name === b.name &&
         a.label === b.label &&
+        a.serverId === b.serverId &&
         a.arguments === b.arguments
     );
 }
