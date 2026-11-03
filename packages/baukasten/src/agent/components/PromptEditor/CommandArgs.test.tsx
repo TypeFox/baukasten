@@ -72,6 +72,9 @@ function surfaceOf(): HTMLElement {
  */
 async function pick(query: string): Promise<HTMLElement> {
     const surface = surfaceOf();
+    // Focused, as it is when someone types: where focus goes after the pick
+    // is part of what is being tested.
+    surface.focus();
     surface.textContent = query;
 
     const range = document.createRange();
@@ -292,5 +295,130 @@ describe('argument titles', () => {
         expect(onChange).toHaveBeenCalledWith(
             expect.objectContaining({ arguments: { path: 'a.ts' } }),
         );
+    });
+});
+
+describe("focus moves into a pinned command's arguments", () => {
+    it('focuses the first argument once the command is picked', async () => {
+        render(<Harness />);
+        await pick('/review');
+
+        const field = await screen.findByLabelText('File to review');
+        await waitFor(() => expect(document.activeElement).toBe(field));
+    });
+
+    it('skips an argument that already has a value', async () => {
+        render(
+            <CommandArgs
+                node={{
+                    type: 'command',
+                    name: 'review',
+                    label: 'review',
+                    arguments: { path: 'src/a.ts' },
+                }}
+                args={ALL[0].arguments!}
+                autoFocus
+                onChange={() => {}}
+            />,
+        );
+
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('depth')));
+    });
+
+    it('moves to the next argument on Enter', async () => {
+        render(<Harness />);
+        await pick('/review');
+
+        const first = await screen.findByLabelText('File to review');
+        first.focus();
+        fireEvent.keyDown(first, { key: 'Enter' });
+
+        expect(document.activeElement).toBe(screen.getByLabelText('depth'));
+    });
+
+    it('returns to the editor on Enter in the last argument, keeping the command', async () => {
+        render(<Harness />);
+        const surface = await pick('/review');
+
+        const last = await screen.findByLabelText('depth');
+        last.focus();
+        fireEvent.keyDown(last, { key: 'Enter' });
+
+        expect(document.activeElement).toBe(surface);
+        expect(surface.querySelectorAll('[data-bk-token]')).toHaveLength(1);
+    });
+
+    it('returns to the editor on Tab in the last argument', async () => {
+        render(<Harness />);
+        const surface = await pick('/review');
+
+        const last = await screen.findByLabelText('depth');
+        last.focus();
+        const allowed = fireEvent.keyDown(last, { key: 'Tab' });
+
+        expect(allowed).toBe(false);
+        expect(document.activeElement).toBe(surface);
+    });
+
+    it('leaves the caret after the command, so typing carries on the prompt', async () => {
+        const seen: PromptValue[] = [];
+        render(<Harness onValue={(value) => seen.push(value)} />);
+        const surface = await pick('/review');
+
+        const last = await screen.findByLabelText('depth');
+        last.focus();
+        fireEvent.keyDown(last, { key: 'Enter' });
+        expect(document.activeElement).toBe(surface);
+
+        window.getSelection()!.getRangeAt(0).insertNode(document.createTextNode('now'));
+        fireEvent.input(surface);
+
+        await waitFor(() => {
+            const value = seen[seen.length - 1];
+            expect(promptCommand(value)?.name).toBe('review');
+            expect(value[value.length - 1]).toEqual({ type: 'text', text: ' now' });
+        });
+    });
+
+    it('does not move on while a completion is being chosen', async () => {
+        render(<Harness />);
+        await pick('/review');
+
+        const field = await screen.findByLabelText('File to review');
+        field.focus();
+        fireEvent.change(field, { target: { value: 'src' } });
+        await waitFor(() => expect(document.querySelectorAll('datalist option')).toHaveLength(2));
+
+        // Arrowing through the browser's suggestion list, then Enter to take
+        // one: that Enter belongs to the list.
+        fireEvent.keyDown(field, { key: 'ArrowDown' });
+        fireEvent.keyDown(field, { key: 'Enter' });
+        expect(document.activeElement).toBe(field);
+
+        // Once a suggestion is taken, Enter moves on again.
+        fireEvent.change(field, { target: { value: 'src/queue.ts' } });
+        fireEvent.keyDown(field, { key: 'Enter' });
+        expect(document.activeElement).toBe(screen.getByLabelText('depth'));
+    });
+
+    it('does not move on while an IME composition is being confirmed', async () => {
+        render(<Harness />);
+        await pick('/review');
+
+        const field = await screen.findByLabelText('File to review');
+        field.focus();
+        fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+
+        expect(document.activeElement).toBe(field);
+    });
+
+    it('leaves focus in the editor for a command with no arguments', async () => {
+        render(<Harness />);
+        const surface = await pick('/explain');
+
+        await waitFor(() =>
+            expect(surface.querySelector('[data-bk-token]')?.textContent).toBe('/explain'),
+        );
+        expect(document.activeElement).toBe(surface);
     });
 });

@@ -11,6 +11,20 @@ export interface CommandArgsProps {
     /** Supplies `completeArgument`, when the source offers it. */
     source?: CommandSource;
     onChange: (node: PromptCommandNode) => void;
+    /**
+     * Focus the first argument that has no value yet, once, on mount.
+     *
+     * Applied after mount rather than with the native `autoFocus` attribute,
+     * which does not reliably take effect for an input mounted through a
+     * portal into an existing element.
+     */
+    autoFocus?: boolean;
+    /**
+     * Called when the user leaves the last argument with Enter or Tab, so the
+     * host can put the caret back into the sentence. Without it, Tab keeps its
+     * native behaviour.
+     */
+    onExit?: () => void;
 }
 
 /**
@@ -27,6 +41,9 @@ function ArgumentField({
     source,
     command,
     filled,
+    inputRef,
+    onNext,
+    onExit,
     onChange,
 }: {
     argument: CommandArgument;
@@ -35,6 +52,10 @@ function ArgumentField({
     command: string;
     /** Every argument's current value, this one included. */
     filled: Readonly<Record<string, string>>;
+    inputRef: (element: HTMLInputElement | null) => void;
+    /** Moves to the next argument; absent on the last one. */
+    onNext?: () => void;
+    onExit?: () => void;
     onChange: (next: string) => void;
 }) {
     const [suggestions, setSuggestions] = useState<readonly string[]>([]);
@@ -49,6 +70,41 @@ function ArgumentField({
     const width = `${Math.max(label.length, value.length) + 1}ch`;
 
     const abort = useRef<AbortController | null>(null);
+
+    // True while the user is arrowing through the browser's suggestion list.
+    // The Enter that follows takes a suggestion, so it must not also move on;
+    // taking one changes the value, which clears this.
+    const choosing = useRef(false);
+
+    const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+        // The editor's own Backspace handling arms and removes tokens. Inside
+        // an argument it must do neither, or typing in a field would delete
+        // the command the field belongs to.
+        event.stopPropagation();
+
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            choosing.current = suggestions.length > 0;
+            return;
+        }
+
+        if (event.key === 'Enter' && !event.shiftKey) {
+            // An Enter that confirms an IME composition or picks a suggestion
+            // belongs to the browser.
+            if (event.nativeEvent.isComposing || choosing.current) {
+                choosing.current = false;
+                return;
+            }
+            event.preventDefault();
+            if (onNext) onNext();
+            else onExit?.();
+            return;
+        }
+
+        if (event.key === 'Tab' && !event.shiftKey && !onNext && onExit) {
+            event.preventDefault();
+            onExit();
+        }
+    };
 
     useEffect(() => {
         if (!source?.completeArgument || !open) return;
@@ -92,13 +148,17 @@ function ArgumentField({
                 // would. The trigger menu is a custom popup because it has to
                 // be; this does not.
                 list={suggestions.length > 0 ? listId : undefined}
+                ref={inputRef}
                 onFocus={() => setOpen(true)}
-                onBlur={() => setOpen(false)}
-                onChange={(event) => onChange(event.target.value)}
-                // The editor's own Backspace handling arms and removes tokens.
-                // Inside an argument it must do neither, or typing in a field
-                // would delete the command the field belongs to.
-                onKeyDown={(event) => event.stopPropagation()}
+                onBlur={() => {
+                    choosing.current = false;
+                    setOpen(false);
+                }}
+                onChange={(event) => {
+                    choosing.current = false;
+                    onChange(event.target.value);
+                }}
+                onKeyDown={onKeyDown}
             />
 
             {suggestions.length > 0 && (
@@ -125,22 +185,51 @@ function ArgumentField({
  * element, so the browser still treats the whole thing as one atomic unit for
  * arrow keys and selection while the inputs inside it edit independently.
  */
-export const CommandArgs: React.FC<CommandArgsProps> = ({ node, args, source, onChange }) => {
+export const CommandArgs: React.FC<CommandArgsProps> = ({
+    node,
+    args,
+    source,
+    onChange,
+    autoFocus = false,
+    onExit,
+}) => {
     const missing = args.some(
         (argument) => argument.required && !(node.arguments[argument.name] ?? '').trim(),
     );
+
+    const inputs = useRef<(HTMLInputElement | null)[]>([]);
+
+    // Once: a command picked from the menu hands the caret to its first
+    // unfilled argument. Refocusing whenever a value changed would pull the
+    // caret out of whatever the user moved on to, hence the guard.
+    const focused = useRef(false);
+    useEffect(() => {
+        if (!autoFocus || focused.current) return;
+        focused.current = true;
+        const index = args.findIndex((argument) => !(node.arguments[argument.name] ?? '').trim());
+        if (index >= 0) inputs.current[index]?.focus();
+    }, [autoFocus, args, node.arguments]);
 
     return (
         <span className={clsx(styles.commandToken, missing && styles.commandTokenIncomplete)}>
             <span className={styles.commandName}>/{node.name}</span>
 
-            {args.map((argument) => (
+            {args.map((argument, index) => (
                 <ArgumentField
                     key={argument.name}
                     argument={argument}
                     command={node.name}
                     source={source}
                     filled={node.arguments}
+                    inputRef={(element) => {
+                        inputs.current[index] = element;
+                    }}
+                    onNext={
+                        index < args.length - 1
+                            ? () => inputs.current[index + 1]?.focus()
+                            : undefined
+                    }
+                    onExit={onExit}
                     value={node.arguments[argument.name] ?? ''}
                     onChange={(next) =>
                         onChange({

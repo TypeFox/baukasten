@@ -43,8 +43,9 @@ agent's commands), and send it.
 
 - The agent calls `describe_patch` and `list_modules`, and reads
   `signalium://language`. The tool calls stream into the transcript.
-- `/add-module` takes a `kind`: press Tab into the field, type `re`, and the
-  completion offers `reverb`.
+- `/add-module` takes a `kind`: picking it puts the caret in that field, so
+  type `re` and the completion offers `reverb`. Enter or Tab returns to the
+  prompt.
 
 _On screen:_ `PromptEditor` with `mentionTrigger` and `commandTrigger`,
 `createCommandSource` (MCP adapter) over the Signalium server, `CommandArgs`,

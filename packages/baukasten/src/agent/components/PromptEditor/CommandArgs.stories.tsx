@@ -72,6 +72,15 @@ const meta = {
         args: { control: false, description: 'What the source declared. Not on the node.' },
         source: { control: false, description: 'Supplies `completeArgument`, when it offers one' },
         onChange: { description: 'Receives the node with the new values' },
+        autoFocus: {
+            control: 'boolean',
+            description: 'Focus the first empty argument once, on mount',
+            table: { defaultValue: { summary: 'false' } },
+        },
+        onExit: {
+            description:
+                'Called on Enter or Tab in the last argument, so the host can return the caret to the prompt',
+        },
     },
 } satisfies Meta<typeof CommandArgs>;
 
@@ -161,7 +170,7 @@ export const InTheEditor: Story = {
     parameters: {
         docs: {
             description: {
-                story: 'Type `/review`, press Enter, then fill the fields. Editing rewrites the node in the registry in place — the element, its id and its position in the sentence are untouched, so the caret never moves and the command stays editable indefinitely. Backspace inside a field does *not* arm the command for deletion, or correcting a typo would delete the thing being corrected.',
+                story: 'Type `/review` and press Enter: the caret moves into the first empty field. Enter moves to the next field, and Enter or Tab in the last one returns to the prompt, after the command. Editing rewrites the node in the registry in place — the element, its id and its position in the sentence are untouched, so the caret never moves and the command stays editable indefinitely. Backspace inside a field does *not* arm the command for deletion, or correcting a typo would delete the thing being corrected.',
             },
         },
     },

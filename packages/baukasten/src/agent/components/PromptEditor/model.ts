@@ -316,6 +316,8 @@ export function placeCaretAfter(element: Node): void {
  * `from` and `to` are model offsets from {@link caretOffset}, so this has to
  * walk the text nodes to find the matching DOM positions — the trigger may
  * well span a node boundary after earlier edits.
+ *
+ * Returns the token element, or `null` when the range could not be found.
  */
 export function replaceRangeWithToken(
     root: HTMLElement,
@@ -329,9 +331,9 @@ export function replaceRangeWithToken(
         readonly triggerId?: string;
         readonly args?: readonly CommandArgument[];
     } = {},
-): void {
+): HTMLElement | null {
     const range = rangeForOffsets(root, from, to);
-    if (!range) return;
+    if (!range) return null;
 
     range.deleteContents();
 
@@ -344,6 +346,7 @@ export function replaceRangeWithToken(
     const space = root.ownerDocument.createTextNode(' ');
     element.after(space);
     placeCaretAfter(space);
+    return element;
 }
 
 interface TextSpan {

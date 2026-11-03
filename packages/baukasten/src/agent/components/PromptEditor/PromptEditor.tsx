@@ -200,7 +200,18 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
 
     const emitRef = useRef<() => void>(() => undefined);
 
+    /**
+     * The token whose arguments take focus when they mount: the command just
+     * picked. Read and cleared by the next scan, so a later rescan never
+     * steals focus back from wherever the user has gone since.
+     */
+    const focusTokenRef = useRef<string | null>(null);
+
     const syncTokens = useCallback(() => {
+        // Taken whether or not anything renders, so it cannot linger.
+        const focusId = focusTokenRef.current;
+        focusTokenRef.current = null;
+
         const surface = surfaceRef.current;
         if (!surface || !custom) return;
 
@@ -228,6 +239,14 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
                                 <CommandArgs
                                     node={node}
                                     args={entry.args}
+                                    autoFocus={focusId === id}
+                                    onExit={() => {
+                                        // Back into the sentence, after the
+                                        // token's trailing space, ready to
+                                        // carry on typing the prompt.
+                                        surface.focus();
+                                        placeCaretAfter(element.nextSibling ?? element);
+                                    }}
                                     source={
                                         trigger?.source && 'completeArgument' in trigger.source
                                             ? (trigger.source as CommandSource)
@@ -389,7 +408,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
             const args =
                 'arguments' in picked && picked.arguments?.length ? picked.arguments : undefined;
 
-            replaceRangeWithToken(
+            const element = replaceRangeWithToken(
                 surface,
                 active.from,
                 active.to,
@@ -402,6 +421,12 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
                     args,
                 },
             );
+
+            // A command with fields to fill hands them the caret. One drawn by
+            // a consumer's `renderToken` has no fields of ours to focus.
+            if (element && args && !active.trigger.renderToken) {
+                focusTokenRef.current = element.getAttribute(TOKEN_ATTR);
+            }
 
             setActive(null);
             emit();
