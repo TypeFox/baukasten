@@ -113,6 +113,7 @@ export type TranscriptAction =
     | { readonly type: 'user/sent'; readonly id: string }
     | { readonly type: 'user/failed'; readonly id: string; readonly error: string }
     | {
+          /** Idempotent: the first decision for a request wins, later ones are ignored. */
           readonly type: 'approval/resolve';
           readonly id: string;
           readonly decision: ApprovalDecision;
@@ -679,6 +680,12 @@ export function transcriptReducer(
 
             const existing = state.entries[at];
             if (!isApprovalEntry(existing)) return state;
+
+            // The first decision stands: it is the one the agent was sent. A
+            // second resolve (a double click, a key and a click in one frame)
+            // must not change what the card shows. The same state comes back,
+            // so React skips the render and a caller can tell it was a no-op.
+            if (existing.decision) return state;
 
             // The card stays in the transcript carrying what was decided.
             return {

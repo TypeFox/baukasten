@@ -396,6 +396,29 @@ describe('identity is unique', () => {
         expect(isApprovalEntry(entry) && entry.decision?.optionId).toBe('yes');
     });
 
+    it('keeps the first decision when an approval is resolved twice', () => {
+        const decided = run(
+            { type: 'agent/approval', request: approval },
+            {
+                type: 'approval/resolve',
+                id: 'req-1',
+                decision: { optionId: 'yes', outcome: 'allow', scope: { level: 'once' } },
+            },
+        );
+
+        // A double click, or a key and a click in one frame: the second answer
+        // is not the one the agent was sent, so it must not change the card.
+        const again = transcriptReducer(decided, {
+            type: 'approval/resolve',
+            id: 'req-1',
+            decision: { optionId: 'no', outcome: 'deny', scope: { level: 'once' } },
+        });
+
+        expect(again).toBe(decided);
+        const [entry] = again.entries;
+        expect(isApprovalEntry(entry) && entry.decision?.optionId).toBe('yes');
+    });
+
     it('resolves an approval that was re-asked', () => {
         const state = run(
             { type: 'agent/approval', request: approval },

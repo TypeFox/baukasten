@@ -321,8 +321,9 @@ export function App() {
 
     // Declared before the handlers above run: they only call it after mount.
     function answer(requestId: string, decision: ApprovalDecision) {
-        // The first answer stands: a second click on a card that has just
-        // been decided must not change what it shows.
+        // The transcript keeps the first decision on its own, but the reply
+        // below is ours to send: a second click on a card that has just been
+        // decided must not answer the agent or the extension twice.
         if (answered.current.has(requestId)) return;
         answered.current.add(requestId);
         dispatch({ type: 'approval/resolve', id: requestId, decision });
