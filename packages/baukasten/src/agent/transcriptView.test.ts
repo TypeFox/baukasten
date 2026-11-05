@@ -116,6 +116,17 @@ describe('isProblem', () => {
         expect(isProblem(answered)).toBe(false);
     });
 
+    it('counts a withdrawn approval as settled', () => {
+        const withdrawn = {
+            id: 'a2',
+            kind: 'approval',
+            request: { id: 'y', title: 'y', options: [] },
+            withdrawn: {},
+        } as TranscriptEntry;
+
+        expect(isProblem(withdrawn)).toBe(false);
+    });
+
     it('counts a message that failed to send', () => {
         expect(isProblem(message('m9', 'lost', { role: 'user', delivery: 'failed' }))).toBe(true);
     });
@@ -229,5 +240,14 @@ describe('pendingApprovals', () => {
         ];
 
         expect(pendingApprovals(entries).map((entry) => entry.request.id)).toEqual(['2', '3']);
+    });
+
+    it('leaves out an approval withdrawn when its turn was cancelled', () => {
+        const entries: TranscriptEntry[] = [
+            { ...approval('1', false), withdrawn: { reason: 'Stopped' } } as TranscriptEntry,
+            approval('2', false),
+        ];
+
+        expect(pendingApprovals(entries).map((entry) => entry.request.id)).toEqual(['2']);
     });
 });

@@ -180,9 +180,6 @@ export function App() {
     const [modes, setModes] = useState<SessionModeState>();
     const [usage, setUsage] = useState<UsageReadout>();
     const [filter, setFilter] = useState<TranscriptFilterState>({});
-    // Approvals answered as cancelled when the turn was stopped. The
-    // transcript can't record that yet, so they are tracked here.
-    const [withdrawn, setWithdrawn] = useState<ReadonlySet<string>>(new Set());
     const [showChanges, setShowChanges] = useState(false);
     const [developer, setDeveloper] = useState(false);
     const [traffic, setTraffic] = useState<readonly ProtocolMessage[]>([]);
@@ -367,20 +364,17 @@ export function App() {
         [dispatch],
     );
 
-    const open = useMemo(
-        () => pendingApprovals(entries).filter((entry) => !withdrawn.has(entry.request.id)),
-        [entries, withdrawn],
-    );
-
     // ACP requires an answer to every open request before the turn stops.
+    // Withdrawing each one takes it off the pending list, so a second Stop
+    // cannot answer it again, and its card says it was not answered.
     const cancel = useCallback(() => {
-        for (const entry of open) {
+        for (const entry of pendingApprovals(entries)) {
             messenger.sendNotification<PermissionDecidedParams>(PermissionDecided, EXTENSION, {
                 requestId: entry.request.id,
                 response: toPermissionResponse('cancelled'),
             });
+            dispatch({ type: 'approval/withdraw', id: entry.request.id });
         }
-        setWithdrawn((current) => new Set([...current, ...open.map((entry) => entry.request.id)]));
         // Forms still open are cancelled by the extension; the transcript says so here.
         for (const entry of entries) {
             if (isInputRequiredEntry(entry) && !entry.responses) {
@@ -392,7 +386,7 @@ export function App() {
             }
         }
         messenger.sendNotification(CancelTurn, EXTENSION);
-    }, [dispatch, entries, open]);
+    }, [dispatch, entries]);
 
     const busy = agent.state === 'working' || agent.state === 'starting';
 
@@ -449,14 +443,7 @@ export function App() {
         () =>
             mergeRenderers(defaultRenderers(), {
                 approval: ({ entry }) =>
-                    withdrawn.has(entry.request.id) && !entry.decision ? (
-                        <div className="chat-withdrawn">
-                            <Icon name="circle-slash" size="sm" />
-                            <Text size="sm">
-                                {entry.request.title}: not answered, the turn was cancelled.
-                            </Text>
-                        </div>
-                    ) : diffs.current.has(entry.request.id) ? (
+                    diffs.current.has(entry.request.id) ? (
                         // An edit, as the change itself: what is allowed is what is seen.
                         <DiffReview
                             entry={entry}
@@ -505,7 +492,7 @@ export function App() {
                         />
                     ),
             }),
-        [answerForm, decide, withdrawn],
+        [answerForm, decide],
     );
 
     const shown = useMemo(() => filterEntries(entries, filter), [entries, filter]);

@@ -485,6 +485,79 @@ describe('identity is unique', () => {
     });
 });
 
+describe('withdrawn approvals', () => {
+    const request = {
+        id: '7',
+        title: 'Write file',
+        options: [
+            { id: 'allow', label: 'Allow', outcome: 'allow' as const, scope: 'once' as const },
+            { id: 'reject', label: 'Reject', outcome: 'deny' as const, scope: 'once' as const },
+        ],
+    };
+    const allow = { optionId: 'allow', outcome: 'allow', scope: { level: 'once' } } as const;
+
+    it('marks an open approval as withdrawn, keeping the reason and time', () => {
+        const state = run(
+            { type: 'agent/approval', request },
+            { type: 'approval/withdraw', id: '7', reason: 'Stopped', at: 42 },
+        );
+
+        const [entry] = state.entries;
+        expect(isApprovalEntry(entry) && entry.withdrawn).toEqual({ reason: 'Stopped', at: 42 });
+        expect(isApprovalEntry(entry) && entry.decision).toBeUndefined();
+    });
+
+    it('ignores an unknown id and an entry that is not an approval', () => {
+        const before = run(
+            { type: 'agent/approval', request },
+            { type: 'agent/custom', kind: 'note', id: '7', data: {} },
+        );
+
+        expect(transcriptReducer(before, { type: 'approval/withdraw', id: 'nope' })).toBe(before);
+        // `c:7` is the custom entry; the withdraw looks up `a:7` only.
+        const custom = run({ type: 'agent/custom', kind: 'note', id: '7', data: {} });
+        expect(transcriptReducer(custom, { type: 'approval/withdraw', id: '7' })).toBe(custom);
+    });
+
+    it('leaves a decided approval decided', () => {
+        const decided = run(
+            { type: 'agent/approval', request },
+            { type: 'approval/resolve', id: '7', decision: allow },
+        );
+
+        expect(transcriptReducer(decided, { type: 'approval/withdraw', id: '7' })).toBe(decided);
+    });
+
+    it('does not let a late decision overwrite the withdrawal', () => {
+        const withdrawn = run(
+            { type: 'agent/approval', request },
+            { type: 'approval/withdraw', id: '7' },
+        );
+
+        // The agent has already been told "cancelled".
+        const late = transcriptReducer(withdrawn, {
+            type: 'approval/resolve',
+            id: '7',
+            decision: allow,
+        });
+        expect(late).toBe(withdrawn);
+        expect(transcriptReducer(withdrawn, { type: 'approval/withdraw', id: '7' })).toBe(
+            withdrawn,
+        );
+    });
+
+    it('keeps the withdrawal when the request is delivered again', () => {
+        const state = run(
+            { type: 'agent/approval', request },
+            { type: 'approval/withdraw', id: '7', reason: 'Stopped' },
+            { type: 'agent/approval', request },
+        );
+
+        const [entry] = state.entries;
+        expect(isApprovalEntry(entry) && entry.withdrawn).toEqual({ reason: 'Stopped' });
+    });
+});
+
 describe('identity', () => {
     it('gives every entry a distinct id across a mixed run', () => {
         const state = run(

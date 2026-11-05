@@ -231,6 +231,29 @@ export const Resolved: Story = {
 /**
  * What the call is about to be made with.
  */
+export const Withdrawn: Story = {
+    args: { entry: entry() },
+    render: () => (
+        <Stack>
+            <Approval entry={entry({ id: '1' }, { withdrawn: {} })} />
+            <Approval
+                entry={entry(
+                    { id: '2', title: 'Delete the telemetry directory' },
+                    { withdrawn: { reason: 'Not answered: you stopped the agent' } },
+                )}
+                severity="high"
+            />
+        </Stack>
+    ),
+    parameters: {
+        docs: {
+            description: {
+                story: 'A request answered as cancelled because its turn was cancelled, dispatched as `approval/withdraw`. No option was chosen, so the card shows that it was not answered, or the reason it was given, with no buttons and no shortcuts. A late click or a second withdraw changes nothing: the first answer stands.',
+            },
+        },
+    },
+};
+
 export const WithArguments: Story = {
     args: { entry: entry() },
     render: () => (
@@ -305,6 +328,9 @@ export const Showcase: Story = {
                             },
                         },
                     )}
+                />
+                <Approval
+                    entry={entry({ id: '5', title: 'Write src/uploader.ts' }, { withdrawn: {} })}
                 />
             </Stack>
         </div>

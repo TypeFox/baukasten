@@ -15,6 +15,7 @@
 import type {
     ApprovalDecision,
     ApprovalRequest,
+    ApprovalWithdrawal,
     EntryKind,
     InputRequest,
     InputResponse,
@@ -30,7 +31,13 @@ import type {
     ToolProgress,
     TranscriptEntry,
 } from './types';
-import { isApprovalEntry, isInputRequiredEntry, isMessageEntry, isThoughtEntry } from './types';
+import {
+    isApprovalEntry,
+    isInputRequiredEntry,
+    isMessageEntry,
+    isSettledApproval,
+    isThoughtEntry,
+} from './types';
 
 /**
  * Indices into {@link TranscriptState.entries} are stable because entries are
@@ -113,10 +120,23 @@ export type TranscriptAction =
     | { readonly type: 'user/sent'; readonly id: string }
     | { readonly type: 'user/failed'; readonly id: string; readonly error: string }
     | {
-          /** Idempotent: the first decision for a request wins, later ones are ignored. */
+          /**
+           * Idempotent: the first answer for a request wins, later ones are
+           * ignored. A withdrawn request stays withdrawn.
+           */
           readonly type: 'approval/resolve';
           readonly id: string;
           readonly decision: ApprovalDecision;
+      }
+    | {
+          /**
+           * The request was answered as cancelled, without a decision, because
+           * its turn was cancelled. Ignored once the request is already settled.
+           */
+          readonly type: 'approval/withdraw';
+          readonly id: string;
+          readonly reason?: string;
+          readonly at?: number;
       }
     | { readonly type: 'reset' };
 
@@ -588,6 +608,8 @@ export function transcriptReducer(
                 // A decision already taken stands. Re-asking must not silently
                 // reopen something the user has answered.
                 decision: isApprovalEntry(existing) ? existing.decision : undefined,
+                // Nor one already answered as cancelled.
+                withdrawn: isApprovalEntry(existing) ? existing.withdrawn : undefined,
             }));
             if (replaced) return replaced;
 
@@ -681,11 +703,12 @@ export function transcriptReducer(
             const existing = state.entries[at];
             if (!isApprovalEntry(existing)) return state;
 
-            // The first decision stands: it is the one the agent was sent. A
-            // second resolve (a double click, a key and a click in one frame)
-            // must not change what the card shows. The same state comes back,
-            // so React skips the render and a caller can tell it was a no-op.
-            if (existing.decision) return state;
+            // The first answer stands: it is the one the agent was sent. A
+            // second resolve (a double click, a key and a click in one frame),
+            // or a click on a card already withdrawn, must not change what the
+            // card shows. The same state comes back, so React skips the render
+            // and a caller can tell it was a no-op.
+            if (isSettledApproval(existing)) return state;
 
             // The card stays in the transcript carrying what was decided.
             return {
@@ -694,6 +717,23 @@ export function transcriptReducer(
                     ...existing,
                     decision: action.decision,
                 }),
+            };
+        }
+
+        case 'approval/withdraw': {
+            const at = indexOfId(state.entries, `a:${action.id}`);
+            if (at === -1) return state;
+
+            const existing = state.entries[at];
+            if (!isApprovalEntry(existing) || isSettledApproval(existing)) return state;
+
+            const withdrawn: ApprovalWithdrawal = {
+                ...(action.reason !== undefined && { reason: action.reason }),
+                ...(action.at !== undefined && { at: action.at }),
+            };
+            return {
+                ...state,
+                entries: replaceAt(state.entries, at, { ...existing, withdrawn }),
             };
         }
 

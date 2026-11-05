@@ -76,16 +76,6 @@ body {
     padding: var(--bk-padding-lg);
 }
 
-.chat-withdrawn {
-    display: flex;
-    align-items: center;
-    gap: var(--bk-gap-sm);
-    padding: var(--bk-padding-sm) var(--bk-padding-md);
-    color: var(--bk-color-foreground-muted);
-    border: var(--bk-border-width-1) dashed var(--bk-color-border);
-    border-radius: var(--bk-radius-md);
-}
-
 .chat-filter {
     padding: var(--bk-padding-xs) var(--bk-padding-md);
     border-bottom: var(--bk-border-width-1) solid var(--bk-color-border);

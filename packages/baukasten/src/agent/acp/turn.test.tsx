@@ -59,6 +59,10 @@ function createClient() {
         cancel() {
             for (const approval of pendingApprovals(state.entries)) {
                 reply(Number(approval.request.id), toPermissionResponse('cancelled'));
+                state = transcriptReducer(state, {
+                    type: 'approval/withdraw',
+                    id: approval.request.id,
+                });
             }
         },
     };
@@ -201,6 +205,10 @@ describe('a whole ACP turn', () => {
         expect(client.state.entries.filter(isMessageEntry)).toHaveLength(2);
 
         client.cancel();
+        // Nothing is left open, so a second cancel has nothing to answer —
+        // `reply` throws on a second answer to the same request.
+        expect(pendingApprovals(client.state.entries)).toEqual([]);
+        expect(() => client.cancel()).not.toThrow();
 
         expect(Object.fromEntries(client.replies)).toEqual({
             5: { outcome: { outcome: 'selected', optionId: 'allow-once' } },

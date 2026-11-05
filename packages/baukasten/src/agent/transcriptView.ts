@@ -17,6 +17,7 @@ import {
     isApprovalEntry,
     isInputRequiredEntry,
     isMessageEntry,
+    isSettledApproval,
     isToolEntry,
     type ApprovalEntry,
     type EntryKind,
@@ -68,7 +69,7 @@ export function isProblem(entry: TranscriptEntry): boolean {
     if (isToolEntry(entry)) {
         return entry.tool.status === 'failed' || (entry.inputRequests?.length ?? 0) > 0;
     }
-    if (isApprovalEntry(entry)) return entry.decision === undefined;
+    if (isApprovalEntry(entry)) return !isSettledApproval(entry);
     if (isInputRequiredEntry(entry)) return entry.responses === undefined;
     if (isMessageEntry(entry)) return entry.delivery === 'failed';
     return false;
@@ -79,18 +80,20 @@ export function isProblem(entry: TranscriptEntry): boolean {
  *
  * What a client walks when a turn is cancelled: each of these is a request the
  * agent is blocked on, and ACP says every one MUST be answered — as cancelled —
- * or the agent never learns the turn ended.
+ * or the agent never learns the turn ended. Withdrawing each one afterwards
+ * takes it off this list and shows the card as cancelled.
  *
  * @example
  * ```ts
  * for (const approval of pendingApprovals(state.entries)) {
  *   reply(approval.request.id, toPermissionResponse('cancelled'));
+ *   dispatch({ type: 'approval/withdraw', id: approval.request.id });
  * }
  * ```
  */
 export function pendingApprovals(entries: readonly TranscriptEntry[]): readonly ApprovalEntry[] {
     return entries.filter(
-        (entry): entry is ApprovalEntry => isApprovalEntry(entry) && entry.decision === undefined,
+        (entry): entry is ApprovalEntry => isApprovalEntry(entry) && !isSettledApproval(entry),
     );
 }
 

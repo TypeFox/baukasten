@@ -667,11 +667,29 @@ export interface PlanEntry extends TranscriptEntryBase {
     readonly items: readonly PlanItem[];
 }
 
+/**
+ * A request answered without a decision, because the turn it belonged to was
+ * cancelled. Not an {@link ApprovalDecision}: no option was chosen, and the
+ * agent was told "cancelled" rather than any option's id.
+ */
+export interface ApprovalWithdrawal {
+    /** Shown on the card in place of the default "the turn was cancelled". */
+    readonly reason?: string;
+    readonly at?: number;
+}
+
 export interface ApprovalEntry extends TranscriptEntryBase {
     readonly kind: 'approval';
     readonly request: ApprovalRequest;
     /** Present once decided. The card stays in the transcript showing the outcome. */
     readonly decision?: ApprovalDecision;
+    /**
+     * Present when the request was answered as cancelled without a decision,
+     * because its turn was cancelled. Never set together with `decision`:
+     * whichever comes first stands. A renderer that only checks `decision`
+     * would show a withdrawn card as still open; use {@link isSettledApproval}.
+     */
+    readonly withdrawn?: ApprovalWithdrawal;
 }
 
 export interface InputRequiredEntry extends TranscriptEntryBase {
@@ -742,6 +760,17 @@ export function isPlanEntry(entry: TranscriptEntry | undefined): entry is PlanEn
 
 export function isApprovalEntry(entry: TranscriptEntry | undefined): entry is ApprovalEntry {
     return entry?.kind === 'approval' && 'request' in entry;
+}
+
+/**
+ * Has this approval been answered, by a decision or by a withdrawal?
+ *
+ * The first answer stands: once settled, a later resolve or withdraw for the
+ * same request changes nothing, because the agent has already been sent the
+ * first one.
+ */
+export function isSettledApproval(entry: ApprovalEntry): boolean {
+    return entry.decision !== undefined || entry.withdrawn !== undefined;
 }
 
 export function isInputRequiredEntry(

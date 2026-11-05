@@ -163,6 +163,9 @@ export interface ApprovalProps extends React.HTMLAttributes<HTMLDivElement> {
  * Removing it loses the record of a decision the user may need to revisit, and
  * leaves a hole where something clearly happened.
  *
+ * A withdrawn entry (its turn was cancelled before anyone decided) settles the
+ * same way: no buttons, no shortcuts, and a line saying it was not answered.
+ *
  * @example
  * ```tsx
  * <Approval
@@ -182,6 +185,10 @@ export const Approval: React.FC<ApprovalProps> = ({
 }) => {
     const { request, decision } = entry;
     const resolved = decision !== undefined;
+    // A decision wins if both are somehow present: it is what the agent was sent.
+    const withdrawn = resolved ? undefined : entry.withdrawn;
+    // Nothing left to answer, whichever way it was settled.
+    const settled = resolved || withdrawn !== undefined;
     // Identifies this mounted card in the listener registry. Not `request.id`:
     // duplicate approval ids are a reachable state, and two cards sharing one
     // would collapse into a single registry entry — making the ambiguity guard
@@ -217,7 +224,7 @@ export const Approval: React.FC<ApprovalProps> = ({
     );
 
     useEffect(() => {
-        if (!keyboard || resolved) return;
+        if (!keyboard || settled) return;
 
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -279,7 +286,7 @@ export const Approval: React.FC<ApprovalProps> = ({
             listening.delete(instanceId);
             document.removeEventListener('keydown', onKeyDown);
         };
-    }, [keyboard, resolved, instanceId, request.options, decide]);
+    }, [keyboard, settled, instanceId, request.options, decide]);
 
     const chosen = resolved
         ? request.options.find((option) => option.id === decision.optionId)
@@ -291,7 +298,7 @@ export const Approval: React.FC<ApprovalProps> = ({
             // somewhere to put focus, answering an approval by keyboard dropped
             // it to `<body>` and lost the reader's place in the transcript.
             ref={setCard}
-            className={clsx(styles.approval({ severity, resolved }), className)}
+            className={clsx(styles.approval({ severity, resolved: settled }), className)}
             data-severity={severity}
             {...props}
         >
@@ -339,6 +346,11 @@ export const Approval: React.FC<ApprovalProps> = ({
                         }
                     />
                     {chosen?.label ?? (decision.outcome === 'allow' ? 'Allowed' : 'Denied')}
+                </div>
+            ) : withdrawn ? (
+                <div className={styles.outcome({ outcome: 'withdrawn' })}>
+                    <Icon name="circle-slash" size="xs" />
+                    {withdrawn.reason ?? 'Not answered: the turn was cancelled'}
                 </div>
             ) : (
                 <div className={styles.options}>

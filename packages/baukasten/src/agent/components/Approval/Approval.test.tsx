@@ -376,6 +376,44 @@ describe('resolved state', () => {
     });
 });
 
+describe('withdrawn state', () => {
+    it('shows that the turn was cancelled, with no buttons', () => {
+        render(<Approval entry={entry({ withdrawn: {} })} />);
+
+        expect(screen.getByText('Not answered: the turn was cancelled')).toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('shows the reason it was given', () => {
+        render(<Approval entry={entry({ withdrawn: { reason: 'Stopped from the toolbar' } })} />);
+
+        expect(screen.getByText('Stopped from the toolbar')).toBeInTheDocument();
+    });
+
+    it('ignores its shortcuts', () => {
+        const onDecide = vi.fn();
+        render(<Approval entry={entry({ withdrawn: {} })} onDecide={onDecide} />);
+
+        fireEvent.keyDown(document.body, { key: 'Enter' });
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        fireEvent.keyDown(document.body, { key: '1' });
+        expect(onDecide).not.toHaveBeenCalled();
+    });
+
+    it('does not make another pending card ambiguous', () => {
+        const onDecide = vi.fn();
+        render(
+            <>
+                <Approval entry={entry({ id: 'a', withdrawn: {} })} onDecide={onDecide} />
+                <Approval entry={entry({ id: 'b' })} onDecide={onDecide} />
+            </>,
+        );
+
+        fireEvent.keyDown(document.body, { key: 'Enter' });
+        expect(onDecide).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('severity', () => {
     it('is whatever the application said, and is not inferred', () => {
         const { container } = render(<Approval entry={entry()} severity="high" />);

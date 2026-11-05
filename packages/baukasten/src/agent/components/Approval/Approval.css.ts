@@ -103,6 +103,8 @@ export const outcome = recipe({
         outcome: {
             allow: {},
             deny: {},
+            /** Answered as cancelled: the muted base colour says enough. */
+            withdrawn: {},
         },
     },
     defaultVariants: { outcome: 'allow' },
