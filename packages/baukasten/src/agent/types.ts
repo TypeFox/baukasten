@@ -503,11 +503,28 @@ export interface ApprovalRequest {
     readonly severity?: ApprovalSeverity;
 }
 
+/**
+ * Who answered an approval.
+ *
+ * `client` is the host answering for the user without asking them: a
+ * validator refusing an edit that would not compile, a policy, a remembered
+ * "always". The card says so, and the overview ruler marks a client's refusal
+ * apart from a person's answer.
+ */
+export type ApprovalActor = 'user' | 'client';
+
 export interface ApprovalDecision {
     readonly optionId: string;
     readonly outcome: 'allow' | 'deny';
     readonly scope: ApprovalScope;
     readonly at?: number;
+    /** Who chose the option. Absent means the user. */
+    readonly by?: ApprovalActor;
+    /**
+     * Why, for a person to read: shown on the card under the outcome. The
+     * library never sends it anywhere; telling the agent is the caller's job.
+     */
+    readonly reason?: string;
 }
 
 // ─── Input requests ─────────────────────────────────────────────────────────

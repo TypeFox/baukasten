@@ -93,12 +93,22 @@ export interface EditAppliedParams {
  * An edit refused because the patch wouldn't validate. A write made through
  * the client was told why; an edit refused at its permission request can only
  * be told no, so `followUp` is for the view to send once the turn ends.
+ *
+ * The view shows either as an approval the client answered itself. One refused
+ * at its permission request carries that request in `permission`, so the card
+ * shows the agent's own tool call and the option the extension chose.
  */
 export const EditRefused = { method: 'agent/editRefused' };
 export interface EditRefusedParams {
     readonly path: string;
     readonly problems: readonly string[];
     readonly followUp?: string;
+    readonly permission?: {
+        readonly requestId: string;
+        readonly request: RequestPermissionRequest;
+        /** The reject option the extension answered with. */
+        readonly optionId: string;
+    };
 }
 
 /** One JSON-RPC message between the extension and the agent, for the developer panel. */

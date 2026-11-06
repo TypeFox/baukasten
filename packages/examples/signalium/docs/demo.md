@@ -58,8 +58,9 @@ Ask: _Put the hats in techno.sig through a shimmer: change `hats >> hat >> mix.2
 There is no `shimmer` in the patch, so the edit would not validate.
 
 - **Claude** asks permission to edit. Signalium validates the edited file with
-  Langium first, refuses the edit without bothering you, and shows a warning
-  card with the diagnostic: `21:16 [unknown-name] There is no 'shimmer'`.
+  Langium first, refuses the edit without bothering you, and shows the request
+  as answered "Reject, by Signalium", with the diagnostic:
+  `21:16 [unknown-name] There is no 'shimmer'`.
   Claude's adapter can only tell the model "refused", so when the turn ends
   the chat sends the diagnostics as the next prompt. Claude looks up the
   effects with `list_modules`, picks one (`chorus`), and edits again; that
@@ -68,7 +69,7 @@ There is no `shimmer` in the patch, so the edit would not validate.
   the same diagnostic, declares `fx shimmer = chorus(…)`, and asks to write
   the corrected file.
 
-_On screen:_ a custom transcript entry with `Alert`, `ToolCall` results.
+_On screen:_ an `Approval` the client answered itself (`by: 'client'`, with a `reason`), marked as refused on the overview ruler; `ToolCall` results.
 
 ## 4. You stay in control
 

@@ -558,6 +558,63 @@ describe('withdrawn approvals', () => {
     });
 });
 
+describe('approvals the client answered itself', () => {
+    const request = {
+        id: '9',
+        title: 'Edit main.sig',
+        options: [
+            { id: 'allow', label: 'Allow', outcome: 'allow' as const, scope: 'once' as const },
+            { id: 'reject', label: 'Reject', outcome: 'deny' as const, scope: 'once' as const },
+        ],
+    };
+
+    it('keeps who answered and why', () => {
+        const state = run(
+            { type: 'agent/approval', request },
+            {
+                type: 'approval/resolve',
+                id: '9',
+                decision: {
+                    optionId: 'reject',
+                    outcome: 'deny',
+                    scope: { level: 'once' },
+                    by: 'client',
+                    reason: 'line 3: unknown module "osc"',
+                },
+            },
+        );
+
+        const [entry] = state.entries;
+        expect(isApprovalEntry(entry) && entry.decision).toMatchObject({
+            by: 'client',
+            reason: 'line 3: unknown module "osc"',
+        });
+    });
+
+    it('lets a user click after a client refusal change nothing', () => {
+        const refused = run(
+            { type: 'agent/approval', request },
+            {
+                type: 'approval/resolve',
+                id: '9',
+                decision: {
+                    optionId: 'reject',
+                    outcome: 'deny',
+                    scope: { level: 'once' },
+                    by: 'client',
+                },
+            },
+        );
+
+        const late = transcriptReducer(refused, {
+            type: 'approval/resolve',
+            id: '9',
+            decision: { optionId: 'allow', outcome: 'allow', scope: { level: 'once' } },
+        });
+        expect(late).toBe(refused);
+    });
+});
+
 describe('identity', () => {
     it('gives every entry a distinct id across a mixed run', () => {
         const state = run(

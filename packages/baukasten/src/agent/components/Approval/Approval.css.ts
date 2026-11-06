@@ -110,6 +110,26 @@ export const outcome = recipe({
     defaultVariants: { outcome: 'allow' },
 });
 
+/** Who answered, when it was not the user. */
+export const actor = style({
+    fontSize: 'var(--bk-font-size-xs)',
+    color: 'var(--bk-color-foreground-muted)',
+});
+
+/** Why the client answered as it did: often a diagnostic, so kept verbatim. */
+export const reason = style({
+    margin: 0,
+    padding: 'var(--bk-padding-sm)',
+    backgroundColor: 'var(--bk-color-code-background)',
+    color: 'var(--bk-color-code-foreground)',
+    borderRadius: 'var(--bk-radius-sm)',
+    fontFamily: 'var(--bk-font-family-mono)',
+    fontSize: 'var(--bk-font-size-sm)',
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+    minWidth: 0,
+});
+
 export const outcomeAllowed = style({ color: 'var(--bk-color-success)' });
 export const outcomeDenied = style({ color: 'var(--bk-color-danger)' });
 

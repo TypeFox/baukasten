@@ -376,6 +376,45 @@ describe('resolved state', () => {
     });
 });
 
+describe('answered by the client', () => {
+    const refused = {
+        optionId: 'deny',
+        outcome: 'deny',
+        scope: { level: 'once' },
+        by: 'client',
+        reason: '3:7 [unknown-name] There is no module "osc"',
+    } as const;
+
+    it('says the client answered, and why', () => {
+        const { container } = render(<Approval entry={entry({ decision: refused })} />);
+
+        expect(screen.getByText('Reject')).toBeInTheDocument();
+        expect(screen.getByText('by the client')).toBeInTheDocument();
+        expect(screen.getByText(refused.reason)).toBeInTheDocument();
+        expect(container.firstElementChild).toHaveAttribute('data-actor', 'client');
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('names the client when the host says who it is', () => {
+        render(<Approval entry={entry({ decision: refused })} clientName="Signalium" />);
+
+        expect(screen.getByText('by Signalium')).toBeInTheDocument();
+    });
+
+    it('attributes nothing extra to a decision the user made', () => {
+        const { container } = render(
+            <Approval
+                entry={entry({
+                    decision: { optionId: 'deny', outcome: 'deny', scope: { level: 'once' } },
+                })}
+            />,
+        );
+
+        expect(container.firstElementChild).toHaveAttribute('data-actor', 'user');
+        expect(screen.queryByText(/^by /)).not.toBeInTheDocument();
+    });
+});
+
 describe('withdrawn state', () => {
     it('shows that the turn was cancelled, with no buttons', () => {
         render(<Approval entry={entry({ withdrawn: {} })} />);

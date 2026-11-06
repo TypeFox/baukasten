@@ -143,12 +143,6 @@ function toolNameOf(request: RequestPermissionRequest): string {
     return meta?.claudeCode?.toolName ?? request.toolCall.title ?? request.toolCall.kind ?? 'tool';
 }
 
-/** An edit refused because the patch would not validate, as a transcript entry. */
-interface RefusedEdit {
-    readonly path: string;
-    readonly problems: readonly string[];
-}
-
 /** A held write, as an approval the transcript can show and the ruler can mark. */
 function reviewApproval({ reviewId, path }: EditReviewParams): ApprovalRequest {
     return {
@@ -159,6 +153,18 @@ function reviewApproval({ reviewId, path }: EditReviewParams): ApprovalRequest {
             { id: 'accept', label: 'Accept', outcome: 'allow', scope: 'once', shortcut: 'accept' },
             { id: 'reject', label: 'Reject', outcome: 'deny', scope: 'once', shortcut: 'reject' },
         ],
+    };
+}
+
+/**
+ * A write refused before anyone was asked, as an approval to show it by. It
+ * had no permission request of its own: the agent wrote through the client.
+ */
+function refusedWriteApproval(id: string, path: string): ApprovalRequest {
+    return {
+        id,
+        title: `Write ${path.slice(path.lastIndexOf('/') + 1)}`,
+        options: [{ id: 'reject', label: 'Refused', outcome: 'deny', scope: 'once' }],
     };
 }
 
@@ -196,6 +202,8 @@ export function App() {
     const reviews = useRef(new Set<string>());
     /** Why edits were refused at their permission request, to send when the turn ends. */
     const followUps = useRef<string[]>([]);
+    /** Numbers the writes refused without a permission request, for their approval ids. */
+    const refusedWrites = useRef(0);
     const answered = useRef(new Set<string>());
 
     // The agent's commands arrive whenever it likes; the source reads the latest.
@@ -283,6 +291,8 @@ export function App() {
                         optionId: option.id,
                         outcome: option.outcome,
                         scope: remembered.scope,
+                        by: 'client',
+                        reason: `You chose "${option.label}" for ${approval.toolName} earlier in this session.`,
                     });
                 }
             },
@@ -301,10 +311,33 @@ export function App() {
             dispatch({ type: 'agent/approval', request: reviewApproval(review) });
         });
         messenger.onNotification<EditAppliedParams>(EditApplied, sessionChanges.applied);
-        messenger.onNotification<EditRefusedParams>(EditRefused, ({ path, problems, followUp }) => {
-            dispatch({ type: 'agent/custom', kind: 'refused', data: { path, problems } });
-            if (followUp) followUps.current.push(followUp);
-        });
+        // Refused without asking: an approval the client answered itself, so
+        // the card says who refused and why, and the ruler marks it.
+        messenger.onNotification<EditRefusedParams>(
+            EditRefused,
+            ({ path, problems, followUp, permission }) => {
+                const request = permission
+                    ? toApprovalRequest(permission.request, permission.requestId, {
+                          serverId: agentId.current,
+                      })
+                    : refusedWriteApproval(`refused-write-${refusedWrites.current++}`, path);
+                dispatch({ type: 'agent/approval', request });
+                dispatch({
+                    type: 'approval/resolve',
+                    id: request.id,
+                    decision: {
+                        optionId: permission?.optionId ?? 'reject',
+                        outcome: 'deny',
+                        scope: { level: 'once' },
+                        by: 'client',
+                        reason: followUp
+                            ? `${problems.join('\n')}\n\nThe agent gets these reasons when its turn ends.`
+                            : problems.join('\n'),
+                    },
+                });
+                if (followUp) followUps.current.push(followUp);
+            },
+        );
         messenger.onNotification<TurnEndedParams>(TurnEnded, ({ stopReason }) => {
             dispatch({ type: 'agent/message-end' });
             dispatch({ type: 'agent/thought-end' });
@@ -447,28 +480,17 @@ export function App() {
                         // An edit, as the change itself: what is allowed is what is seen.
                         <DiffReview
                             entry={entry}
+                            clientName="Signalium"
                             {...diffs.current.get(entry.request.id)!}
                             onDecide={(decision) => decide(entry, decision)}
                         />
                     ) : (
-                        <Approval entry={entry} onDecide={(decision) => decide(entry, decision)} />
+                        <Approval
+                            entry={entry}
+                            clientName="Signalium"
+                            onDecide={(decision) => decide(entry, decision)}
+                        />
                     ),
-                custom: {
-                    refused: ({ entry }) => {
-                        const { path, problems } = entry.data as RefusedEdit;
-                        return (
-                            <Alert
-                                variant="warning"
-                                title={`Refused an edit to ${path.slice(path.lastIndexOf('/') + 1)}: it would not validate`}
-                            >
-                                <Code block>{problems.join('\n')}</Code>
-                                <Paragraph>
-                                    The agent gets these reasons when its turn ends.
-                                </Paragraph>
-                            </Alert>
-                        );
-                    },
-                },
                 'input-required': ({ entry }) =>
                     entry.responses ? (
                         <Text size="sm" className="chat-answered">

@@ -152,6 +152,35 @@ describe('marks', () => {
         expect(marksFor(SESSION).find((mark) => mark.entryId === 'a0')?.kind).toBe('approval');
     });
 
+    it('marks an approval the client refused apart from one a person answered', () => {
+        const approval = (id: string, decision?: object): TranscriptEntry =>
+            ({
+                id,
+                kind: 'approval',
+                request: { id, title: 'Edit', options: [] },
+                decision,
+            }) as TranscriptEntry;
+        const once = { level: 'once' };
+        const entries = [
+            approval('client-deny', { optionId: 'r', outcome: 'deny', scope: once, by: 'client' }),
+            approval('user-deny', { optionId: 'r', outcome: 'deny', scope: once, by: 'user' }),
+            approval('client-allow', {
+                optionId: 'a',
+                outcome: 'allow',
+                scope: once,
+                by: 'client',
+            }),
+            approval('open'),
+        ];
+
+        expect(Object.fromEntries(marksFor(entries).map((m) => [m.entryId, m.kind]))).toEqual({
+            'client-deny': 'refused',
+            'user-deny': 'approval',
+            'client-allow': 'approval',
+            open: 'approval',
+        });
+    });
+
     it('places marks along the session, 0 to 1', () => {
         const marks = marksFor(SESSION);
         expect(marks[0].at).toBeGreaterThan(0);

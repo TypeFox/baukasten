@@ -544,6 +544,7 @@ export class ChatPanel {
                 problems,
                 // The agent hears only "refused"; the reasons follow when the turn ends.
                 followUp: invalidEditMessage(edit.path, problems),
+                permission: { requestId, request, optionId: refuse.optionId },
             });
             return;
         }

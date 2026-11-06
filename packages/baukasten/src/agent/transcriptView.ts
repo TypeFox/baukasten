@@ -144,8 +144,12 @@ export function countByKind(entries: readonly TranscriptEntry[]): Readonly<Recor
  * agent routed around, while a protocol error generally stopped the run. One
  * of those is worth scrolling to and the other frequently is not, so they must
  * not be the same mark.
+ *
+ * `refused` is an approval the client denied on the user's behalf, such as an
+ * edit a validator rejected. Nobody was asked, so it is worth finding apart
+ * from the approvals a person answered.
  */
-export type MarkKind = 'failure' | 'protocol-failure' | 'blocked' | 'approval' | 'edit';
+export type MarkKind = 'failure' | 'protocol-failure' | 'blocked' | 'approval' | 'refused' | 'edit';
 
 /**
  * What each mark is called, wherever it is named: a ruler button's accessible
@@ -157,6 +161,7 @@ export const MARK_LABELS: Readonly<Record<MarkKind, string>> = {
     'protocol-failure': 'Protocol error',
     blocked: 'Waiting for you',
     approval: 'Permission requested',
+    refused: 'Refused by the client',
     edit: 'Edit',
 };
 
@@ -202,8 +207,10 @@ export function marksFor(entries: readonly TranscriptEntry[]): readonly Mark[] {
             return;
         }
 
-        if (isApprovalEntry(entry)) push('approval');
-        else if (isInputRequiredEntry(entry) && entry.responses === undefined) push('blocked');
+        if (isApprovalEntry(entry)) {
+            const { decision } = entry;
+            push(decision?.by === 'client' && decision.outcome === 'deny' ? 'refused' : 'approval');
+        } else if (isInputRequiredEntry(entry) && entry.responses === undefined) push('blocked');
         else if (isMessageEntry(entry) && entry.delivery === 'failed') push('failure');
     });
 

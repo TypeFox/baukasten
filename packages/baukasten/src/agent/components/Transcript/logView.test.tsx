@@ -143,6 +143,13 @@ describe('OverviewRuler', () => {
         expect(onSelect).toHaveBeenCalledWith('t1');
     });
 
+    it('names a refusal by the client', () => {
+        render(<OverviewRuler marks={[{ entryId: 'a:1', index: 0, kind: 'refused', at: 0 }]} />);
+        expect(
+            screen.getByRole('button', { name: 'Refused by the client — entry 1' }),
+        ).toBeInTheDocument();
+    });
+
     it('marks the one navigation landed on', () => {
         render(<OverviewRuler marks={marksFor(entries)} activeEntryId="t1" />);
         expect(screen.getByRole('button', { name: /Protocol error/ })).toHaveAttribute(

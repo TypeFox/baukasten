@@ -19,6 +19,8 @@ export interface DiffReviewProps extends Omit<DiffViewProps, 'actions'> {
     onDecide?: (decision: ApprovalDecision) => void;
     /** Keyboard shortcuts on the approval. @default true */
     keyboard?: boolean;
+    /** What to call the host when it answered for the user. @default 'the client' */
+    clientName?: string;
 }
 
 /**
@@ -44,6 +46,7 @@ export const DiffReview: React.FC<DiffReviewProps> = ({
     severity,
     onDecide,
     keyboard,
+    clientName,
     className,
     id,
     style,
@@ -60,7 +63,13 @@ export const DiffReview: React.FC<DiffReviewProps> = ({
      */
     <div className={className} id={id} style={style}>
         <DiffView {...diffProps} />
-        <Approval entry={entry} severity={severity} onDecide={onDecide} keyboard={keyboard} />
+        <Approval
+            entry={entry}
+            severity={severity}
+            onDecide={onDecide}
+            keyboard={keyboard}
+            clientName={clientName}
+        />
     </div>
 );
 

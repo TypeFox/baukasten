@@ -56,6 +56,7 @@ export const mark = recipe({
             'protocol-failure': { color: 'var(--bk-color-danger)' },
             blocked: { color: 'var(--bk-color-info)' },
             approval: { color: 'var(--bk-color-info)' },
+            refused: { color: 'var(--bk-color-warning)' },
             edit: { color: 'var(--bk-color-success)' },
         },
         active: {

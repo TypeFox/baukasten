@@ -64,6 +64,12 @@ const meta = {
             table: { defaultValue: { summary: 'true' } },
         },
         onDecide: { description: 'Receives the chosen option, its outcome and its resolved scope' },
+        clientName: {
+            control: 'text',
+            description:
+                'What to call the host on a decision it made itself (`by: \'client\'`), as in "by Signalium"',
+            table: { defaultValue: { summary: 'the client' } },
+        },
     },
 } satisfies Meta<typeof Approval>;
 
@@ -231,6 +237,50 @@ export const Resolved: Story = {
 /**
  * What the call is about to be made with.
  */
+export const ResolvedByClient: Story = {
+    args: { entry: entry() },
+    render: () => (
+        <Stack>
+            <Approval
+                entry={entry(
+                    { id: '1', title: 'Edit techno.sig', description: undefined },
+                    {
+                        decision: {
+                            optionId: 'deny',
+                            outcome: 'deny',
+                            scope: { level: 'once' },
+                            by: 'client',
+                            reason: "21:16 [unknown-name] There is no 'shimmer'",
+                        },
+                    },
+                )}
+                clientName="Signalium"
+            />
+            <Approval
+                entry={entry(
+                    { id: '2' },
+                    {
+                        decision: {
+                            optionId: 'once',
+                            outcome: 'allow',
+                            scope: { level: 'once' },
+                            by: 'client',
+                            reason: 'You chose "Always allow" for run_command earlier in this session.',
+                        },
+                    },
+                )}
+            />
+        </Stack>
+    ),
+    parameters: {
+        docs: {
+            description: {
+                story: 'A decision the host made without asking: `by: \'client\'` on the decision. The card names the client (`clientName`, default "the client") and shows the `reason` verbatim, so a refusal by a validator never reads as something the user chose. A refusal is also marked apart on the overview ruler.',
+            },
+        },
+    },
+};
+
 export const Withdrawn: Story = {
     args: { entry: entry() },
     render: () => (
@@ -325,6 +375,20 @@ export const Showcase: Story = {
                                 optionId: 'once',
                                 outcome: 'allow',
                                 scope: { level: 'once' },
+                            },
+                        },
+                    )}
+                />
+                <Approval
+                    entry={entry(
+                        { id: '6', title: 'Edit techno.sig', description: undefined },
+                        {
+                            decision: {
+                                optionId: 'deny',
+                                outcome: 'deny',
+                                scope: { level: 'once' },
+                                by: 'client',
+                                reason: "21:16 [unknown-name] There is no 'shimmer'",
                             },
                         },
                     )}

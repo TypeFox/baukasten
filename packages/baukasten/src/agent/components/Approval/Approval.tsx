@@ -149,6 +149,13 @@ export interface ApprovalProps extends React.HTMLAttributes<HTMLDivElement> {
      * @default true
      */
     keyboard?: boolean;
+    /**
+     * What to call the host when it answered for the user (a decision with
+     * `by: 'client'`), as in "by Signalium". The component cannot know it.
+     *
+     * @default 'the client'
+     */
+    clientName?: string;
 }
 
 /**
@@ -162,6 +169,9 @@ export interface ApprovalProps extends React.HTMLAttributes<HTMLDivElement> {
  * Once answered the card stays in the transcript carrying what was chosen.
  * Removing it loses the record of a decision the user may need to revisit, and
  * leaves a hole where something clearly happened.
+ *
+ * A decision the client made itself (`by: 'client'`) says so, and shows its
+ * `reason`: nobody was asked, so the card must not read as if someone was.
  *
  * A withdrawn entry (its turn was cancelled before anyone decided) settles the
  * same way: no buttons, no shortcuts, and a line saying it was not answered.
@@ -180,6 +190,7 @@ export const Approval: React.FC<ApprovalProps> = ({
     severity = 'normal',
     onDecide,
     keyboard = true,
+    clientName = 'the client',
     className,
     ...props
 }) => {
@@ -300,6 +311,7 @@ export const Approval: React.FC<ApprovalProps> = ({
             ref={setCard}
             className={clsx(styles.approval({ severity, resolved: settled }), className)}
             data-severity={severity}
+            data-actor={decision ? (decision.by ?? 'user') : undefined}
             {...props}
         >
             <div className={styles.header}>
@@ -335,18 +347,25 @@ export const Approval: React.FC<ApprovalProps> = ({
             )}
 
             {resolved ? (
-                <div className={styles.outcome({ outcome: decision.outcome })}>
-                    <Icon
-                        name={decision.outcome === 'allow' ? 'check' : 'close'}
-                        size="xs"
-                        className={
-                            decision.outcome === 'allow'
-                                ? styles.outcomeAllowed
-                                : styles.outcomeDenied
-                        }
-                    />
-                    {chosen?.label ?? (decision.outcome === 'allow' ? 'Allowed' : 'Denied')}
-                </div>
+                <>
+                    <div className={styles.outcome({ outcome: decision.outcome })}>
+                        <Icon
+                            name={decision.outcome === 'allow' ? 'check' : 'close'}
+                            size="xs"
+                            className={
+                                decision.outcome === 'allow'
+                                    ? styles.outcomeAllowed
+                                    : styles.outcomeDenied
+                            }
+                        />
+                        {chosen?.label ?? (decision.outcome === 'allow' ? 'Allowed' : 'Denied')}
+                        {/* Only the client is named: a person's answer is the default reading. */}
+                        {decision.by === 'client' && (
+                            <span className={styles.actor}>by {clientName}</span>
+                        )}
+                    </div>
+                    {decision.reason && <div className={styles.reason}>{decision.reason}</div>}
+                </>
             ) : withdrawn ? (
                 <div className={styles.outcome({ outcome: 'withdrawn' })}>
                     <Icon name="circle-slash" size="xs" />
