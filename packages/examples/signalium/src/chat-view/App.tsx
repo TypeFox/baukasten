@@ -37,7 +37,6 @@ import {
     mentionTrigger,
     mergeRenderers,
     pendingApprovals,
-    promptToText,
     textToPrompt,
     useAttachments,
     useAutoDensity,
@@ -435,13 +434,12 @@ export function App() {
         async (value: PromptValue) => {
             if ((isPromptEmpty(value) && attachments.length === 0) || busy) return;
             const sent = attachments;
-            // The transcript's message holds no attachments, so it names them.
-            sendUserMessage(
-                value,
-                sent.length
-                    ? `${promptToText(value)}\n\nAttached: ${sent.map((file) => file.name).join(', ')}`
-                    : undefined,
-            );
+            // The message lists what was sent. Without the preview, which
+            // clear() revokes below, and the file, whose bytes the transcript
+            // has no use for and would otherwise keep alive.
+            sendUserMessage(value, {
+                attachments: sent.map(({ previewUrl: _preview, file: _file, ...rest }) => rest),
+            });
             setNote(undefined);
             setDraft([]);
             clear();

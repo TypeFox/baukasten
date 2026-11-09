@@ -6,7 +6,18 @@ import {
     type TranscriptState,
 } from './transcript';
 import { promptToText } from './prompt';
-import type { PromptValue, TranscriptEntry } from './types';
+import type { PromptAttachment, PromptValue, TranscriptEntry } from './types';
+
+export interface SendUserMessageOptions {
+    /** The display string. Derived from the value when absent. */
+    readonly text?: string;
+    /**
+     * Files sent with the message, shown on it. Stored as given, so a
+     * `previewUrl` must outlive the composer that made it; see
+     * {@link MessageEntry.attachments}.
+     */
+    readonly attachments?: readonly PromptAttachment[];
+}
 
 export interface UseTranscriptReturn {
     /** The folded, render-ready list. */
@@ -25,9 +36,13 @@ export interface UseTranscriptReturn {
      *
      * `text` is what the transcript shows; it defaults to
      * {@link promptToText} of the value, so a command reads back as
-     * `/name key=value`.
+     * `/name key=value`. Pass it as the second argument, or in the options
+     * form, which can also carry the message's attachments.
      */
-    readonly sendUserMessage: (value: PromptValue, text?: string) => string;
+    readonly sendUserMessage: (
+        value: PromptValue,
+        options?: string | SendUserMessageOptions,
+    ) => string;
     readonly markSent: (id: string) => void;
     /** Marks the send failed. The composed value is preserved for a retry. */
     readonly markFailed: (id: string, error: string) => void;
@@ -49,7 +64,7 @@ export interface UseTranscriptReturn {
  *   useEffect(() => agent.subscribe(dispatch), [agent, dispatch]);
  *
  *   const send = async (value: PromptValue) => {
- *     const id = sendUserMessage(value);
+ *     const id = sendUserMessage(value, { attachments });
  *     try {
  *       await agent.prompt(value);
  *       markSent(id);
@@ -75,11 +90,24 @@ export function useTranscript(): UseTranscriptReturn {
     // Prefixed so it can never collide with an id the reducer generated.
     const nextUserId = useRef(0);
 
-    const sendUserMessage = useCallback((value: PromptValue, text?: string) => {
-        const id = `u:${nextUserId.current++}`;
-        dispatch({ type: 'user/send', id, value, text: text ?? promptToText(value).trim() });
-        return id;
-    }, []);
+    const sendUserMessage = useCallback(
+        (value: PromptValue, options?: string | SendUserMessageOptions) => {
+            const { text, attachments } =
+                typeof options === 'string'
+                    ? { text: options, attachments: undefined }
+                    : (options ?? {});
+            const id = `u:${nextUserId.current++}`;
+            dispatch({
+                type: 'user/send',
+                id,
+                value,
+                text: text ?? promptToText(value).trim(),
+                attachments,
+            });
+            return id;
+        },
+        [],
+    );
 
     const markSent = useCallback((id: string) => {
         dispatch({ type: 'user/sent', id });

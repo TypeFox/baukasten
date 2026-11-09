@@ -1,6 +1,7 @@
 import React from 'react';
 import clsx from 'clsx';
 import { Icon } from '../../../components/Icon';
+import { AttachmentList } from '../Attachment';
 import { Markdown } from '../Markdown';
 import { StreamingText } from '../StreamingText';
 import type { MessageEntry, PromptValue } from '../../types';
@@ -8,7 +9,10 @@ import * as styles from './Message.css';
 
 export interface MessageProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
     entry: MessageEntry;
-    /** Context chips, rendered above the text. */
+    /**
+     * Context chips, rendered above the text. The files sent with the message
+     * are rendered from `entry.attachments`; this is for anything else.
+     */
     attachments?: React.ReactNode;
     /** Shown to the left of the body. */
     avatar?: React.ReactNode;
@@ -113,6 +117,15 @@ export const Message: React.FC<MessageProps> = ({
 
             <div className={styles.body}>
                 {attachments && <div className={styles.attachments}>{attachments}</div>}
+
+                {/* Read-only: what was sent cannot be unsent from here. */}
+                {entry.attachments && entry.attachments.length > 0 && (
+                    <AttachmentList
+                        attachments={entry.attachments}
+                        showSize
+                        className={styles.attachments}
+                    />
+                )}
 
                 {content}
 

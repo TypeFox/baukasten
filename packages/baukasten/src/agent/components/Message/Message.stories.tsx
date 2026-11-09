@@ -166,6 +166,35 @@ export const WithAttachments: Story = {
 };
 
 /**
+ * Files sent with a turn, from the entry itself.
+ */
+export const WithFiles: Story = {
+    args: { entry: entry() },
+    render: () => (
+        <Stack>
+            <Message
+                entry={entry({
+                    id: '1',
+                    role: 'user',
+                    text: 'Make the hats in techno.sig shimmer.',
+                    attachments: [
+                        { id: 'a', kind: 'file', name: 'techno.sig', size: 2_340 },
+                        { id: 'b', kind: 'file', name: 'presets.md' },
+                    ],
+                })}
+            />
+        </Stack>
+    ),
+    parameters: {
+        docs: {
+            description: {
+                story: "`sendUserMessage(value, { attachments })` keeps the files on the message's `entry.attachments`, and the message lists them read-only above the text. A `previewUrl` is the caller's to keep alive; leave it out and the kind's icon is shown.",
+            },
+        },
+    },
+};
+
+/**
  * The narrow case.
  */
 export const InANarrowPanel: Story = {

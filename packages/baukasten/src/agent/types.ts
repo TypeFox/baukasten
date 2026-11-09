@@ -649,6 +649,15 @@ export interface MessageEntry extends TranscriptEntryBase {
     readonly delivery?: DeliveryState;
     /** The original composed value, preserved for retry and edit-and-resend. */
     readonly value?: PromptValue;
+    /**
+     * Files sent with a message the user composed, carried beside the text
+     * rather than inside it. Absent when there were none.
+     *
+     * Stored as given. A `previewUrl` is the caller's to keep alive for as long
+     * as the transcript shows it: an object URL revoked when the composer is
+     * cleared leaves a broken image here. Leave it out to show the kind's icon.
+     */
+    readonly attachments?: readonly PromptAttachment[];
     readonly error?: string;
 }
 

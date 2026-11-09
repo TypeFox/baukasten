@@ -21,7 +21,7 @@ export { createTranscriptState, transcriptReducer } from './transcript';
 export type { TranscriptState, TranscriptAction } from './transcript';
 
 export { useTranscript } from './useTranscript';
-export type { UseTranscriptReturn } from './useTranscript';
+export type { SendUserMessageOptions, UseTranscriptReturn } from './useTranscript';
 
 export {
     commandToText,

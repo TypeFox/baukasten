@@ -24,6 +24,7 @@ import type {
     MessageRole,
     PlanEntry,
     PlanItem,
+    PromptAttachment,
     PromptValue,
     ThoughtEntry,
     ToolEntry,
@@ -115,6 +116,8 @@ export type TranscriptAction =
           readonly id: string;
           readonly value: PromptValue;
           readonly text: string;
+          /** Files sent with the message. See {@link MessageEntry.attachments}. */
+          readonly attachments?: readonly PromptAttachment[];
           readonly at?: number;
       }
     | { readonly type: 'user/sent'; readonly id: string }
@@ -663,6 +666,9 @@ export function transcriptReducer(
                 // Kept so a failed send can be retried, and a sent one edited,
                 // with its pinned tokens intact. A plain string could not.
                 value: action.value,
+                // Only when there are some, so a message without files keeps
+                // exactly the shape it always had.
+                ...(action.attachments?.length && { attachments: action.attachments }),
             };
 
             return { ...settled, entries: [...settled.entries, entry] };

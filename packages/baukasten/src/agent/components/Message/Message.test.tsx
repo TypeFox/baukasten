@@ -105,6 +105,37 @@ describe('attachments', () => {
         render(<Message entry={entry()} attachments={<span>uploader.ts</span>} />);
         expect(screen.getByText('uploader.ts')).toBeInTheDocument();
     });
+
+    const files = [
+        { id: 'a', kind: 'file' as const, name: 'a.sig', size: 2048 },
+        { id: 'b', kind: 'file' as const, name: 'b.sig' },
+    ];
+
+    it('renders the files sent with the message, read-only', () => {
+        render(<Message entry={entry({ role: 'user', attachments: files })} />);
+
+        expect(screen.getByText('a.sig')).toBeInTheDocument();
+        expect(screen.getByText('b.sig')).toBeInTheDocument();
+        expect(screen.getByText('2 KB')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
+    });
+
+    it('renders context chips and files together', () => {
+        render(
+            <Message
+                entry={entry({ role: 'user', attachments: files })}
+                attachments={<span>uploader.ts</span>}
+            />,
+        );
+
+        expect(screen.getByText('uploader.ts')).toBeInTheDocument();
+        expect(screen.getByText('a.sig')).toBeInTheDocument();
+    });
+
+    it('renders no list for a message without files', () => {
+        const { container } = render(<Message entry={entry({ role: 'user' })} />);
+        expect(container.querySelector('[data-kind]')).toBeNull();
+    });
 });
 
 describe('editing a past message', () => {

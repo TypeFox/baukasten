@@ -16,7 +16,7 @@ import { useMarkNavigation } from './useMarkNavigation';
 import { useTranscript } from './useTranscript';
 import { DiffReview } from './components/DiffView';
 import { Composer, PromptEditor } from './components/PromptEditor';
-import type { ApprovalEntry, PromptValue, TranscriptEntry } from './types';
+import type { ApprovalEntry, MessageEntry, PromptValue, TranscriptEntry } from './types';
 
 // ─── DiffReview ─────────────────────────────────────────────────────────────
 
@@ -458,6 +458,26 @@ describe('useTranscript', () => {
         expect((result.current.entries[0] as { text: string }).text).toBe(
             '/review path=src/a.ts depth=2',
         );
+    });
+
+    it('keeps attachments sent with a message', () => {
+        const { result } = renderHook(() => useTranscript());
+        const attachments = [{ id: 'a', kind: 'file' as const, name: 'a.sig' }];
+
+        act(() => {
+            result.current.sendUserMessage([{ type: 'text', text: 'see ' }], { attachments });
+            result.current.sendUserMessage([{ type: 'text', text: 'and' }], {
+                text: 'shown',
+                attachments,
+            });
+            result.current.sendUserMessage([{ type: 'text', text: 'plain' }], 'legacy');
+        });
+
+        const [derived, given, legacy] = result.current.entries as readonly MessageEntry[];
+        expect(derived).toMatchObject({ text: 'see', attachments });
+        expect(given).toMatchObject({ text: 'shown', attachments });
+        expect(legacy.text).toBe('legacy');
+        expect(legacy.attachments).toBeUndefined();
     });
 
     it('resets', () => {

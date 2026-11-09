@@ -335,6 +335,30 @@ describe('user messages', () => {
         expect(isMessageEntry(entry) && entry.value).toEqual(value);
     });
 
+    const files = [
+        { id: 'a', kind: 'file' as const, name: 'a.sig', size: 10 },
+        { id: 'b', kind: 'file' as const, name: 'b.sig' },
+    ];
+
+    it('carries attachments on the entry, and keeps them through a failure and a retry', () => {
+        const sent = run(
+            { type: 'user/send', id: 'u:0', value, text: 'fix the uploader', attachments: files },
+            { type: 'user/failed', id: 'u:0', error: 'network died' },
+            { type: 'user/sent', id: 'u:0' },
+        );
+
+        const [entry] = sent.entries;
+        expect(isMessageEntry(entry) && entry.attachments).toEqual(files);
+    });
+
+    it('adds no attachments key when there are none', () => {
+        const none = run({ type: 'user/send', id: 'u:0', value, text: 'x' });
+        const empty = run({ type: 'user/send', id: 'u:0', value, text: 'x', attachments: [] });
+
+        expect('attachments' in none.entries[0]).toBe(false);
+        expect('attachments' in empty.entries[0]).toBe(false);
+    });
+
     it('clears a previous error when a retry succeeds', () => {
         const state = run(
             { type: 'user/send', id: 'u:0', value, text: 'fix the uploader' },
