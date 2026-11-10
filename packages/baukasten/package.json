@@ -145,7 +145,7 @@
         "clsx": "^2.1.1"
     },
     "devDependencies": {
-        "@agentclientprotocol/sdk": "^1.4.0",
+        "@agentclientprotocol/sdk": "^1.8.0",
         "@eslint/js": "^10.0.1",
         "@microsoft/api-extractor": "^7.60.2",
         "@storybook/addon-docs": "^10.6.9",

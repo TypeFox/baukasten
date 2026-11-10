@@ -1,15 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { RequestError } from '@agentclientprotocol/sdk';
+import { RequestError, type MessageMcpNotification } from '@agentclientprotocol/sdk';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, describe, expect, test } from 'vitest';
-import {
-    AcpMcpBinding,
-    MCP_PROTOCOL_VERSION,
-    type McpMessage,
-} from '../../src/tools/acp-binding.js';
+import { AcpMcpBinding, MCP_PROTOCOL_VERSION } from '../../src/tools/acp-binding.js';
 import { serveHttp, type HttpEndpoint } from '../../src/tools/http.js';
 import {
     McpError,
@@ -279,7 +275,7 @@ describe('AcpMcpBinding', () => {
     });
 
     const bound = () => {
-        const sent: McpMessage[] = [];
+        const sent: MessageMcpNotification[] = [];
         const binding = new AcpMcpBinding(tools().tools, (message) => sent.push(message));
         const request = (
             method: string,

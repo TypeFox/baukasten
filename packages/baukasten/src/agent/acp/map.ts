@@ -304,6 +304,12 @@ export function toTranscriptAction(
              * shows around the transcript, not what is in it. Each has a mapper
              * of its own in this module; see `toCommandItems`,
              * `toUsageReadout`, and the `isAcp*` guards.
+             *
+             * So do `subagent_update`, `session_message` and
+             * `session_message_chunk`: they describe other sessions and the
+             * messages between them, which this single-session transcript has
+             * no place for. The chunk carries content, but it is not the agent
+             * speaking and must not become an agent message.
              */
             return null;
     }

@@ -223,7 +223,7 @@ export class AcpAgent {
     private async serveTools(tools: SignaliumTools, overAcp: boolean): Promise<McpServer> {
         if (overAcp) {
             const binding = new AcpMcpBinding(tools, (message) => {
-                void this.connection?.extNotification('mcp/message', { ...message });
+                void this.connection?.notify('mcp/message', message);
             });
             this.binding = binding;
             this.host.onTools?.({ transport: 'acp', serverId: binding.serverId });

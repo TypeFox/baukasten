@@ -400,6 +400,28 @@ describe('updates that are not transcript entries', () => {
         expect(toTranscriptAction({ sessionUpdate: 'current_mode_update' })).toBeNull();
         expect(toTranscriptAction({ sessionUpdate: 'something_new_in_v2' })).toBeNull();
     });
+
+    it('leaves updates between sessions out of the transcript', () => {
+        expect(
+            toTranscriptAction({ sessionUpdate: 'subagent_update', sessionId: 'child' }),
+        ).toBeNull();
+        expect(
+            toTranscriptAction({
+                sessionUpdate: 'session_message',
+                messageId: 'm1',
+                content: [{ type: 'text', text: 'hi' }],
+            }),
+        ).toBeNull();
+        // Carries text content like a message chunk, but is a message from one
+        // session to another, not the agent speaking.
+        expect(
+            toTranscriptAction({
+                sessionUpdate: 'session_message_chunk',
+                messageId: 'm1',
+                content: { type: 'text', text: 'hi' },
+            }),
+        ).toBeNull();
+    });
 });
 
 describe('permission requests', () => {

@@ -10,30 +10,16 @@
  * agents offered here does yet, so they get `http.ts` instead.
  */
 import { randomUUID } from 'node:crypto';
-import { RequestError, type McpServer } from '@agentclientprotocol/sdk';
+import {
+    RequestError,
+    type McpServer,
+    type MessageMcpNotification,
+    type MessageMcpRequest,
+    type MessageMcpResponse,
+} from '@agentclientprotocol/sdk';
 import { INVALID_PARAMS, McpError, type SignaliumTools } from './signalium-tools.js';
 
 export const MCP_PROTOCOL_VERSION = '2026-07-28';
-
-/** The `mcp/message` envelope, both as a request and as a notification. */
-export interface McpMessage {
-    readonly serverId: string;
-    readonly requestId: string;
-    readonly method: string;
-    readonly params?: Record<string, unknown> | null;
-    readonly _meta?: Record<string, unknown> | null;
-}
-
-/** An `mcp/message` response: exactly one inner MCP outcome. */
-export type McpCarrier =
-    | { readonly result: unknown }
-    | {
-          readonly error: {
-              readonly code: number;
-              readonly message: string;
-              readonly data?: unknown;
-          };
-      };
 
 /** Binding failures, reported as outer ACP errors. */
 const MALFORMED = -32602;
@@ -42,8 +28,8 @@ const SERVER_UNAVAILABLE = -33001;
 const UNSUPPORTED_PROTOCOL_VERSION = -32022;
 const METHOD_NOT_FOUND = -32601;
 
-function isEnvelope(value: unknown): value is McpMessage {
-    const message = value as Partial<McpMessage> | null;
+function isEnvelope(value: unknown): value is MessageMcpRequest {
+    const message = value as Partial<MessageMcpRequest> | null;
     return (
         typeof message === 'object' &&
         message !== null &&
@@ -65,7 +51,7 @@ export class AcpMcpBinding {
     constructor(
         private readonly tools: SignaliumTools,
         /** Sends an `mcp/message` notification to the agent. */
-        private readonly notify: (message: McpMessage) => void,
+        private readonly notify: (message: MessageMcpNotification) => void,
     ) {}
 
     /** The `session/new` entry for this server. */
@@ -82,7 +68,7 @@ export class AcpMcpBinding {
      * Handles one `mcp/message` request. Throws a RequestError for a binding
      * failure; any MCP outcome, error or not, is the returned carrier.
      */
-    async handle(params: unknown): Promise<McpCarrier> {
+    async handle(params: unknown): Promise<MessageMcpResponse> {
         if (!isEnvelope(params)) {
             throw new RequestError(MALFORMED, 'Malformed mcp/message envelope.');
         }
@@ -118,7 +104,7 @@ export class AcpMcpBinding {
         }
     }
 
-    private async dispatch({ requestId, method, params }: McpMessage): Promise<unknown> {
+    private async dispatch({ requestId, method, params }: MessageMcpRequest): Promise<unknown> {
         const inner = params ?? {};
         const meta = (inner._meta ?? {}) as Record<string, unknown>;
         const version = meta['io.modelcontextprotocol/protocolVersion'];

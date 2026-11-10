@@ -282,6 +282,11 @@ export interface AcpCurrentModeUpdate {
     readonly currentModeId: string;
 }
 
+/**
+ * Any update this adapter does not read: a newer agent's, or one it ignores on
+ * purpose, such as the subagent and session-message updates. It still parses,
+ * so the transcript keeps rendering.
+ */
 export interface AcpUnknownUpdate {
     readonly sessionUpdate: string;
     readonly [key: string]: unknown;

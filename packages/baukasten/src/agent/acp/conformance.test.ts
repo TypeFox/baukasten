@@ -23,7 +23,7 @@
  * `AcpOtherContent` carry index signatures so that an update from a newer agent
  * *renders* rather than throwing; a generated closed union does the opposite.
  * And only the slice this adapter reads is typed, deliberately — the schema has
- * sixteen session updates and this maps seven.
+ * nineteen session updates and this maps seven.
  *
  * So the types stay hand-written, and this file checks them. Two different
  * things, which is why it is in two halves:
@@ -297,7 +297,7 @@ export const SESSION_UPDATES: Record<SessionUpdate['sessionUpdate'], Handling> =
     ),
     plan_removed: ignored('Same as plan_update; nothing can be removed that cannot be added.'),
     compaction_update: ignored(
-        'Agent-side context management. Experimental, and gated behind ' +
+        'Agent-side context management. Gated behind ' +
             'ClientSessionCapabilities.compaction, which we do not send.',
     ),
     compaction_summary_chunk: ignored('Same as compaction_update.'),
@@ -306,6 +306,23 @@ export const SESSION_UPDATES: Record<SessionUpdate['sessionUpdate'], Handling> =
             'spec’s own definition, and gated behind ' +
             'ClientSessionCapabilities.notices, which we do not send. An Alert ' +
             'above the composer would carry them if a host wants to opt in.',
+    ),
+    subagent_update: ignored(
+        'A child session announced by its parent, with title, state and ' +
+            'capabilities. Experimental, and gated behind ' +
+            'ClientCapabilities.subagents, which we do not send. The reducer ' +
+            'holds one session; showing children means a keyed collection of ' +
+            'sub-transcripts, which is a feature, not a mapping.',
+    ),
+    session_message: ignored(
+        'An upsert of a message between two sessions, by sender and recipient ' +
+            'id. Gated behind ClientCapabilities.subagents like subagent_update. ' +
+            'Folding it into the transcript as an agent message would attribute ' +
+            'a parent-to-child instruction to the agent.',
+    ),
+    session_message_chunk: ignored(
+        'Same as session_message, streamed. Deliberately not treated as ' +
+            'agent_message_chunk although it carries content.',
     ),
 };
 
@@ -375,7 +392,7 @@ describe('the coverage records', () => {
         // The type already guarantees this; the count is here so a reader sees
         // the number, and so deleting a key is caught by a failing test rather
         // than only by a typecheck someone might not have run.
-        expect(Object.keys(SESSION_UPDATES)).toHaveLength(16);
+        expect(Object.keys(SESSION_UPDATES)).toHaveLength(19);
     });
 
     it('map or route everything the components need, and say why for the rest', () => {
