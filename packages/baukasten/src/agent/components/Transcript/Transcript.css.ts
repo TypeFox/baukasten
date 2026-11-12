@@ -62,7 +62,17 @@ export const undone = style({
     pointerEvents: 'none',
 });
 
+/**
+ * The scrolling log.
+ *
+ * Positioned so it is the containing block for what is absolutely positioned
+ * inside it, visually hidden labels included. A scroll container clips only
+ * what it contains in that sense: without this, those labels belonged to the
+ * transcript root outside it, sat wherever the full log put them, and
+ * stretched the page under a long transcript.
+ */
 export const scroll = style({
+    position: 'relative',
     flex: 1,
     minHeight: 0,
     overflowY: 'auto',

@@ -184,3 +184,31 @@ describe('starting over', () => {
         );
     });
 });
+
+describe('staying inside its box', () => {
+    const entries = [message('m1', 'one'), message('m2', 'two')];
+
+    it('makes the log the containing block for what is positioned inside it', () => {
+        // A visually hidden label is absolutely positioned. If the log were not
+        // positioned, the label would belong to the root outside the scroller,
+        // escape its clipping, and stretch the page under a long transcript.
+        render(<Transcript entries={entries} renderers={renderers} />);
+
+        expect(getComputedStyle(screen.getByRole('log')).position).toBe('relative');
+    });
+
+    it('keeps ruler marks from reaching past the strip’s right edge', () => {
+        render(
+            <Transcript
+                entries={entries}
+                renderers={renderers}
+                marks={[{ entryId: 'm2', index: 1, kind: 'approval', at: 1 }]}
+            />,
+        );
+
+        const mark = screen.getByRole('button', { name: /Permission requested/ });
+        const style = getComputedStyle(mark);
+        expect(style.right).toBe('0px');
+        expect(style.transform).not.toMatch(/translate\(-50%/);
+    });
+});

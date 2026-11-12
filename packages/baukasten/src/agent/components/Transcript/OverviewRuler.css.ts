@@ -5,8 +5,10 @@ import { recipe } from '@vanilla-extract/recipes';
  * The strip itself.
  *
  * Narrow, but the marks inside overflow it to reach a usable hit target — a
- * 6px-wide button is legal and untappable. The strip does not capture pointer
- * events of its own so the transcript's scrollbar beside it stays reachable.
+ * 6px-wide button is legal and untappable. They overflow to the left only:
+ * the strip usually sits at the panel's edge, and anything past that edge
+ * widens the page. The strip does not capture pointer events of its own so
+ * the transcript's scrollbar beside it stays reachable.
  */
 export const ruler = style({
     position: 'relative',
@@ -19,12 +21,13 @@ export const ruler = style({
 export const mark = recipe({
     base: {
         position: 'absolute',
-        left: '50%',
-        // Reaches beyond the strip for a real hit target, then pulls the visual
-        // back with a border-box inset.
+        // Ends at the strip's right edge and reaches left over the scrollbar
+        // for a real hit target; the inset below puts the visual back on the
+        // strip, which is the right half of the button.
+        right: 0,
         width: 'var(--bk-spacing-4)',
         height: 'var(--bk-spacing-3)',
-        transform: 'translate(-50%, -50%)',
+        transform: 'translateY(-50%)',
         padding: 0,
         border: 'none',
         background: 'transparent',
@@ -35,11 +38,11 @@ export const mark = recipe({
             '&::after': {
                 content: '""',
                 position: 'absolute',
-                inset: '40% 25%',
+                inset: '40% 0 40% 50%',
                 borderRadius: 'var(--bk-radius-sm)',
                 backgroundColor: 'currentColor',
             },
-            '&:hover::after': { inset: '30% 15%' },
+            '&:hover::after': { inset: '30% 0 30% 40%' },
             '&:focus-visible': {
                 outline: 'var(--bk-border-width-2) solid var(--bk-color-focus)',
                 outlineOffset: '-2px',
