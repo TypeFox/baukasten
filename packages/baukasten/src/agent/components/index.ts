@@ -58,12 +58,14 @@ export type {
     InlineSpan,
     InlineStrong,
     InlineText,
+    MarkdownAlignment,
     MarkdownBlock,
     MarkdownCode,
     MarkdownHeading,
     MarkdownList,
     MarkdownParagraph,
     MarkdownProps,
+    MarkdownTable,
 } from './Markdown';
 
 export { Message } from './Message';

@@ -94,6 +94,53 @@ function renderBlock(
             );
         }
 
+        case 'table': {
+            const last = block.rows.length - 1;
+            const cell = (text: string, column: number, row: number) => (
+                <>
+                    {renderSpans(text)}
+                    {caret && row === last && column === block.header.length - 1 && <Caret />}
+                </>
+            );
+            return (
+                // Wide tables scroll inside their own box rather than widening
+                // the transcript, which in a side panel would push it off screen.
+                <div key={index} className={styles.tableScroll}>
+                    <table className={styles.table}>
+                        <thead>
+                            <tr>
+                                {block.header.map((text, column) => (
+                                    <th
+                                        key={column}
+                                        scope="col"
+                                        style={{ textAlign: block.align[column] }}
+                                    >
+                                        {cell(text, column, -1)}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        {block.rows.length > 0 && (
+                            <tbody>
+                                {block.rows.map((cells, row) => (
+                                    <tr key={row}>
+                                        {cells.map((text, column) => (
+                                            <td
+                                                key={column}
+                                                style={{ textAlign: block.align[column] }}
+                                            >
+                                                {cell(text, column, row)}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        )}
+                    </table>
+                </div>
+            );
+        }
+
         default:
             return (
                 <p key={index} className={styles.paragraph}>

@@ -10,6 +10,8 @@ export type {
     MarkdownBlock,
     MarkdownCode,
     MarkdownHeading,
+    MarkdownAlignment,
     MarkdownList,
     MarkdownParagraph,
+    MarkdownTable,
 } from './parse';

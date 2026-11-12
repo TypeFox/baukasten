@@ -120,3 +120,81 @@ describe('inline spans', () => {
         expect(parseInline('')).toEqual([]);
     });
 });
+
+describe('tables', () => {
+    const TABLE = '| Type | Declared by |\n|---|:-:|\n| pattern | `seq` |\n| audio | `voice` |';
+
+    it('reads a header, its alignments and the rows', () => {
+        expect(parseMarkdown(TABLE)).toEqual([
+            {
+                type: 'table',
+                header: ['Type', 'Declared by'],
+                align: [undefined, 'center'],
+                rows: [
+                    ['pattern', '`seq`'],
+                    ['audio', '`voice`'],
+                ],
+            },
+        ]);
+    });
+
+    it('takes alignment from the colons', () => {
+        const [table] = parseMarkdown('a | b | c | d\n:-- | :-: | --: | ---');
+        expect(table).toMatchObject({ align: ['left', 'center', 'right', undefined] });
+    });
+
+    it('needs no outer pipes, and reads \\| as a literal pipe', () => {
+        const [table] = parseMarkdown('a | b\n--|--\nx \\| y | z');
+        expect(table).toMatchObject({ header: ['a', 'b'], rows: [['x | y', 'z']] });
+    });
+
+    it('pads a short row and cuts a long one to the header', () => {
+        const [table] = parseMarkdown('| a | b |\n|---|---|\n| 1 |\n| 1 | 2 | 3 |');
+        expect(table).toMatchObject({
+            rows: [
+                ['1', ''],
+                ['1', '2'],
+            ],
+        });
+    });
+
+    it('ends at a blank line or another block', () => {
+        expect(parseMarkdown('| a |\n|---|\n| 1 |\n\nafter').map((b) => b.type)).toEqual([
+            'table',
+            'paragraph',
+        ]);
+        expect(parseMarkdown('| a |\n|---|\n| 1 |\n- item').map((b) => b.type)).toEqual([
+            'table',
+            'list',
+        ]);
+    });
+
+    it('interrupts a paragraph, as GFM does', () => {
+        expect(parseMarkdown('Types:\n| a |\n|---|\n| 1 |')).toEqual([
+            { type: 'paragraph', text: 'Types:' },
+            { type: 'table', header: ['a'], align: [undefined], rows: [['1']] },
+        ]);
+    });
+
+    it('is not a table without a matching delimiter row', () => {
+        expect(parseMarkdown('| a | b |\n| 1 | 2 |')[0].type).toBe('paragraph');
+        expect(parseMarkdown('| a | b |\n|---|')[0].type).toBe('paragraph');
+        // A rule under text is not a one-column table.
+        expect(parseMarkdown('a\n---')[0].type).toBe('paragraph');
+    });
+
+    it('never turns back into a paragraph as more arrives', () => {
+        const document = `Types:\n\n${TABLE}\n\nafter`;
+        let sawTable = false;
+
+        for (let at = 0; at <= document.length; at++) {
+            const blocks = parseMarkdown(document.slice(0, at));
+            const tables = blocks.filter((block) => block.type === 'table');
+
+            if (tables.length) sawTable = true;
+            if (sawTable) expect(tables).toHaveLength(1);
+        }
+
+        expect(sawTable).toBe(true);
+    });
+});

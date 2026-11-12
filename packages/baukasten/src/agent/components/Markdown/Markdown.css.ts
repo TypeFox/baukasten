@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 
 export const markdown = style({
     display: 'flex',
@@ -36,6 +36,30 @@ export const inlineCode = style({
     backgroundColor: 'var(--bk-color-code-background)',
     borderRadius: 'var(--bk-radius-sm)',
     padding: '0 var(--bk-spacing-1)',
+});
+
+/** Holds a table, scrolling sideways when it is wider than the transcript. */
+export const tableScroll = style({
+    overflowX: 'auto',
+    minWidth: 0,
+});
+
+export const table = style({
+    borderCollapse: 'collapse',
+    fontSize: 'var(--bk-font-size-sm)',
+    lineHeight: 'var(--bk-line-height-normal)',
+});
+
+globalStyle(`${table} th, ${table} td`, {
+    padding: 'var(--bk-spacing-1) var(--bk-spacing-2)',
+    border: 'var(--bk-border-width-1) solid var(--bk-color-border)',
+    textAlign: 'left',
+    verticalAlign: 'top',
+});
+
+globalStyle(`${table} th`, {
+    fontWeight: 'var(--bk-font-weight-semibold)',
+    backgroundColor: 'var(--bk-color-background-secondary)',
 });
 
 /**

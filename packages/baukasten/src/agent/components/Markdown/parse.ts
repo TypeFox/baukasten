@@ -3,7 +3,8 @@
  *
  * Not a markdown implementation and not trying to be one — bring your own
  * renderer if you need real markdown. What it does cover is the subset agents
- * actually emit (paragraphs, lists, headings, fenced code, inline code, bold)
+ * actually emit (paragraphs, lists, headings, fenced code, GFM tables, inline
+ * code, bold)
  * and, more importantly, the property a general parser will not give you for
  * free: **stability under a growing input**.
  *
@@ -16,7 +17,10 @@
  * - an unterminated fence is a code block, because the closing fence will only
  *   confirm what we already decided;
  * - an unterminated inline backtick is literal text, because treating it as
- *   code would have to be undone if the line ends without a partner.
+ *   code would have to be undone if the line ends without a partner;
+ * - a table needs its delimiter row (`|---|---|`): until that arrives, a row of
+ *   pipes is a paragraph. Once it has, every later line up to a blank one is a
+ *   row, so nothing more can turn it back.
  *
  * Pure and synchronous, so it is tested without a DOM.
  */
@@ -46,13 +50,82 @@ export interface MarkdownCode {
     readonly closed: boolean;
 }
 
-export type MarkdownBlock = MarkdownParagraph | MarkdownHeading | MarkdownList | MarkdownCode;
+/** A column's alignment, from the colons in the delimiter row. Absent means none given. */
+export type MarkdownAlignment = 'left' | 'center' | 'right' | undefined;
+
+/**
+ * A GFM table. Every row has exactly as many cells as the header: a short row
+ * is padded with empty cells and a long one cut, as GFM does. Cells are raw
+ * inline text, for {@link parseInline}.
+ */
+export interface MarkdownTable {
+    readonly type: 'table';
+    readonly header: readonly string[];
+    readonly align: readonly MarkdownAlignment[];
+    readonly rows: readonly (readonly string[])[];
+}
+
+export type MarkdownBlock =
+    | MarkdownParagraph
+    | MarkdownHeading
+    | MarkdownList
+    | MarkdownCode
+    | MarkdownTable;
 
 const FENCE = /^```(\w*)\s*$/;
 const FENCE_END = /^```\s*$/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const UNORDERED = /^\s*[-*]\s+/;
 const ORDERED = /^\s*\d+\.\s+/;
+const DELIMITER_CELL = /^:?-+:?$/;
+
+/**
+ * A row's cells: split on pipes, with the outer ones optional and `\|` a
+ * literal pipe.
+ */
+function splitRow(line: string): string[] {
+    let row = line.trim();
+    if (row.startsWith('|')) row = row.slice(1);
+    if (row.endsWith('|') && !row.endsWith('\\|')) row = row.slice(0, -1);
+
+    const cells: string[] = [];
+    let cell = '';
+    for (let at = 0; at < row.length; at++) {
+        if (row[at] === '\\' && row[at + 1] === '|') {
+            cell += '|';
+            at++;
+        } else if (row[at] === '|') {
+            cells.push(cell.trim());
+            cell = '';
+        } else {
+            cell += row[at];
+        }
+    }
+    cells.push(cell.trim());
+    return cells;
+}
+
+/**
+ * The alignments `line` gives the columns of `header`, or undefined when it
+ * is not a delimiter row with one cell per header cell. Both lines must hold a pipe, so a lone
+ * `---` under a line of text stays text.
+ */
+function delimiterRow(header: string, line: string | undefined): MarkdownAlignment[] | undefined {
+    if (line === undefined || !header.includes('|') || !line.includes('|')) return undefined;
+    const cells = splitRow(line);
+    if (cells.length !== splitRow(header).length) return undefined;
+    if (!cells.every((cell) => DELIMITER_CELL.test(cell))) return undefined;
+    return cells.map((cell) => {
+        const left = cell.startsWith(':');
+        const right = cell.endsWith(':');
+        return left && right ? 'center' : right ? 'right' : left ? 'left' : undefined;
+    });
+}
+
+/** Whether a table starts at `at`: a header row with its delimiter row under it. */
+function startsTable(lines: readonly string[], at: number): boolean {
+    return delimiterRow(lines[at], lines[at + 1]) !== undefined;
+}
 
 function startsBlock(line: string): boolean {
     return (
@@ -105,6 +178,24 @@ export function parseMarkdown(text: string): readonly MarkdownBlock[] {
             continue;
         }
 
+        const align = delimiterRow(line, lines[at + 1]);
+        if (align) {
+            const header = splitRow(line);
+            const rows: string[][] = [];
+            at += 2;
+
+            // GFM ends a table at a blank line or another block, not at a
+            // line without pipes: that is a one-cell row.
+            while (at < lines.length && !startsBlock(lines[at])) {
+                const cells = splitRow(lines[at]);
+                rows.push(header.map((_, column) => cells[column] ?? ''));
+                at++;
+            }
+
+            blocks.push({ type: 'table', header, align, rows });
+            continue;
+        }
+
         const ordered = ORDERED.test(line);
         if (ordered || UNORDERED.test(line)) {
             const marker = ordered ? ORDERED : UNORDERED;
@@ -120,7 +211,9 @@ export function parseMarkdown(text: string): readonly MarkdownBlock[] {
         }
 
         const paragraph: string[] = [];
-        while (at < lines.length && !startsBlock(lines[at])) {
+        // A table may interrupt a paragraph, as in GFM: its header row is not
+        // the paragraph's last line once the delimiter row arrives under it.
+        while (at < lines.length && !startsBlock(lines[at]) && !startsTable(lines, at)) {
             paragraph.push(lines[at]);
             at++;
         }

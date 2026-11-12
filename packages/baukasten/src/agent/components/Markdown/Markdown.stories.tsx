@@ -124,6 +124,55 @@ export const IncompleteConstructs: Story = {
 };
 
 /**
+ * GFM tables.
+ */
+export const Tables: Story = {
+    args: { text: '' },
+    render: () => (
+        <div
+            style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 'var(--bk-gap-lg)',
+                maxWidth: 620,
+            }}
+        >
+            <Markdown
+                text={`Every name has one of four types:
+
+| Type | What it is | Declared by |
+|---|---|---|
+| **pattern** | An event stream: a looping array the clock indexes | \`seq\` |
+| **audio** | A sample stream, the data that flows on the wires | \`voice\`, effects, \`mix\` |
+| **control** | A register a node's parameter reads at runtime | \`knob\`, \`lfo\` |
+| **number** | A compile-time constant | literals |`}
+            />
+            <Markdown
+                text={`| Left | Centre | Right |
+|:--|:-:|--:|
+| a | b | 1.50 |
+| longer text | c | 12.00 |`}
+            />
+            <div style={{ maxWidth: 240 }}>
+                <Markdown
+                    text={`| Column | Another column | A third, wider column |
+|---|---|---|
+| \`some_long_identifier\` | \`another_long_identifier\` | \`yet_another_one\` |`}
+                />
+            </div>
+            <Markdown text={'| Still | arriving |\n|---|---|\n| one | tw'} streaming />
+        </div>
+    ),
+    parameters: {
+        docs: {
+            description: {
+                story: 'Header row, delimiter row, body rows; colons in the delimiter row align a column. A table wider than its container scrolls sideways in its own box rather than widening the transcript. While streaming, a row of pipes stays a paragraph until its delimiter row arrives, and from then on stays a table; the caret sits in the last cell.',
+            },
+        },
+    },
+};
+
+/**
  * Bring your own.
  */
 export const PluggableRenderer: Story = {
@@ -164,7 +213,7 @@ export const Showcase: Story = {
         layout: 'fullscreen',
         docs: {
             description: {
-                story: 'Paragraphs, headings, ordered and unordered lists, inline code, bold and fenced blocks. Anything beyond that — tables, links, images, blockquotes — is what the `renderer` prop is for. The built-in is honest about being minimal rather than pretending to be a parser.',
+                story: 'Paragraphs, headings, ordered and unordered lists, tables, inline code, bold and fenced blocks. Anything beyond that — links, images, blockquotes — is what the `renderer` prop is for. The built-in is honest about being minimal rather than pretending to be a parser.',
             },
         },
     },
@@ -183,6 +232,13 @@ Agents emit headings, and a transcript sits inside a page that already has them 
 
 1. ordered
 2. also works
+
+## Tables
+
+| Construct | Built in |
+|---|:-:|
+| \`inline code\` | yes |
+| links | no |
 
 \`\`\`ts
 export function backoffDelay(attempt: number): number {
