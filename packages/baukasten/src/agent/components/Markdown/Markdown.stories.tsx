@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
+import { Message } from '../Message';
 import { Markdown } from './Markdown';
+import { MarkdownProvider, type HighlightFn, type MarkdownRenderer } from './MarkdownProvider';
 
 const SAMPLE = `Found it — a non-OK response just logs a warning and \`continue\`s, so the batch is gone.
 
@@ -55,8 +57,15 @@ const meta = {
             description: 'Puts a caret at the tail of the final block',
             table: { defaultValue: { summary: 'false' } },
         },
-        renderer: { control: false, description: 'Replaces the built-in renderer entirely' },
-        highlight: { control: false, description: 'Tokenises fenced blocks' },
+        renderer: {
+            control: false,
+            description:
+                'Replaces the built-in renderer; `undefined` falls back to it. Defaults to the nearest `MarkdownProvider`’s',
+        },
+        highlight: {
+            control: false,
+            description: 'Tokenises fenced blocks. Defaults to the nearest `MarkdownProvider`’s',
+        },
     },
 } satisfies Meta<typeof Markdown>;
 
@@ -199,6 +208,73 @@ export const PluggableRenderer: Story = {
         docs: {
             description: {
                 story: 'A `renderer` prop replaces the built-in entirely — pass `react-markdown` here when you need real markdown. Highlighting is a separate callback, so an application that already has a tokeniser loaded (an editor, say) gets editor-accurate colours for nothing. Neither is a dependency of this package.',
+            },
+        },
+    },
+};
+
+/** Stands in for a markdown library: the source, framed, once it is complete. */
+const hostRenderer: MarkdownRenderer = ({ text, streaming }) =>
+    streaming ? undefined : (
+        <pre
+            style={{
+                margin: 0,
+                padding: 'var(--bk-padding-sm)',
+                border: 'var(--bk-border-width-1) dashed var(--bk-color-border)',
+                whiteSpace: 'pre-wrap',
+                fontSize: 'var(--bk-font-size-xs)',
+            }}
+        >
+            {text}
+        </pre>
+    );
+
+/** Stands in for an editor's tokeniser: keywords in the link colour. */
+const keywords: HighlightFn = (code) =>
+    code.split(/\b(const|await)\b/).map((part, index) =>
+        index % 2 ? (
+            <span key={index} style={{ color: 'var(--bk-color-link)' }}>
+                {part}
+            </span>
+        ) : (
+            part
+        ),
+    );
+
+/**
+ * One provider for the whole tree.
+ */
+export const Provider: Story = {
+    args: { text: SAMPLE },
+    render: () => (
+        <MarkdownProvider highlight={keywords}>
+            <div
+                style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 'var(--bk-gap-lg)',
+                    maxWidth: 620,
+                }}
+            >
+                <Message
+                    entry={{
+                        id: 'm1',
+                        kind: 'message',
+                        role: 'agent',
+                        text: SAMPLE,
+                        streaming: false,
+                    }}
+                />
+                <MarkdownProvider renderer={hostRenderer}>
+                    <Streaming text={SAMPLE} />
+                </MarkdownProvider>
+            </div>
+        </MarkdownProvider>
+    ),
+    parameters: {
+        docs: {
+            description: {
+                story: '`MarkdownProvider` sets the renderer and highlighter for every `Markdown` inside, including the one in `Message`, which takes no such props. The outer provider adds a highlighter; the inner one adds a renderer and keeps that highlighter. The renderer returns `undefined` while the text streams, so the built-in, which is stable under a growing input, draws it until it is complete and the host renderer (here a dashed frame) takes over.',
             },
         },
     },

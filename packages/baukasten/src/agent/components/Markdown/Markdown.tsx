@@ -1,35 +1,32 @@
 import React, { Fragment } from 'react';
 import clsx from 'clsx';
 import { Caret } from '../StreamingText';
+import { useMarkdownOptions, type HighlightFn, type MarkdownRenderer } from './MarkdownProvider';
 import { parseInline, parseMarkdown, type InlineSpan, type MarkdownBlock } from './parse';
 import * as styles from './Markdown.css';
-
-/**
- * Turns a fenced block into tokenised markup.
- *
- * Returning `null` or `undefined` falls back to plain text, so a highlighter
- * that cannot handle a language simply declines rather than failing.
- */
-export type HighlightFn = (code: string, language?: string) => React.ReactNode;
 
 export interface MarkdownProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
     text: string;
     /** Puts a caret at the tail of the final block. @default false */
     streaming?: boolean;
     /**
-     * Replaces the built-in renderer entirely.
+     * Replaces the built-in renderer; returning `null` or `undefined` falls
+     * back to it.
      *
      * The built-in is minimal on purpose — see {@link parseMarkdown}. Pass a
      * real markdown library here when you need one; this component exists so
      * that choice stays yours rather than being a dependency everyone pays for.
+     * Defaults to the nearest `MarkdownProvider`'s; see {@link MarkdownRenderer}
+     * for streaming.
      */
-    renderer?: (props: { text: string; streaming: boolean }) => React.ReactNode;
+    renderer?: MarkdownRenderer;
     /**
      * Syntax highlighting for fenced blocks.
      *
      * A callback rather than a dependency. An application that already has a
      * tokeniser loaded — an editor, for instance — can pass its own and get
-     * editor-accurate colours for nothing.
+     * editor-accurate colours for nothing. Defaults to the nearest
+     * `MarkdownProvider`'s.
      */
     highlight?: HighlightFn;
 }
@@ -171,7 +168,8 @@ function renderBlock(
  * ```tsx
  * <Markdown text={entry.text} streaming={entry.streaming} />
  *
- * // With a real markdown library, and an editor's tokeniser for code
+ * // With a real markdown library, and an editor's tokeniser for code. Set
+ * // them once for a whole transcript with MarkdownProvider instead.
  * <Markdown
  *   text={entry.text}
  *   renderer={({ text }) => <ReactMarkdown>{text}</ReactMarkdown>}
@@ -182,15 +180,21 @@ function renderBlock(
 export const Markdown: React.FC<MarkdownProps> = ({
     text,
     streaming = false,
-    renderer,
-    highlight,
+    renderer: ownRenderer,
+    highlight: ownHighlight,
     className,
     ...props
 }) => {
-    if (renderer) {
+    const { renderer, highlight } = useMarkdownOptions({
+        renderer: ownRenderer,
+        highlight: ownHighlight,
+    });
+
+    const rendered = renderer?.({ text, streaming });
+    if (rendered !== null && rendered !== undefined) {
         return (
             <div className={clsx(styles.markdown, className)} {...props}>
-                {renderer({ text, streaming })}
+                {rendered}
             </div>
         );
     }

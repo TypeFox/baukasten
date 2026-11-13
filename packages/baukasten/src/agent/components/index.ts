@@ -51,7 +51,13 @@ export type {
     UrlHazard,
 } from './InputRequired';
 
-export { Markdown, parseInline, parseMarkdown } from './Markdown';
+export {
+    Markdown,
+    MarkdownProvider,
+    parseInline,
+    parseMarkdown,
+    useMarkdownOptions,
+} from './Markdown';
 export type {
     HighlightFn,
     InlineCode,
@@ -63,8 +69,11 @@ export type {
     MarkdownCode,
     MarkdownHeading,
     MarkdownList,
+    MarkdownOptions,
     MarkdownParagraph,
     MarkdownProps,
+    MarkdownProviderProps,
+    MarkdownRenderer,
     MarkdownTable,
 } from './Markdown';
 
