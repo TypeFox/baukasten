@@ -234,40 +234,59 @@ export interface InlineCode {
     readonly text: string;
 }
 
+/**
+ * Bold text. `spans` is what to render: plain text and the code spans inside
+ * it, so ``**`a`**`` is bold code. `text` is the content as written, with any
+ * code spans' backticks, for callers that only want the words.
+ */
 export interface InlineStrong {
     readonly type: 'strong';
     readonly text: string;
+    readonly spans: readonly (InlineText | InlineCode)[];
 }
 
 export type InlineSpan = InlineText | InlineCode | InlineStrong;
 
 // Both require a closing partner on the same line. An unterminated span stays
 // literal text, which is the stable reading while a line is still arriving.
-const INLINE_CODE = /(`[^`\n]+`)/g;
-const STRONG = /(\*\*[^*\n]+\*\*)/g;
+const INLINE_CODE = /`[^`\n]+`/g;
+const STRONG = /\*\*[^*\n]+\*\*/g;
 
-/** Splits one line into spans. Only closed constructs are recognised. */
-export function parseInline(text: string): readonly InlineSpan[] {
-    const spans: InlineSpan[] = [];
-
-    for (const chunk of text.split(INLINE_CODE)) {
-        if (chunk === '') continue;
-
-        if (chunk.startsWith('`') && chunk.endsWith('`') && chunk.length > 2) {
-            spans.push({ type: 'code', text: chunk.slice(1, -1) });
-            continue;
-        }
-
-        for (const piece of chunk.split(STRONG)) {
-            if (piece === '') continue;
-
-            if (piece.startsWith('**') && piece.endsWith('**') && piece.length > 4) {
-                spans.push({ type: 'strong', text: piece.slice(2, -2) });
-            } else {
-                spans.push({ type: 'text', text: piece });
-            }
-        }
+/** Plain text and closed code spans, in order. */
+function codeAndText(text: string): (InlineText | InlineCode)[] {
+    const spans: (InlineText | InlineCode)[] = [];
+    let at = 0;
+    for (const match of text.matchAll(INLINE_CODE)) {
+        if (match.index > at) spans.push({ type: 'text', text: text.slice(at, match.index) });
+        spans.push({ type: 'code', text: match[0].slice(1, -1) });
+        at = match.index + match[0].length;
     }
+    if (at < text.length) spans.push({ type: 'text', text: text.slice(at) });
+    return spans;
+}
+
+/**
+ * Splits one line into spans. Only closed constructs are recognised.
+ *
+ * Code spans bind first: bold is looked for in the line with every closed code
+ * span blanked out, so a `**` inside code never counts, while bold may wrap
+ * code. That is also the one way a bold run can come undone as text arrives: a
+ * later backtick that closes a code span around one of its markers.
+ */
+export function parseInline(text: string): readonly InlineSpan[] {
+    // Same length, so offsets carry over; no `*` or newline, so STRONG sees a
+    // code span as plain content.
+    const masked = text.replace(INLINE_CODE, (code) => ' '.repeat(code.length));
+    const spans: InlineSpan[] = [];
+    let at = 0;
+
+    for (const match of masked.matchAll(STRONG)) {
+        spans.push(...codeAndText(text.slice(at, match.index)));
+        const inner = text.slice(match.index + 2, match.index + match[0].length - 2);
+        spans.push({ type: 'strong', text: inner, spans: codeAndText(inner) });
+        at = match.index + match[0].length;
+    }
+    spans.push(...codeAndText(text.slice(at)));
 
     return spans;
 }

@@ -34,3 +34,13 @@ describe('tables', () => {
         expect(container.querySelector('tbody')).toBeNull();
     });
 });
+
+describe('bold', () => {
+    it('renders bold around inline code as bold code, with no stars left', () => {
+        const { container } = render(<Markdown text={'**`tempo 113`** passed'} />);
+
+        expect(screen.getByText('tempo 113').tagName).toBe('CODE');
+        expect(screen.getByText('tempo 113').parentElement?.tagName).toBe('STRONG');
+        expect(container.textContent).toBe('tempo 113 passed');
+    });
+});

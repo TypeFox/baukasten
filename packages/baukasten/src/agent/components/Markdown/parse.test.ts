@@ -107,9 +107,72 @@ describe('inline spans', () => {
     it('reads bold', () => {
         expect(parseInline('a **b** c')).toEqual([
             { type: 'text', text: 'a ' },
-            { type: 'strong', text: 'b' },
+            { type: 'strong', text: 'b', spans: [{ type: 'text', text: 'b' }] },
             { type: 'text', text: ' c' },
         ]);
+    });
+
+    it('reads bold around a code span as bold code', () => {
+        expect(parseInline('**`tempo 113`** passed')).toEqual([
+            {
+                type: 'strong',
+                text: '`tempo 113`',
+                spans: [{ type: 'code', text: 'tempo 113' }],
+            },
+            { type: 'text', text: ' passed' },
+        ]);
+    });
+
+    it('keeps one bold run around several code spans', () => {
+        expect(parseInline('**see `a` and `b`**')).toEqual([
+            {
+                type: 'strong',
+                text: 'see `a` and `b`',
+                spans: [
+                    { type: 'text', text: 'see ' },
+                    { type: 'code', text: 'a' },
+                    { type: 'text', text: ' and ' },
+                    { type: 'code', text: 'b' },
+                ],
+            },
+        ]);
+    });
+
+    it('lets a star inside code sit inside bold', () => {
+        expect(parseInline('**`a*b`**')).toMatchObject([
+            { type: 'strong', spans: [{ type: 'code', text: 'a*b' }] },
+        ]);
+    });
+
+    it('does not pair a marker outside code with one inside it', () => {
+        expect(parseInline('**a `b** c`')).toEqual([
+            { type: 'text', text: '**a ' },
+            { type: 'code', text: 'b** c' },
+        ]);
+    });
+
+    it('never undoes bold or code around code as a line arrives', () => {
+        const line = 'Both: **`tempo 113`** and **see `a` and `b`** passed.';
+        let bold = 0;
+        let code = 0;
+
+        for (let at = 0; at <= line.length; at++) {
+            const spans = parseInline(line.slice(0, at));
+            const strong = spans.filter((span) => span.type === 'strong');
+            const codes =
+                spans.filter((span) => span.type === 'code').length +
+                strong.reduce(
+                    (sum, span) => sum + span.spans.filter((s) => s.type === 'code').length,
+                    0,
+                );
+
+            expect(strong.length).toBeGreaterThanOrEqual(bold);
+            expect(codes).toBeGreaterThanOrEqual(code);
+            bold = strong.length;
+            code = codes;
+        }
+
+        expect([bold, code]).toEqual([2, 3]);
     });
 
     it('does not look inside a code span for other markers', () => {

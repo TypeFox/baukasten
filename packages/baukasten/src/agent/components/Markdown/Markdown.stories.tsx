@@ -228,7 +228,7 @@ Agents emit headings, and a transcript sits inside a page that already has them 
 
 - unordered
 - with \`inline code\`
-- and **bold**
+- and **bold**, even around **\`code\`**
 
 1. ordered
 2. also works

@@ -1,7 +1,7 @@
 import React, { Fragment } from 'react';
 import clsx from 'clsx';
 import { Caret } from '../StreamingText';
-import { parseInline, parseMarkdown, type MarkdownBlock } from './parse';
+import { parseInline, parseMarkdown, type InlineSpan, type MarkdownBlock } from './parse';
 import * as styles from './Markdown.css';
 
 /**
@@ -34,21 +34,23 @@ export interface MarkdownProps extends Omit<React.HTMLAttributes<HTMLDivElement>
     highlight?: HighlightFn;
 }
 
+function renderSpan(span: InlineSpan, index: number): React.ReactNode {
+    switch (span.type) {
+        case 'code':
+            return (
+                <code key={index} className={styles.inlineCode}>
+                    {span.text}
+                </code>
+            );
+        case 'strong':
+            return <strong key={index}>{span.spans.map(renderSpan)}</strong>;
+        default:
+            return <Fragment key={index}>{span.text}</Fragment>;
+    }
+}
+
 function renderSpans(text: string): React.ReactNode {
-    return parseInline(text).map((span, index) => {
-        switch (span.type) {
-            case 'code':
-                return (
-                    <code key={index} className={styles.inlineCode}>
-                        {span.text}
-                    </code>
-                );
-            case 'strong':
-                return <strong key={index}>{span.text}</strong>;
-            default:
-                return <Fragment key={index}>{span.text}</Fragment>;
-        }
-    });
+    return parseInline(text).map(renderSpan);
 }
 
 function renderBlock(
