@@ -5,6 +5,7 @@
     },
     "include": [
         "src/agent/acp/conformance.test.ts",
+        "src/agent/connection.test.ts",
         "src/components/IconButton/IconButton.test.tsx"
     ]
 }

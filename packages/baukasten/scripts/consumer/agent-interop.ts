@@ -12,15 +12,17 @@
  * Run by `npm run check:consumer-types` (part of `npm run build`).
  */
 import {
+    createPendingRequests,
     createTranscriptState,
     serverId,
     transcriptReducer,
+    type AgentSessionEvent,
     type ApprovalRequest,
     type RequestState,
     type ToolInvocation,
     type TranscriptAction,
 } from 'baukasten-ui/agent';
-import { toApprovalRequest, toTranscriptAction } from 'baukasten-ui/agent/acp';
+import { toApprovalRequest, toCommandItems, toTranscriptAction } from 'baukasten-ui/agent/acp';
 import { toRequestState, toToolInvocation } from 'baukasten-ui/agent/mcp';
 import { createMockAgent } from 'baukasten-ui/agent/testing';
 
@@ -46,6 +48,19 @@ const approval: ApprovalRequest = toApprovalRequest(
     { serverId: serverId('agent') },
 );
 transcriptReducer(state, { type: 'agent/approval', request: approval });
+
+// ACP adapter → the core entry's session events, as a connection reports them.
+export const events: readonly AgentSessionEvent[] = [
+    { type: 'transcript', action: { type: 'agent/approval', request: approval } },
+    {
+        type: 'commands',
+        commands: toCommandItems({
+            sessionUpdate: 'available_commands_update',
+            availableCommands: [{ name: 'init', description: 'Set up' }],
+        }),
+    },
+];
+createPendingRequests<ApprovalRequest>().add(approval.id, approval);
 
 // MCP adapter → reducer, with a ServerId minted by the core entry.
 const tool: ToolInvocation = toToolInvocation(

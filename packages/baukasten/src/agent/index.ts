@@ -20,6 +20,29 @@ export * from './types';
 export { createTranscriptState, transcriptReducer } from './transcript';
 export type { TranscriptState, TranscriptAction } from './transcript';
 
+export {
+    AGENT_FAILURE_REASONS,
+    TURN_STOP_REASONS,
+    createPendingRequests,
+    isKnownAgentFailureReason,
+    isKnownTurnStopReason,
+} from './connection';
+export type {
+    AgentConnection,
+    AgentFailureReason,
+    AgentMode,
+    AgentModes,
+    AgentSessionEvent,
+    AgentSessionListener,
+    AgentStatus,
+    AgentTranscriptAction,
+    KnownAgentFailureReason,
+    KnownTurnStopReason,
+    PendingRequestKind,
+    PendingRequests,
+    TurnStopReason,
+} from './connection';
+
 export { useTranscript } from './useTranscript';
 export type { SendUserMessageOptions, UseTranscriptReturn } from './useTranscript';
 
