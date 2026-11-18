@@ -46,6 +46,9 @@ export type {
 export { useTranscript } from './useTranscript';
 export type { SendUserMessageOptions, UseTranscriptReturn } from './useTranscript';
 
+export { useAgentSession } from './useAgentSession';
+export type { InputEntry, UseAgentSessionOptions, UseAgentSessionReturn } from './useAgentSession';
+
 export {
     commandToText,
     isPromptEmpty,
