@@ -27,6 +27,12 @@ export {
 } from './map';
 export type { AcpMapOptions } from './map';
 
+export { toAcpPrompt } from './prompt';
+export type { AcpAttachmentContents, AcpMentionContents, AcpPromptOptions } from './prompt';
+
+export { createAcpConnection, toAgentModes, toTurnStopReason } from './connection';
+export type { AcpConnection, AcpConnectionOptions, AcpPort } from './connection';
+
 export {
     isAcpAvailableCommands,
     isAcpCurrentMode,
@@ -46,8 +52,11 @@ export {
 } from './protocol';
 
 export type {
+    AcpAudioContent,
     AcpAvailableCommand,
     AcpAvailableCommandsUpdate,
+    AcpBlobResourceContents,
+    AcpCancelNotification,
     AcpContentBlock,
     AcpContentToolCallContent,
     AcpCost,
@@ -60,6 +69,7 @@ export type {
     AcpFormElicitation,
     AcpImageContent,
     AcpMessageChunkUpdate,
+    AcpNewSessionResponse,
     AcpOtherContent,
     AcpOtherToolCallContent,
     AcpUnknownElicitation,
@@ -70,12 +80,23 @@ export type {
     AcpPlanEntryPriority,
     AcpPlanEntryStatus,
     AcpPlanUpdate,
+    AcpPromptCapabilities,
+    AcpPromptContentBlock,
+    AcpPromptRequest,
+    AcpPromptResource,
+    AcpPromptResourceLink,
+    AcpPromptResponse,
     AcpRequestPermission,
     AcpRequestPermissionResponse,
     AcpResourceLinkContent,
+    AcpSessionMode,
+    AcpSessionModeState,
+    AcpSessionNotification,
     AcpSessionUpdate,
+    AcpSetSessionModeRequest,
     AcpStopReason,
     AcpTextContent,
+    AcpTextResourceContents,
     AcpToolCallContent,
     AcpToolCallKind,
     AcpToolCallLocation,

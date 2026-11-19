@@ -52,16 +52,23 @@
  * first. `tsconfig.build.json` already excludes `*.test.ts`, so none of this
  * reaches `dist` and the SDK stays a devDependency with no runtime weight.
  *
- * ## What is deliberately not here
+ * ## Methods
  *
- * Method names. This module is a *mapper*, not a client — it never dispatches a
- * method. Which methods a client answers belongs in a conformance check next to
- * whatever implements the client; this repository does not currently have one.
+ * `createAcpConnection` is the client side of a session without the transport:
+ * it answers some of the agent's requests and calls some of the agent's
+ * methods through a port. So the check now covers methods too — the client
+ * methods by name, in a coverage record, and the port and the inbound
+ * handlers against the SDK's own `ClientSideConnection` and `Client`, which is
+ * what an application plugs them into.
  */
 
 import { describe, expect, it } from 'vitest';
 import type {
     AvailableCommand,
+    CancelNotification,
+    CLIENT_METHODS,
+    Client,
+    ClientSideConnection,
     ContentBlock,
     Cost,
     CreateElicitationRequest,
@@ -71,9 +78,17 @@ import type {
     PlanEntry,
     PlanEntryPriority,
     PlanEntryStatus,
+    PromptCapabilities,
+    PromptRequest,
+    PromptResponse,
+    NewSessionResponse,
     RequestPermissionRequest,
     RequestPermissionResponse,
+    SessionMode,
+    SessionModeState,
+    SessionNotification,
     SessionUpdate,
+    SetSessionModeRequest,
     StopReason,
     ToolCallContent,
     ToolCallLocation,
@@ -83,9 +98,11 @@ import type {
 
 import { TOOL_KINDS, type KnownToolKind } from '../types';
 import { acpPermissionOutcome, toSessionChanges } from './map';
+import type { AcpConnection, AcpPort } from './connection';
 import type {
     AcpAvailableCommand,
     AcpAvailableCommandsUpdate,
+    AcpCancelNotification,
     AcpContentBlock,
     AcpContentToolCallContent,
     AcpCost,
@@ -96,14 +113,23 @@ import type {
     AcpFormElicitation,
     AcpImageContent,
     AcpMessageChunkUpdate,
+    AcpNewSessionResponse,
     AcpPermissionOption,
     AcpPlanEntry,
     AcpPlanEntryPriority,
     AcpPlanEntryStatus,
     AcpPlanUpdate,
+    AcpPromptCapabilities,
+    AcpPromptContentBlock,
+    AcpPromptRequest,
+    AcpPromptResponse,
     AcpRequestPermission,
     AcpRequestPermissionResponse,
     AcpResourceLinkContent,
+    AcpSessionMode,
+    AcpSessionModeState,
+    AcpSessionNotification,
+    AcpSetSessionModeRequest,
     AcpStopReason,
     AcpTextContent,
     AcpToolCallKind,
@@ -195,6 +221,15 @@ export const _receivesUrlElicitation: AcpUrlElicitation = {} as Variant<
     'url'
 >;
 
+// What a session tells the client outside the stream of updates.
+export const _receivesNotification: AcpSessionNotification = {} as SessionNotification;
+export const _receivesNewSession: AcpNewSessionResponse = {} as NewSessionResponse;
+export const _receivesModeState: AcpSessionModeState = {} as SessionModeState;
+export const _receivesSessionMode: AcpSessionMode = {} as SessionMode;
+export const _receivesPromptCapabilities: AcpPromptCapabilities = {} as PromptCapabilities;
+/** The reply to `session/prompt`, which is how a turn's end arrives. */
+export const _receivesPromptResponse: AcpPromptResponse = {} as PromptResponse;
+
 // ─── Fidelity: what we send ─────────────────────────────────────────────────
 
 /*
@@ -210,6 +245,28 @@ export const _receivesUrlElicitation: AcpUrlElicitation = {} as Variant<
 export const _sendsElicitationResponse: CreateElicitationResponse = {} as AcpElicitationResponse;
 export const _sendsPermissionResponse: RequestPermissionResponse =
     {} as AcpRequestPermissionResponse;
+
+/*
+ * A prompt, and the requests around a turn. The prompt's blocks are their own,
+ * stricter types — a link must have a name, an embedded resource is text or a
+ * blob — because the lenient ones the client *reads* would not fit here.
+ */
+export const _sendsPromptBlock: ContentBlock = {} as AcpPromptContentBlock;
+export const _sendsPrompt: PromptRequest = {} as AcpPromptRequest;
+export const _sendsCancel: CancelNotification = {} as AcpCancelNotification;
+export const _sendsSetMode: SetSessionModeRequest = {} as AcpSetSessionModeRequest;
+
+// ─── Fidelity: where an application plugs the connection in ─────────────────
+
+/*
+ * The SDK's own client connection is a port as it stands, and the
+ * connection's inbound handlers are the SDK's `Client` methods. Both are
+ * promises made in doc comments; these make them checked ones.
+ */
+export const _sdkConnectionIsAPort: AcpPort = {} as ClientSideConnection;
+export const _connectionAnswersAsAClient: Pick<Client, 'sessionUpdate' | 'requestPermission'> & {
+    readonly createElicitation: NonNullable<Client['createElicitation']>;
+} = {} as AcpConnection;
 
 // ─── Fidelity: closed unions that must match exactly ────────────────────────
 
@@ -276,9 +333,13 @@ export const SESSION_UPDATES: Record<SessionUpdate['sessionUpdate'], Handling> =
     tool_call_update: mapped('toTranscriptAction → agent/tool-update, plus toSessionChanges'),
     plan: mapped('toTranscriptAction → agent/plan'),
 
-    usage_update: routed('toUsageReadout → UsageMeter'),
-    available_commands_update: routed('toCommandItems → the composer’s / trigger'),
-    current_mode_update: routed('isAcpCurrentMode → the composer’s mode selector'),
+    usage_update: routed('toUsageReadout → UsageMeter; createAcpConnection → usage'),
+    available_commands_update: routed(
+        'toCommandItems → the composer’s / trigger; createAcpConnection → commands',
+    ),
+    current_mode_update: routed(
+        'isAcpCurrentMode → the composer’s mode selector; createAcpConnection → modes',
+    ),
 
     session_info_update: ignored(
         'A session title and timestamp. Chrome around the panel, which is the ' +
@@ -375,6 +436,65 @@ export const TOOL_CALL_CONTENT: Record<ToolCallContent['type'], Handling> = {
 export const ELICITATION_MODES: Record<CreateElicitationRequest['mode'] & string, Handling> = {
     form: mapped('toInputRequest → FormInputRequest'),
     url: mapped('toInputRequest → UrlInputRequest'),
+};
+
+/**
+ * Content blocks, and what `toAcpPrompt` sends as each.
+ *
+ * The other direction from {@link CONTENT_BLOCKS}: that record says what the
+ * client does with a block it receives, this one what it produces. Every type
+ * the schema allows in a prompt has a source, which is the reason `audio` is
+ * here at all.
+ */
+export const PROMPT_CONTENT_BLOCKS: Record<ContentBlock['type'], Handling> = {
+    text: mapped('the prompt’s text, with a command written as /name and its input'),
+    resource_link: mapped('a mention with a URI, or an attachment that is only a reference'),
+    resource: mapped(
+        'a mention carrying its text, or an attached file; inlined as text for an ' +
+            'agent without embeddedContext',
+    ),
+    image: mapped('an image attachment, base64; refused for an agent without image'),
+    audio: mapped('an audio attachment, base64; refused for an agent without audio'),
+};
+
+/**
+ * The methods an agent may call on the client, and which of them
+ * `createAcpConnection` answers.
+ *
+ * Keyed by method name, so a method added upstream breaks this file until
+ * someone says whether the connection answers it or the application must.
+ */
+export const CLIENT_METHOD_HANDLING: Record<
+    (typeof CLIENT_METHODS)[keyof typeof CLIENT_METHODS],
+    Handling
+> = {
+    'session/update': mapped('AcpConnection.sessionUpdate → transcript and session events'),
+    'session/request_permission': mapped(
+        'AcpConnection.requestPermission → agent/approval, answered by answerApproval',
+    ),
+    'elicitation/create': mapped(
+        'AcpConnection.createElicitation → agent/input-required, answered by answerInput',
+    ),
+    'elicitation/complete': ignored(
+        'Says a URL-mode elicitation finished elsewhere. The request it completes ' +
+            'was already answered when the user consented to open the URL.',
+    ),
+    'fs/read_text_file': ignored(
+        'The application’s: only it knows the workspace, unsaved buffers included.',
+    ),
+    'fs/write_text_file': ignored(
+        'The application’s: where a write may land, and whether it is reviewed ' +
+            'first, is policy this library cannot set.',
+    ),
+    'terminal/create': ignored('No terminal is hosted; the client advertises terminal: false.'),
+    'terminal/output': ignored('Same as terminal/create.'),
+    'terminal/release': ignored('Same as terminal/create.'),
+    'terminal/wait_for_exit': ignored('Same as terminal/create.'),
+    'terminal/kill': ignored('Same as terminal/create.'),
+    'mcp/message': ignored(
+        'MCP carried over the ACP connection, to tools the application serves. ' +
+            'The application’s, like the tools.',
+    ),
 };
 
 /** Permission option kinds, against what `acpPermissionOutcome` decides. */

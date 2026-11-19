@@ -15,14 +15,22 @@ import {
     createPendingRequests,
     createTranscriptState,
     serverId,
+    textToPrompt,
     transcriptReducer,
+    type AgentConnection,
     type AgentSessionEvent,
     type ApprovalRequest,
     type RequestState,
     type ToolInvocation,
     type TranscriptAction,
 } from 'baukasten-ui/agent';
-import { toApprovalRequest, toCommandItems, toTranscriptAction } from 'baukasten-ui/agent/acp';
+import {
+    createAcpConnection,
+    toAcpPrompt,
+    toApprovalRequest,
+    toCommandItems,
+    toTranscriptAction,
+} from 'baukasten-ui/agent/acp';
 import { toRequestState, toToolInvocation } from 'baukasten-ui/agent/mcp';
 import { createMockAgent } from 'baukasten-ui/agent/testing';
 
@@ -61,6 +69,24 @@ export const events: readonly AgentSessionEvent[] = [
     },
 ];
 createPendingRequests<ApprovalRequest>().add(approval.id, approval);
+
+// The ACP entry's connection is the core entry's AgentConnection, so a UI typed
+// against the core entry drives it — and a ServerId minted by the core entry
+// configures it.
+export const connection: AgentConnection = createAcpConnection({
+    port: {
+        prompt: async () => ({ stopReason: 'end_turn' }),
+        cancel: () => undefined,
+    },
+    serverId: serverId('agent'),
+});
+connection.subscribe((event: AgentSessionEvent) => {
+    if (event.type === 'transcript') transcriptReducer(state, event.action);
+});
+void connection.sendPrompt(textToPrompt('Hello'), []);
+
+// A prompt the core entry built, as the ACP entry sends it.
+export const blocks = toAcpPrompt(textToPrompt('Hello'), []);
 
 // MCP adapter → reducer, with a ServerId minted by the core entry.
 const tool: ToolInvocation = toToolInvocation(

@@ -135,6 +135,12 @@ export const TURN_STOP_REASONS = [
     'max-turn-requests',
     /** It declined to continue. */
     'refusal',
+    /**
+     * It broke partway: the agent went away or the turn's request failed.
+     * Not an agent's reason — no agent stops on purpose with it — but the
+     * connection's, so the UI can tell a turn that broke from one that ended.
+     */
+    'error',
 ] as const;
 
 export type KnownTurnStopReason = (typeof TURN_STOP_REASONS)[number];

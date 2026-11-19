@@ -15,6 +15,8 @@
  * differently; the schema settles it and the hedge is gone.
  */
 
+import type { Open } from '../types';
+
 /**
  * Absent, or explicitly null.
  *
@@ -486,3 +488,141 @@ export type AcpStopReason =
     | 'max_turn_requests'
     | 'refusal'
     | 'cancelled';
+
+// ─── Prompting ──────────────────────────────────────────────────────────────
+
+/*
+ * What the client sends, which is stricter than what it receives.
+ *
+ * The content types above are read leniently: a resource link without a name,
+ * an embedded resource that may hold text or a blob, a catch-all for block
+ * types this version has never seen. That is right for input and wrong for
+ * output — the schema requires a link's `name`, and an embedded resource is
+ * text *or* a blob, never neither. So a prompt is built from its own, exact
+ * shapes, and the conformance check holds them to the schema in the sending
+ * direction.
+ */
+
+/** Audio the user attached. Sent only to an agent whose prompt capabilities include `audio`. */
+export interface AcpAudioContent {
+    readonly type: 'audio';
+    /** Base64. */
+    readonly data: string;
+    readonly mimeType: string;
+}
+
+/**
+ * A reference the agent reads itself. Every agent must accept one, which is
+ * why it is the fallback for anything the client cannot or should not inline.
+ */
+export interface AcpPromptResourceLink {
+    readonly type: 'resource_link';
+    readonly uri: string;
+    /** Required by the schema, unlike on a link the agent sends. */
+    readonly name: string;
+    readonly mimeType?: string;
+    readonly title?: string;
+    readonly description?: string;
+    readonly size?: number;
+}
+
+export interface AcpTextResourceContents {
+    readonly uri: string;
+    readonly text: string;
+    readonly mimeType?: string;
+}
+
+export interface AcpBlobResourceContents {
+    readonly uri: string;
+    /** Base64. */
+    readonly blob: string;
+    readonly mimeType?: string;
+}
+
+/**
+ * A resource sent whole, so the agent need not read it. Sent only to an agent
+ * whose prompt capabilities include `embeddedContext`.
+ */
+export interface AcpPromptResource {
+    readonly type: 'resource';
+    readonly resource: AcpTextResourceContents | AcpBlobResourceContents;
+}
+
+/** One block of a prompt, as the client may send it. */
+export type AcpPromptContentBlock =
+    | AcpTextContent
+    | AcpImageContent
+    | AcpAudioContent
+    | AcpPromptResourceLink
+    | AcpPromptResource;
+
+/**
+ * What the agent said, in `initialize`, it accepts in a prompt beyond text and
+ * resource links — which every agent must accept.
+ */
+export interface AcpPromptCapabilities {
+    readonly image?: boolean;
+    readonly audio?: boolean;
+    readonly embeddedContext?: boolean;
+}
+
+/**
+ * `session/prompt`.
+ *
+ * `prompt` is a mutable array where the rest of this file is readonly: the
+ * schema's is a plain `Array`, and a readonly one is not assignable to it — so
+ * a readonly array here would stop an application handing these params to the
+ * SDK's own client unchanged, which is the whole reason to type them.
+ */
+export interface AcpPromptRequest {
+    readonly sessionId: string;
+    readonly prompt: AcpPromptContentBlock[];
+}
+
+/**
+ * The reply to `session/prompt`, which arrives when the turn ends — not when
+ * the agent has the prompt.
+ *
+ * The reason is open where {@link AcpStopReason} is closed: that one is held to
+ * the schema exactly, and this is what a newer agent may actually send.
+ */
+export interface AcpPromptResponse {
+    readonly stopReason: Open<AcpStopReason>;
+}
+
+/** `session/cancel`: a notification, so nothing comes back. */
+export interface AcpCancelNotification {
+    readonly sessionId: string;
+}
+
+/** `session/set_mode`. */
+export interface AcpSetSessionModeRequest {
+    readonly sessionId: string;
+    readonly modeId: string;
+}
+
+// ─── The session ────────────────────────────────────────────────────────────
+
+export interface AcpSessionMode {
+    readonly id: string;
+    readonly name: string;
+    readonly description?: Nullable<string>;
+}
+
+/** The modes a session offers, from `session/new`. */
+export interface AcpSessionModeState {
+    readonly currentModeId: string;
+    readonly availableModes: readonly AcpSessionMode[];
+}
+
+/** The slice of `session/new`'s reply a connection reads. */
+export interface AcpNewSessionResponse {
+    readonly sessionId: string;
+    readonly modes?: Nullable<AcpSessionModeState>;
+}
+
+/** `session/update`, with the session it is about. */
+export interface AcpSessionNotification {
+    readonly sessionId: string;
+    readonly update: AcpSessionUpdate;
+}
