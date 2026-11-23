@@ -12,12 +12,15 @@
  * Run by `npm run check:consumer-types` (part of `npm run build`).
  */
 import {
+    connectToAgent,
     createPendingRequests,
     createTranscriptState,
+    serveAgentConnection,
     serverId,
     textToPrompt,
     transcriptReducer,
     type AgentConnection,
+    type AgentRelayChannel,
     type AgentSessionEvent,
     type ApprovalRequest,
     type RequestState,
@@ -32,7 +35,7 @@ import {
     toTranscriptAction,
 } from 'baukasten-ui/agent/acp';
 import { toRequestState, toToolInvocation } from 'baukasten-ui/agent/mcp';
-import { createMockAgent } from 'baukasten-ui/agent/testing';
+import { createChannelPair, createMockAgent } from 'baukasten-ui/agent/testing';
 
 const state = createTranscriptState();
 
@@ -84,6 +87,13 @@ connection.subscribe((event: AgentSessionEvent) => {
     if (event.type === 'transcript') transcriptReducer(state, event.action);
 });
 void connection.sendPrompt(textToPrompt('Hello'), []);
+
+// The ACP entry's connection, served across a channel the testing entry made
+// by the core entry's host half, and driven by its view half.
+const pair = createChannelPair();
+const hostEnd: AgentRelayChannel = pair.host;
+export const stopServing: () => void = serveAgentConnection(connection, hostEnd);
+export const relayed: Promise<AgentConnection> = connectToAgent(pair.view);
 
 // A prompt the core entry built, as the ACP entry sends it.
 export const blocks = toAcpPrompt(textToPrompt('Hello'), []);

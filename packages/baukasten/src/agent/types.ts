@@ -284,6 +284,28 @@ export type PromptNode = PromptTextNode | PromptMentionNode | PromptCommandNode;
 export type AttachmentKind = Open<'image' | 'file' | 'text' | 'audio'>;
 
 /**
+ * What an attachment holds, already read.
+ *
+ * A `File` is a handle into the process that holds it, and means nothing
+ * anywhere else: when a prompt crosses to another process — a webview posting
+ * to an extension host — its files are read into this first. Plain data, in
+ * the shape agent protocols commonly give a resource's contents, so an adapter
+ * can send it as it is: `text` for a text file, `blob` (base64) for anything
+ * else.
+ *
+ * `uri` is where the file lives, when it lives somewhere the agent could also
+ * read; a pasted or dropped file has no such place. With only a `uri`, the
+ * attachment is a link for the agent to follow itself.
+ */
+export interface AttachmentContents {
+    readonly uri?: string;
+    readonly text?: string;
+    /** The bytes, base64-encoded. */
+    readonly blob?: string;
+    readonly mimeType?: string;
+}
+
+/**
  * Something carried alongside a prompt rather than inside its text.
  *
  * Deliberately *not* a {@link PromptNode}. A mention is part of the sentence
@@ -312,6 +334,13 @@ export interface PromptAttachment {
     readonly previewUrl?: string;
     /** The underlying file, when the attachment came from one. */
     readonly file?: File;
+    /**
+     * The contents, already read. Preferred to `file` when both are present:
+     * set by a relay that read the file before it crossed a process boundary
+     * (see `toPortableAttachment`), or by an application that has the
+     * contents at hand and no file to read them from.
+     */
+    readonly contents?: AttachmentContents;
     /** Whatever the host wants to carry. Round-trips untouched. */
     readonly data?: unknown;
 }

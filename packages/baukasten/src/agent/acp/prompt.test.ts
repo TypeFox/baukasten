@@ -214,11 +214,11 @@ describe('toAcpPrompt: attachments', () => {
         });
     });
 
-    it('uses contents already read into data, without a file', async () => {
+    it('uses contents already read, without a file', async () => {
         // What a relay sends across a process boundary, where a File is nothing.
         const [block] = await toAcpPrompt(
             [],
-            [attachment({ name: 'a.sig', data: { uri: 'file:///w/a.sig', text: 'x' } })],
+            [attachment({ name: 'a.sig', contents: { uri: 'file:///w/a.sig', text: 'x' } })],
         );
 
         expect(block).toEqual({
@@ -227,10 +227,47 @@ describe('toAcpPrompt: attachments', () => {
         });
     });
 
+    it('reads contents only from contents, passing data through untouched', async () => {
+        // `data` is the application's: shaped like contents, it is still not read.
+        const seen: unknown[] = [];
+        const [text, image] = await toAcpPrompt(
+            [],
+            [
+                attachment({
+                    name: 'a.sig',
+                    contents: { uri: 'file:///w/a.sig', text: 'x' },
+                    data: { uri: 'file:///w/other.sig', text: 'not this' },
+                }),
+                attachment({
+                    name: 'shot.png',
+                    kind: 'image',
+                    contents: { blob: 'AAAA', mimeType: 'image/png' },
+                }),
+            ],
+        );
+
+        expect(text).toEqual({
+            type: 'resource',
+            resource: { uri: 'file:///w/a.sig', text: 'x', mimeType: 'text/plain' },
+        });
+        expect(image).toEqual({ type: 'image', data: 'AAAA', mimeType: 'image/png' });
+
+        await toAcpPrompt([], [attachment({ name: 'app', data: { uri: 'file:///w/x', n: 1 } })], {
+            attachment: (given) => {
+                seen.push(given.data);
+                return null;
+            },
+        });
+        expect(seen).toEqual([{ uri: 'file:///w/x', n: 1 }]);
+        await expect(
+            toAcpPrompt([], [attachment({ name: 'only-data', data: { text: 'not contents' } })]),
+        ).rejects.toThrow("Couldn't attach only-data: there is nothing to send.");
+    });
+
     it('sends an attachment that is only a URI as a link', async () => {
         const [block] = await toAcpPrompt(
             [],
-            [attachment({ name: 'big.log', data: { uri: 'file:///w/big.log' } })],
+            [attachment({ name: 'big.log', contents: { uri: 'file:///w/big.log' } })],
         );
 
         expect(block).toEqual({ type: 'resource_link', uri: 'file:///w/big.log', name: 'big.log' });
@@ -270,7 +307,7 @@ describe('toAcpPrompt: attachments', () => {
 });
 
 describe('toAcpPrompt: what the agent accepts', () => {
-    const text = attachment({ name: 'a.txt', data: { uri: 'file:///a.txt', text: 'body' } });
+    const text = attachment({ name: 'a.txt', contents: { uri: 'file:///a.txt', text: 'body' } });
 
     it('inlines an embedded text resource for an agent without embedded context', async () => {
         const blocks = await toAcpPrompt([{ type: 'text', text: 'see' }], [text], {
@@ -292,7 +329,7 @@ describe('toAcpPrompt: what the agent accepts', () => {
     it('refuses an image an agent cannot take, naming it', async () => {
         const image = attachment({
             name: 'shot.png',
-            data: { blob: 'AAAA', mimeType: 'image/png' },
+            contents: { blob: 'AAAA', mimeType: 'image/png' },
         });
 
         await expect(toAcpPrompt([], [image], { capabilities: {} })).rejects.toThrow(
@@ -301,19 +338,25 @@ describe('toAcpPrompt: what the agent accepts', () => {
     });
 
     it('refuses audio an agent cannot take', async () => {
-        const audio = attachment({ name: 'a.wav', data: { blob: 'AAAA', mimeType: 'audio/wav' } });
+        const audio = attachment({
+            name: 'a.wav',
+            contents: { blob: 'AAAA', mimeType: 'audio/wav' },
+        });
 
         await expect(toAcpPrompt([], [audio], { capabilities: {} })).rejects.toThrow(/audio/);
     });
 
     it('refuses a binary file for an agent without embedded context', async () => {
-        const blob = attachment({ name: 'x.bin', data: { blob: 'AAAA' } });
+        const blob = attachment({ name: 'x.bin', contents: { blob: 'AAAA' } });
 
         await expect(toAcpPrompt([], [blob], { capabilities: {} })).rejects.toThrow(/x\.bin/);
     });
 
     it('gates nothing when the capabilities are not given', async () => {
-        const image = attachment({ name: 'i.png', data: { blob: 'AAAA', mimeType: 'image/png' } });
+        const image = attachment({
+            name: 'i.png',
+            contents: { blob: 'AAAA', mimeType: 'image/png' },
+        });
 
         expect(await toAcpPrompt([], [image])).toEqual([
             { type: 'image', data: 'AAAA', mimeType: 'image/png' },

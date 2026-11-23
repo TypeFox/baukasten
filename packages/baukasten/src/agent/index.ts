@@ -43,6 +43,31 @@ export type {
     TurnStopReason,
 } from './connection';
 
+export {
+    AGENT_RELAY,
+    AGENT_RELAY_VERSION,
+    connectToAgent,
+    isAgentRelayMessage,
+    serveAgentConnection,
+} from './relay';
+export type {
+    AgentRelayChannel,
+    AgentRelayClosed,
+    AgentRelayEvent,
+    AgentRelayHello,
+    AgentRelayMessage,
+    AgentRelayMethod,
+    AgentRelayRequest,
+    AgentRelayRequests,
+    AgentRelayResponse,
+    AgentRelayState,
+    AgentRelayStateMessage,
+    ConnectToAgentOptions,
+    RelayedAgentConnection,
+} from './relay';
+
+export { toPortableAttachment } from './attachments';
+
 export { useTranscript } from './useTranscript';
 export type { SendUserMessageOptions, UseTranscriptReturn } from './useTranscript';
 

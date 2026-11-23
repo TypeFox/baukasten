@@ -28,7 +28,7 @@ export {
 export type { AcpMapOptions } from './map';
 
 export { toAcpPrompt } from './prompt';
-export type { AcpAttachmentContents, AcpMentionContents, AcpPromptOptions } from './prompt';
+export type { AcpMentionContents, AcpPromptOptions } from './prompt';
 
 export { createAcpConnection, toAgentModes, toTurnStopReason } from './connection';
 export type { AcpConnection, AcpConnectionOptions, AcpPort } from './connection';

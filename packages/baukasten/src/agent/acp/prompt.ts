@@ -15,32 +15,21 @@
  * runs is just before `session/prompt`, which is awaited anyway, so the promise
  * costs nothing there. An attachment that has *already* been read — by a relay
  * on the far side of a process boundary, where a `File` means nothing — carries
- * its contents in `data` as {@link AcpAttachmentContents}, and is used as is
- * without reading anything.
+ * its contents in `contents`, and is used as is without reading anything.
+ * `data` is the application's and is never read here; a hook that wants it
+ * is {@link AcpPromptOptions.attachment}.
  */
 
+import { attachmentMediaKind, readAttachmentFile } from '../attachments';
 import { promptCommand, promptMentions, promptToText } from '../prompt';
-import type { PromptAttachment, PromptCommandNode, PromptMentionNode, PromptValue } from '../types';
+import type {
+    AttachmentContents,
+    PromptAttachment,
+    PromptCommandNode,
+    PromptMentionNode,
+    PromptValue,
+} from '../types';
 import type { AcpPromptCapabilities, AcpPromptContentBlock, AcpPromptResource } from './protocol';
-
-/**
- * An attachment's contents, already read, as its `data`.
- *
- * ACP's own resource-contents shape, so a relay that reads a file before
- * posting it across a process boundary writes the thing the agent will be
- * sent: `text` for a text file, `blob` (base64) for anything else. `uri` is
- * where the file lives, when it lives somewhere the agent could also read; a
- * pasted or dropped file has no such place and gets an `attachment:` URI.
- *
- * With only a `uri`, the attachment is sent as a link for the agent to read
- * itself.
- */
-export interface AcpAttachmentContents {
-    readonly uri?: string;
-    readonly text?: string;
-    readonly blob?: string;
-    readonly mimeType?: string;
-}
 
 /** Content a mention carries in its `data` to be sent as a resource rather than a label. */
 export interface AcpMentionContents {
@@ -205,13 +194,14 @@ function mentionBlock(mention: PromptMentionNode): AcpPromptContentBlock | null 
     return { type: 'resource_link', uri, name: mention.label, ...(mimeType ? { mimeType } : {}) };
 }
 
-function readContents(data: unknown): AcpAttachmentContents | undefined {
-    if (!isRecord(data)) return undefined;
-    const contents: AcpAttachmentContents = {
-        uri: optionalString(data.uri),
-        text: typeof data.text === 'string' ? data.text : undefined,
-        blob: typeof data.blob === 'string' ? data.blob : undefined,
-        mimeType: optionalString(data.mimeType),
+/** The contents given, or none when they hold nothing to send. */
+function readContents(given: AttachmentContents | undefined): AttachmentContents | undefined {
+    if (!given) return undefined;
+    const contents: AttachmentContents = {
+        uri: optionalString(given.uri),
+        text: typeof given.text === 'string' ? given.text : undefined,
+        blob: typeof given.blob === 'string' ? given.blob : undefined,
+        mimeType: optionalString(given.mimeType),
     };
     return contents.uri !== undefined || contents.text !== undefined || contents.blob !== undefined
         ? contents
@@ -219,12 +209,12 @@ function readContents(data: unknown): AcpAttachmentContents | undefined {
 }
 
 async function attachmentBlock(attachment: PromptAttachment): Promise<AcpPromptContentBlock> {
-    const given = readContents(attachment.data);
+    const given = readContents(attachment.contents);
     const contents =
         given && (given.text !== undefined || given.blob !== undefined)
             ? given
             : attachment.file
-              ? { ...(await readFile(attachment, attachment.file)), uri: given?.uri }
+              ? { ...(await readAttachmentFile(attachment, attachment.file)), uri: given?.uri }
               : given;
 
     if (!contents) {
@@ -245,7 +235,7 @@ async function attachmentBlock(attachment: PromptAttachment): Promise<AcpPromptC
     }
 
     if (contents.blob !== undefined) {
-        const kind = mediaKind(attachment, mimeType);
+        const kind = attachmentMediaKind(attachment, mimeType);
         if (kind === 'image' && mimeType) {
             return { type: 'image', data: contents.blob, mimeType };
         }
@@ -259,72 +249,6 @@ async function attachmentBlock(attachment: PromptAttachment): Promise<AcpPromptC
     }
 
     return { type: 'resource_link', uri, name: attachment.name, ...(mimeType ? { mimeType } : {}) };
-}
-
-function mediaKind(
-    attachment: PromptAttachment,
-    mimeType: string | undefined,
-): 'image' | 'audio' | undefined {
-    if (mimeType?.startsWith('image/')) return 'image';
-    if (mimeType?.startsWith('audio/')) return 'audio';
-    if (attachment.kind === 'image') return 'image';
-    if (attachment.kind === 'audio') return 'audio';
-    return undefined;
-}
-
-/** Types that are text whatever their top-level type says. */
-const TEXT_TYPES =
-    /^(text\/|application\/(json|xml|javascript|typescript|x-yaml|yaml|toml)\b)|\+(json|xml)\b/;
-
-/**
- * Reads a file as text or as base64.
- *
- * A file whose type says text is read as text. One whose type says nothing — a
- * `.sig`, a `Makefile`, anything the browser has no mapping for — is read as
- * text if it decodes as UTF-8, which is what a person attaching it expects,
- * and as bytes if it does not. Images and audio are always bytes.
- */
-async function readFile(attachment: PromptAttachment, file: File): Promise<AcpAttachmentContents> {
-    const mimeType = optionalString(file.type) ?? optionalString(attachment.mimeType);
-    let bytes: Uint8Array;
-    try {
-        bytes = new Uint8Array(await file.arrayBuffer());
-    } catch (error) {
-        throw new Error(
-            `Couldn't read ${attachment.name}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-    }
-
-    const binary =
-        mediaKind(attachment, mimeType) !== undefined ||
-        (mimeType !== undefined && !TEXT_TYPES.test(mimeType));
-    if (!binary) {
-        const text = decodeUtf8(bytes);
-        if (text !== undefined) return { text, mimeType };
-    }
-    return { blob: toBase64(bytes), mimeType };
-}
-
-function decodeUtf8(bytes: Uint8Array): string | undefined {
-    try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    } catch {
-        return undefined;
-    }
-}
-
-/**
- * Base64 without Node's `Buffer`, so this runs in a webview as well as an
- * extension host. Chunked because `String.fromCharCode(...bytes)` on a large
- * file overflows the argument limit.
- */
-function toBase64(bytes: Uint8Array): string {
-    let binary = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-    }
-    return btoa(binary);
 }
 
 /**
