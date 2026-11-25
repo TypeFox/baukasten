@@ -14,15 +14,19 @@
 import {
     connectToAgent,
     createPendingRequests,
+    createSessionChanges,
     createTranscriptState,
     serveAgentConnection,
     serverId,
     textToPrompt,
     transcriptReducer,
+    withAppApprovals,
     type AgentConnection,
     type AgentRelayChannel,
+    type AgentServices,
     type AgentSessionEvent,
     type ApprovalRequest,
+    type FileChange,
     type RequestState,
     type ToolInvocation,
     type TranscriptAction,
@@ -73,10 +77,17 @@ export const events: readonly AgentSessionEvent[] = [
 ];
 createPendingRequests<ApprovalRequest>().add(approval.id, approval);
 
+// An edit's permission, mapped by the ACP entry, carries the core entry's change.
+export const edit: FileChange | undefined = approval.change;
+
+// A changes store made by the core entry is fed by the ACP entry's connection.
+const changes = createSessionChanges();
+
 // The ACP entry's connection is the core entry's AgentConnection, so a UI typed
 // against the core entry drives it — and a ServerId minted by the core entry
 // configures it.
 export const connection: AgentConnection = createAcpConnection({
+    changes,
     port: {
         prompt: async () => ({ stopReason: 'end_turn' }),
         cancel: () => undefined,
@@ -92,8 +103,16 @@ void connection.sendPrompt(textToPrompt('Hello'), []);
 // by the core entry's host half, and driven by its view half.
 const pair = createChannelPair();
 const hostEnd: AgentRelayChannel = pair.host;
-export const stopServing: () => void = serveAgentConnection(connection, hostEnd);
+// The application's approvals are composed onto it by the core entry, and its
+// services served beside it.
+export const withApprovals: AgentConnection = withAppApprovals(connection);
+export const stopServing: () => void = serveAgentConnection(withApprovals, hostEnd, {
+    services: { changes },
+});
 export const relayed: Promise<AgentConnection> = connectToAgent(pair.view);
+export const relayedServices: Promise<AgentServices> = connectToAgent(pair.addView()).then(
+    (view) => view.services,
+);
 
 // A prompt the core entry built, as the ACP entry sends it.
 export const blocks = toAcpPrompt(textToPrompt('Hello'), []);

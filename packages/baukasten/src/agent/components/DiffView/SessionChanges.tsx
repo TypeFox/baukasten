@@ -3,25 +3,15 @@ import clsx from 'clsx';
 import { Button } from '../../../components/Button';
 import { Icon } from '../../../components/Icon';
 import { useDensity, type Density } from '../../density';
-import type { ApprovalDecision } from '../../types';
+import type { ApprovalDecision, SessionChange } from '../../types';
 import { DiffStatText, DiffView } from './DiffView';
 import { diffLines, diffStats, type DiffStats } from './diff';
 import * as styles from './SessionChanges.css';
 
-/**
- * One file the run touched.
- *
- * `original` and `modified` rather than a pre-computed diff, because the stat
- * and the rendered hunks have to agree and computing them from one source is
- * the only way to guarantee that.
- */
-export interface SessionChange {
-    readonly path: string;
-    readonly original: string;
-    readonly modified: string;
-    /** Unresolved until the user says otherwise. */
-    readonly decision?: ApprovalDecision;
-}
+// Defined with the core types, which the session hook and the relay carry
+// without importing a component; still exported from here for the component's
+// own imports.
+export type { SessionChange };
 
 export interface SessionChangesProps extends Omit<
     React.HTMLAttributes<HTMLDivElement>,

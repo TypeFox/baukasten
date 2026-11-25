@@ -42,11 +42,13 @@ import type {
     AgentTranscriptAction,
     TurnStopReason,
 } from '../connection';
+import type { SessionChangeStore } from '../services';
 import type { TranscriptAction } from '../transcript';
 import type { UsageReadout } from '../servers';
 import type {
     ApprovalDecision,
     CommandItem,
+    FileChange,
     InputResponse,
     PromptAttachment,
     PromptValue,
@@ -58,11 +60,18 @@ import {
     toCommandItems,
     toInputRequest,
     toPermissionResponse,
+    toSessionChanges,
     toTranscriptAction,
     toUsageReadout,
 } from './map';
 import { toAcpPrompt, type AcpPromptOptions } from './prompt';
-import { isAcpAvailableCommands, isAcpCurrentMode, isAcpUsage } from './protocol';
+import {
+    isAcpAvailableCommands,
+    isAcpCurrentMode,
+    isAcpToolCall,
+    isAcpToolCallProgress,
+    isAcpUsage,
+} from './protocol';
 import type {
     AcpCancelNotification,
     AcpElicitation,
@@ -131,6 +140,14 @@ export interface AcpConnectionOptions {
     readonly start?: () => void;
     /** The clock stamped on transcript actions. Defaults to `Date.now`. */
     readonly now?: () => number;
+    /**
+     * Where to report the edits the agent's tool calls show as diffs — how
+     * ACP tells a client what an agent changed on its own. A call's diffs
+     * are reported once it completes; one that fails changed nothing the
+     * client can trust. Usually a `createSessionChanges` store, which keeps
+     * the application's own record of a file ahead of the agent's.
+     */
+    readonly changes?: Pick<SessionChangeStore, 'addReported'>;
 }
 
 /**
@@ -288,6 +305,20 @@ export function createAcpConnection(options: AcpConnectionOptions): AcpConnectio
     let sessionId: string | undefined;
     let capabilities: AcpPromptCapabilities | undefined;
     let turn: Turn | undefined;
+    // A call's diffs, by call, until it completes: an agent usually shows the
+    // diff while the call is pending and only then says it is done.
+    const diffs = new Map<string, readonly FileChange[]>();
+
+    function trackChanges(update: AcpSessionNotification['update']) {
+        const store = options.changes;
+        if (!store || !(isAcpToolCall(update) || isAcpToolCallProgress(update))) return;
+        const shown = toSessionChanges(update);
+        if (shown.length > 0) diffs.set(update.toolCallId, shown);
+        if (update.status === 'failed') diffs.delete(update.toolCallId);
+        if (update.status !== 'completed') return;
+        for (const change of diffs.get(update.toolCallId) ?? []) store.addReported(change);
+        diffs.delete(update.toolCallId);
+    }
 
     function emit(event: AgentSessionEvent) {
         for (const listener of [...listeners]) listener(event);
@@ -556,6 +587,7 @@ export function createAcpConnection(options: AcpConnectionOptions): AcpConnectio
                 return;
             }
 
+            trackChanges(update);
             const action = toTranscriptAction(update, { serverId, at: now() });
             if (action && isReportable(action)) emit({ type: 'transcript', action });
         },
@@ -611,6 +643,7 @@ export function createAcpConnection(options: AcpConnectionOptions): AcpConnectio
             if (next.state !== 'stopped' && next.state !== 'failed') return;
 
             sessionId = undefined;
+            diffs.clear();
             const reason = next.state === 'failed' ? next.message : `${agentName()} stopped.`;
             withdrawAll(reason);
 

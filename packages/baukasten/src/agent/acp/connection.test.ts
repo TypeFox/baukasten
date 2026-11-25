@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentSessionEvent } from '../connection';
+import { createSessionChanges } from '../services';
 import type { ApprovalDecision } from '../types';
 import { createAcpConnection, toTurnStopReason, type AcpPort } from './connection';
 import type {
@@ -807,5 +808,53 @@ describe('start', () => {
         expect(createAcpConnection({ port: fakePort().port }).start).toBeUndefined();
         createAcpConnection({ port: fakePort().port, start }).start?.();
         expect(start).toHaveBeenCalledOnce();
+    });
+});
+
+describe('the session’s changes', () => {
+    it('reports a call’s diffs once the call completes, and never a failed call’s', async () => {
+        const changes = createSessionChanges();
+        const connection = createAcpConnection({ port: fakePort().port, changes });
+        connection.sessionOpened({ sessionId: 's1' });
+        const diff = (path: string) => ({
+            type: 'diff' as const,
+            path,
+            oldText: 'old',
+            newText: 'new',
+        });
+
+        await connection.sessionUpdate({
+            sessionId: 's1',
+            update: {
+                sessionUpdate: 'tool_call',
+                toolCallId: 'ok',
+                title: 'Edit a',
+                status: 'pending',
+                content: [diff('/w/a.sig')],
+            },
+        });
+        await connection.sessionUpdate({
+            sessionId: 's1',
+            update: {
+                sessionUpdate: 'tool_call',
+                toolCallId: 'broken',
+                title: 'Edit b',
+                status: 'pending',
+                content: [diff('/w/b.sig')],
+            },
+        });
+        // Shown, but not yet done: nothing has changed for the user to review.
+        expect(changes.changes).toEqual([]);
+
+        await connection.sessionUpdate({
+            sessionId: 's1',
+            update: { sessionUpdate: 'tool_call_update', toolCallId: 'broken', status: 'failed' },
+        });
+        await connection.sessionUpdate({
+            sessionId: 's1',
+            update: { sessionUpdate: 'tool_call_update', toolCallId: 'ok', status: 'completed' },
+        });
+
+        expect(changes.changes).toEqual([{ path: '/w/a.sig', original: 'old', modified: 'new' }]);
     });
 });

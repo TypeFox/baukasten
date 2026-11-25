@@ -449,6 +449,33 @@ describe('permission requests', () => {
         ]);
     });
 
+    it('carries the edit a permission shows, so its card can be the diff', () => {
+        const toolCall = {
+            toolCallId: 'call_1',
+            title: 'Edit a.sig',
+            content: [{ type: 'diff' as const, path: '/w/a.sig', oldText: 'old', newText: 'new' }],
+        };
+        const approval = toApprovalRequest({ sessionId: 's1', toolCall, options: [] }, 5);
+        expect(approval.change).toEqual({ path: '/w/a.sig', original: 'old', modified: 'new' });
+
+        // Several files are not one change: shown as the call instead.
+        const several = toApprovalRequest(
+            {
+                sessionId: 's1',
+                toolCall: {
+                    ...toolCall,
+                    content: [
+                        ...toolCall.content,
+                        { type: 'diff', path: '/w/b.sig', oldText: null, newText: 'b' },
+                    ],
+                },
+                options: [],
+            },
+            6,
+        );
+        expect(several).not.toHaveProperty('change');
+    });
+
     it("never sets severity, which is the application's call", () => {
         const approval = toApprovalRequest(
             {

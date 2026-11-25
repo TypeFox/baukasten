@@ -8,7 +8,6 @@
  */
 
 import type { TranscriptAction } from '../transcript';
-import type { SessionChange } from '../components/DiffView';
 import type { UsageReadout } from '../servers';
 import type {
     ApprovalDecision,
@@ -19,6 +18,7 @@ import type {
     PlanItem,
     PlanItemStatus,
     ServerId,
+    SessionChange,
     ToolInvocation,
     ToolKind,
     ToolOutput,
@@ -378,6 +378,7 @@ export function toApprovalRequest(
     requestId: string | number,
     options: AcpMapOptions = {},
 ): ApprovalRequest {
+    const changes = toSessionChanges(request.toolCall);
     return {
         id: String(requestId),
         // A permission request's tool call is a bare descriptor, and its title
@@ -387,6 +388,10 @@ export function toApprovalRequest(
         serverId: options.serverId,
         toolName: request.toolCall.name ?? undefined,
         tool: toToolInvocation(request.toolCall, options.serverId),
+        // An edit's permission carries the edit as a diff; with it on the
+        // request, a card can show the change wherever the request travels.
+        // One file only: a request to change several is shown as the call.
+        ...(changes.length === 1 ? { change: changes[0] } : {}),
         options: request.options.map(toApprovalOption),
     };
 }

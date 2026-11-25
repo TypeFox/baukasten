@@ -17,7 +17,9 @@ import type {
     AgentSessionListener,
     AgentStatus,
 } from './connection';
+import { withAppApprovals } from './appApprovals';
 import { textToPrompt } from './prompt';
+import { createServerStore, createSessionChanges, type AgentServices } from './services';
 import { mergeRenderers } from './renderers';
 import type { UsageReadout } from './servers';
 import { Approval } from './components/Approval';
@@ -25,9 +27,11 @@ import { InputRequired } from './components/InputRequired';
 import { Transcript } from './components/Transcript';
 import { defaultRenderers } from './components/defaultRenderers';
 import type {
+    ApprovalDecision,
     ApprovalEntry,
     ApprovalRequest,
     CommandItem,
+    CommandSource,
     InputRequest,
     InputRequiredEntry,
     MessageEntry,
@@ -710,5 +714,191 @@ describe('the subscription', () => {
         // The old turn belonged to the old connection.
         expect(handle.session?.working).toBe(false);
         expect(handle.session?.entries).toHaveLength(1);
+    });
+});
+
+// ─── The application's services ─────────────────────────────────────────────
+
+describe('the application’s services', () => {
+    function mountWith(connection: AgentConnection, options: UseAgentSessionOptions) {
+        const handle: Handle = {};
+        const view = render(<Chat connection={connection} handle={handle} options={options} />);
+        return { view, session: () => handle.session as UseAgentSessionReturn };
+    }
+
+    const reviewRequest: ApprovalRequest = {
+        id: 'review-1',
+        title: 'Review the edit to a.sig',
+        change: { path: 'a.sig', original: 'old', modified: 'new' },
+        options: [
+            { id: 'keep', label: 'Keep', outcome: 'allow', scope: 'once' },
+            { id: 'drop', label: 'Drop', outcome: 'deny', scope: 'once' },
+        ],
+    };
+
+    const appCommands: CommandSource = {
+        async search({ query }) {
+            return {
+                items: [
+                    {
+                        name: 'preset',
+                        label: 'Preset',
+                        group: 'App',
+                        arguments: [{ name: 'name' }],
+                    },
+                ].filter(({ name }) => name.includes(query)),
+            };
+        },
+        async completeArgument(command, argument, partial) {
+            return [`${command}/${argument}/${partial}`];
+        },
+    };
+
+    it('shows the application’s approval beside the agent’s, and answers each its own', async () => {
+        const connection = fakeConnection();
+        const wrapped = withAppApprovals(connection);
+        mountWith(wrapped, { services: { commands: appCommands } });
+
+        let decided: Promise<ApprovalDecision | undefined> = Promise.resolve(undefined);
+        act(() => {
+            decided = wrapped.requestApproval(reviewRequest);
+        });
+        connection.emit({
+            type: 'transcript',
+            action: { type: 'agent/approval', request: approvalRequest },
+        });
+        expect(screen.getByText('Review the edit to a.sig')).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: /Keep/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Allow/ }));
+
+        await expect(decided).resolves.toMatchObject({ optionId: 'keep', outcome: 'allow' });
+        // Only the agent's own reached the agent.
+        expect(connection.answerApproval).toHaveBeenCalledTimes(1);
+        expect(connection.answerApproval).toHaveBeenCalledWith(
+            'perm-1',
+            expect.objectContaining({ optionId: 'allow' }),
+        );
+    });
+
+    it('closes the application’s card when the turn is stopped', async () => {
+        const connection = fakeConnection();
+        const wrapped = withAppApprovals(connection);
+        const { session } = mountWith(wrapped, {});
+
+        let decided: Promise<ApprovalDecision | undefined> = Promise.resolve(undefined);
+        act(() => {
+            decided = wrapped.requestApproval(reviewRequest);
+        });
+        act(() => session().cancel());
+
+        await expect(decided).resolves.toBeUndefined();
+        expect(find(session(), isApproval).withdrawn).toEqual({
+            reason: 'The turn was stopped.',
+        });
+    });
+
+    it('lists the application’s commands after the agent’s, in one source', async () => {
+        const connection = fakeConnection({ commands: [{ name: 'review', label: 'Review' }] });
+        const { session } = mountWith(connection, { services: { commands: appCommands } });
+
+        const { items } = await session().commandSource.search({ query: '' });
+        expect(items.map(({ name }) => name)).toEqual(['review', 'preset']);
+        await expect(
+            session().commandSource.completeArgument?.('preset', 'name', 'ki'),
+        ).resolves.toEqual(['preset/name/ki']);
+    });
+
+    it('keeps the agent’s commands when the application’s source fails', async () => {
+        const connection = fakeConnection({ commands: [{ name: 'review', label: 'Review' }] });
+        const broken: CommandSource = { search: () => Promise.reject(new Error('down')) };
+        const { session } = mountWith(connection, { services: { commands: broken } });
+
+        const { items } = await session().commandSource.search({ query: '' });
+        expect(items.map(({ name }) => name)).toEqual(['review']);
+    });
+
+    it('keeps one command source when the application’s arrives later', async () => {
+        const connection = fakeConnection({ commands: [{ name: 'review', label: 'Review' }] });
+        const { view, session } = mountWith(connection, {});
+        const source = session().commandSource;
+
+        view.rerender(
+            <Chat
+                connection={connection}
+                handle={{}}
+                options={{ services: { commands: appCommands } }}
+            />,
+        );
+
+        const { items } = await source.search({ query: '' });
+        expect(items.map(({ name }) => name)).toEqual(['review', 'preset']);
+    });
+
+    it('reverts a rejected change through the application, and records it only if it did', async () => {
+        const changes = createSessionChanges({ revert: (change) => change.path === 'a.sig' });
+        changes.add({ path: 'a.sig', original: 'old', modified: 'new' });
+        changes.add({ path: 'b.sig', original: 'old', modified: 'edited since' });
+        const { session } = mountWith(fakeConnection(), { services: { changes } });
+        const reject = { optionId: 'reject', outcome: 'deny', scope: { level: 'once' } } as const;
+
+        let results: boolean[] = [];
+        await act(async () => {
+            results = [
+                await session().decideChange('a.sig', reject),
+                await session().decideChange('b.sig', reject),
+            ];
+        });
+
+        expect(results).toEqual([true, false]);
+        expect(session().changes.map(({ decision }) => decision?.outcome)).toEqual([
+            'deny',
+            undefined,
+        ]);
+    });
+
+    it('opens a decided change again when the file changes again', async () => {
+        const changes = createSessionChanges();
+        changes.add({ path: 'a.sig', original: 'old', modified: 'new' });
+        const { session } = mountWith(fakeConnection(), { services: { changes } });
+
+        await act(async () => {
+            await session().decideChange('a.sig', {
+                optionId: 'accept',
+                outcome: 'allow',
+                scope: { level: 'once' },
+            });
+        });
+        expect(session().changes[0].decision?.outcome).toBe('allow');
+
+        act(() => changes.add({ path: 'a.sig', original: 'new', modified: 'newer' }));
+        expect(session().changes[0]).toEqual({ path: 'a.sig', original: 'old', modified: 'newer' });
+    });
+
+    it('passes the other services through for the components that take them', async () => {
+        const mentions = { search: vi.fn(async () => ({ items: [] })) };
+        const pick = vi.fn(async () => [{ kind: 'text', name: 'a.sig' }]);
+        const servers = createServerStore({ servers: [] });
+        const services: AgentServices = { mentions, attachments: { pick }, servers };
+        const { session } = mountWith(fakeConnection(), { services });
+
+        expect(session().mentionSource).toBe(mentions);
+        await expect(session().pickAttachments?.()).resolves.toEqual([
+            { kind: 'text', name: 'a.sig' },
+        ]);
+        expect(session().servers).toEqual({ servers: [] });
+
+        const next = { servers: [{ id: 'tools', name: 'Tools' }] } as never;
+        act(() => servers.set(next));
+        expect(session().servers).toBe(next);
+    });
+
+    it('has nothing of the application’s when it plugged nothing in', () => {
+        const { session } = mount(fakeConnection());
+
+        expect(session().mentionSource).toBeUndefined();
+        expect(session().pickAttachments).toBeUndefined();
+        expect(session().changes).toEqual([]);
+        expect(session().servers).toBeUndefined();
     });
 });

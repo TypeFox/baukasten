@@ -60,11 +60,31 @@ export type {
     AgentRelayRequest,
     AgentRelayRequests,
     AgentRelayResponse,
+    AgentRelayServices,
+    AgentRelayServiceUpdate,
     AgentRelayState,
     AgentRelayStateMessage,
     ConnectToAgentOptions,
     RelayedAgentConnection,
+    ServeAgentConnectionOptions,
 } from './relay';
+
+export { withAppApprovals } from './appApprovals';
+export type { AppApprovalConnection, AppApprovalOptions } from './appApprovals';
+
+export { createServerStore, createSessionChanges, mergeCommandSources } from './services';
+export type {
+    AgentServices,
+    AttachmentPicker,
+    CreateSessionChangesOptions,
+    PickedAttachment,
+    ServerActions,
+    ServerService,
+    ServerSnapshot,
+    ServerStore,
+    SessionChangeService,
+    SessionChangeStore,
+} from './services';
 
 export { toPortableAttachment } from './attachments';
 

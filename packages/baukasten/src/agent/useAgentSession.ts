@@ -21,6 +21,12 @@ import type {
     TurnStopReason,
 } from './connection';
 import { isPromptEmpty } from './prompt';
+import {
+    mergeCommandSources,
+    type AgentServices,
+    type PickedAttachment,
+    type ServerSnapshot,
+} from './services';
 import type {
     ApprovalDecision,
     CommandItem,
@@ -28,8 +34,10 @@ import type {
     InputRequest,
     InputRequiredEntry,
     InputResponse,
+    MentionSource,
     PromptAttachment,
     PromptValue,
+    SessionChange,
     ToolEntry,
     TranscriptEntry,
 } from './types';
@@ -53,6 +61,16 @@ export interface UseAgentSessionOptions {
      * free to listen. Read when the turn ends, so an inline function is fine.
      */
     readonly onTurnEnd?: (reason: TurnStopReason) => void;
+
+    /**
+     * What the application plugs in beside the agent: its own `@` and `/`
+     * sources, an attachment picker, the session's changes, its servers.
+     *
+     * Each piece is followed for as long as it is the same object, so an
+     * inline `{ changes: store }` is fine while `store` is stable. Across a
+     * relay, pass the relayed connection's own `services`.
+     */
+    readonly services?: AgentServices;
 }
 
 /** An entry a form can be answered from: one standing alone, or a call blocked on it. */
@@ -118,15 +136,53 @@ export interface UseAgentSessionReturn {
     /** The agent's own commands, as last reported. */
     readonly commands: readonly CommandItem[];
     /**
-     * {@link commands} as a source for `commandTrigger`. One object for the
+     * {@link commands} as a source for `commandTrigger`, followed by the
+     * application's own when it gave a command source. One object for the
      * life of the hook that always searches the latest list, so a trigger
      * built from it once never needs rebuilding when the agent's commands
      * change.
+     *
+     * Argument completion goes to the source that listed the command. Sending
+     * one of the application's commands is the sender's to expand: see
+     * {@link AgentServices}.
      */
     readonly commandSource: CommandSource;
 
     /** What the conversation is costing, for `UsageMeter`. Absent until reported. */
     readonly usage: UsageReadout | undefined;
+
+    /**
+     * The application's `@` source, for `mentionTrigger`. Absent when it
+     * gave none.
+     */
+    readonly mentionSource: MentionSource | undefined;
+    /**
+     * The application's attachment picker, for an attach button: what it
+     * returns goes to `useAttachments().attach`. Absent when it gave none.
+     */
+    readonly pickAttachments: (() => Promise<readonly PickedAttachment[]>) | undefined;
+    /**
+     * What the session changed, file by file, for `SessionChanges`: the
+     * application's list with the decisions made here. Empty when the
+     * application reports none.
+     */
+    readonly changes: readonly SessionChange[];
+    /**
+     * Keeps or rejects one change — `SessionChanges`' `onDecide`. A rejection
+     * reverts the file first, through the application, and is recorded only
+     * if it did: resolves `false` when it would not (the file has changed
+     * since, typically) or failed, so the caller can say so. Never rejects.
+     *
+     * A decision holds for the content it was made on: if the file changes
+     * again, the change is undecided again.
+     */
+    readonly decideChange: (path: string, decision: ApprovalDecision) => Promise<boolean>;
+    /**
+     * The application's servers, for a server panel. Absent when it reports
+     * none. Their actions — refresh, enabling tools, reading a resource — are
+     * the service's own methods.
+     */
+    readonly servers: ServerSnapshot | undefined;
 
     /**
      * Answers an approval — `Approval`'s `onDecide`, given the request's id.
@@ -152,6 +208,13 @@ export interface UseAgentSessionReturn {
 const STOPPED: AgentStatus = { state: 'stopped' };
 const NO_MODES: AgentModes = { available: [] };
 const NO_COMMANDS: readonly CommandItem[] = [];
+const NO_CHANGES: readonly SessionChange[] = [];
+
+/** A decision on a change, and the content it was made on. */
+interface ChangeDecision {
+    readonly modified: string;
+    readonly decision: ApprovalDecision;
+}
 
 /** The requests still waiting on an entry, or none once it has been answered. */
 function openRequests(entry: TranscriptEntry): readonly InputRequest[] {
@@ -431,9 +494,15 @@ export function useAgentSession(
         [answerInput],
     );
 
-    const commandSource = useMemo<CommandSource>(
-        () => ({
-            async search({ query }) {
+    const appCommands = options.services?.commands;
+    const appCommandsRef = useRef(appCommands);
+    appCommandsRef.current = appCommands;
+
+    const commandSource = useMemo<CommandSource>(() => {
+        const agentSource: CommandSource = {
+            async search({ query, cursor }) {
+                // One page: a later page belongs to the application's source.
+                if (cursor !== undefined) return { items: [] };
                 const wanted = query.toLowerCase();
                 return {
                     items: commandsRef.current.filter(
@@ -446,9 +515,104 @@ export function useAgentSession(
                     ttlMs: 0,
                 };
             },
-        }),
-        [],
+        };
+        // Merged once per application source, so completion remembers which
+        // source listed each command between one search and the next.
+        let merged: { readonly app: CommandSource; readonly source: CommandSource } | undefined;
+        const current = (): CommandSource => {
+            const app = appCommandsRef.current;
+            if (!app) return agentSource;
+            if (merged?.app !== app) {
+                merged = { app, source: mergeCommandSources([agentSource, app]) };
+            }
+            return merged.source;
+        };
+        return {
+            search: (query) => current().search(query),
+            completeArgument: (command, argument, partial, signal, filled) =>
+                current().completeArgument?.(command, argument, partial, signal, filled) ??
+                Promise.resolve([]),
+        };
+    }, []);
+
+    // ─── The application's services ─────────────────────────────────────────
+
+    const mentionSource = options.services?.mentions;
+    const picker = options.services?.attachments;
+    const pickAttachments = useMemo(() => (picker ? () => picker.pick() : undefined), [picker]);
+
+    const changeService = options.services?.changes;
+    const [reportedChanges, setReportedChanges] = useState<readonly SessionChange[]>(NO_CHANGES);
+    const [changeDecisions, setChangeDecisions] = useState<ReadonlyMap<string, ChangeDecision>>(
+        () => new Map(),
     );
+    useEffect(() => {
+        if (!changeService) {
+            setReportedChanges(NO_CHANGES);
+            return;
+        }
+        let active = true;
+        const unsubscribe = changeService.subscribe((next) => {
+            if (active) setReportedChanges(next);
+        });
+        return () => {
+            active = false;
+            unsubscribe();
+        };
+    }, [changeService]);
+
+    const changes = useMemo(
+        () =>
+            reportedChanges.map((change) => {
+                const decided = changeDecisions.get(change.path);
+                return !change.decision && decided && decided.modified === change.modified
+                    ? { ...change, decision: decided.decision }
+                    : change;
+            }),
+        [reportedChanges, changeDecisions],
+    );
+    const changesRef = useRef(changes);
+    changesRef.current = changes;
+    const changeServiceRef = useRef(changeService);
+    changeServiceRef.current = changeService;
+    // Files being reverted, so a second click does not revert twice.
+    const deciding = useRef(new Set<string>());
+
+    const decideChange = useCallback(async (path: string, decision: ApprovalDecision) => {
+        const change = changesRef.current.find((candidate) => candidate.path === path);
+        if (!change || change.decision || deciding.current.has(path)) return false;
+        deciding.current.add(path);
+        try {
+            const service = changeServiceRef.current;
+            if (decision.outcome === 'deny' && service?.revert) {
+                const reverted = await new Promise<boolean>((resolve) =>
+                    resolve(service.revert?.(change) ?? false),
+                ).catch(() => false);
+                if (!reverted) return false;
+            }
+            setChangeDecisions((current) =>
+                new Map(current).set(path, { modified: change.modified, decision }),
+            );
+            return true;
+        } finally {
+            deciding.current.delete(path);
+        }
+    }, []);
+
+    const serverService = options.services?.servers;
+    const [servers, setServers] = useState<ServerSnapshot>();
+    useEffect(() => {
+        setServers(undefined);
+        if (!serverService) return;
+        let active = true;
+        const unsubscribe = serverService.subscribe((next) => {
+            if (active) setServers(next);
+        });
+        return () => {
+            active = false;
+            unsubscribe();
+        };
+    }, [serverService]);
 
     const working = turnOpen || status.state === 'working';
     const start = useMemo(
@@ -471,6 +635,11 @@ export function useAgentSession(
         commands,
         commandSource,
         usage,
+        mentionSource,
+        pickAttachments,
+        changes,
+        decideChange,
+        servers,
         answerApproval,
         answerInput,
         cancelInput,

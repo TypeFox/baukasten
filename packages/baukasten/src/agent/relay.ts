@@ -36,6 +36,16 @@
  * connection. A webview that reloads therefore starts with an empty
  * transcript; keeping one across a reload is the application's (its webview
  * state, or a log on the host).
+ *
+ * **The application's services cross too.** What it plugs in beside the agent
+ * — its `@` and `/` sources, an attachment picker, the session's changes, its
+ * servers ({@link AgentServices}) — usually lives where the agent does, beside
+ * the files and the editor's pickers. The host is given them, says in its
+ * state which it has, answers their calls as requests and broadcasts what
+ * they report; the view's connection carries the same pieces as proxies in
+ * its `services`. So an application's features need no message of its own
+ * either. Its approvals need nothing at all: composed onto the connection
+ * (`withAppApprovals`), they are the connection's.
  */
 
 import { toPortableAttachment } from './attachments';
@@ -46,13 +56,26 @@ import type {
     AgentSessionListener,
     AgentStatus,
 } from './connection';
-import type { UsageReadout } from './servers';
+import type { ResourceContent, UsageReadout } from './servers';
+import type {
+    AgentServices,
+    PickedAttachment,
+    ServerService,
+    ServerSnapshot,
+    SessionChangeService,
+} from './services';
 import type {
     ApprovalDecision,
     CommandItem,
+    CommandSource,
     InputResponse,
+    MentionItem,
+    MentionSource,
     PromptAttachment,
     PromptValue,
+    ServerId,
+    SessionChange,
+    SourceResult,
 } from './types';
 
 // ─── Messages ───────────────────────────────────────────────────────────────
@@ -81,13 +104,41 @@ export interface AgentRelayState {
     readonly usage?: UsageReadout;
     /** Whether the host's connection has a `start`, and so the view's does. */
     readonly canStart: boolean;
+    /**
+     * The application's services the host was given, and which of their
+     * optional methods each has. Absent from a host that has none, or that
+     * predates them.
+     */
+    readonly services?: AgentRelayServices;
+    /** The latest the changes service reported, when there is one. */
+    readonly changes?: readonly SessionChange[];
+    /** The latest the server service reported, when there is one. */
+    readonly servers?: ServerSnapshot;
+}
+
+/**
+ * Which of {@link AgentServices} a host offers, so the view's connection has
+ * a proxy exactly for those — and each proxy an optional method exactly when
+ * the host's service has it, as `start` follows `canStart`.
+ */
+export interface AgentRelayServices {
+    readonly mentions?: boolean;
+    readonly commands?: { readonly completeArgument: boolean };
+    readonly attachments?: boolean;
+    readonly changes?: { readonly revert: boolean };
+    readonly servers?: {
+        readonly refresh: boolean;
+        readonly setEnabledTools: boolean;
+        readonly readResource: boolean;
+    };
 }
 
 type NoParams = { readonly [key: string]: never };
 
 /**
  * The calls a view makes, by method: what each sends and what it is answered
- * with. Each is one of {@link AgentConnection}'s methods.
+ * with. Each is one of {@link AgentConnection}'s methods, or — dotted — one of
+ * an application service's ({@link AgentServices}).
  */
 export interface AgentRelayRequests {
     readonly prompt: {
@@ -109,6 +160,46 @@ export interface AgentRelayRequests {
         readonly result: null;
     };
     readonly start: { readonly params: NoParams; readonly result: null };
+
+    // The application's services: AgentServices, method by method.
+    readonly 'mentions.search': {
+        readonly params: { readonly query: string; readonly cursor?: string };
+        readonly result: SourceResult<MentionItem>;
+    };
+    readonly 'commands.search': {
+        readonly params: { readonly query: string; readonly cursor?: string };
+        readonly result: SourceResult<CommandItem>;
+    };
+    readonly 'commands.completeArgument': {
+        readonly params: {
+            readonly command: string;
+            readonly argument: string;
+            readonly partial: string;
+            readonly filled?: Readonly<Record<string, string>>;
+        };
+        readonly result: readonly string[];
+    };
+    readonly 'attachments.pick': {
+        readonly params: NoParams;
+        /** Without a `File` or a preview URL, which mean nothing in the view. */
+        readonly result: readonly PickedAttachment[];
+    };
+    readonly 'changes.revert': {
+        readonly params: { readonly change: SessionChange };
+        readonly result: boolean;
+    };
+    readonly 'servers.refresh': {
+        readonly params: { readonly serverId: ServerId };
+        readonly result: null;
+    };
+    readonly 'servers.setEnabledTools': {
+        readonly params: { readonly enabled: Readonly<Record<string, readonly string[]>> };
+        readonly result: null;
+    };
+    readonly 'servers.readResource': {
+        readonly params: { readonly uri: string; readonly serverId?: ServerId };
+        readonly result: readonly ResourceContent[];
+    };
 }
 
 export type AgentRelayMethod = keyof AgentRelayRequests;
@@ -136,6 +227,15 @@ export interface AgentRelayEvent extends RelayEnvelope {
     readonly kind: 'event';
     readonly event: AgentSessionEvent;
 }
+
+/**
+ * Something one of the application's services reported, broadcast to every
+ * view: the whole new value, as a connection reports its state.
+ */
+export type AgentRelayServiceUpdate = RelayEnvelope & { readonly kind: 'service' } & (
+        | { readonly service: 'changes'; readonly changes: readonly SessionChange[] }
+        | { readonly service: 'servers'; readonly servers: ServerSnapshot }
+    );
 
 /** One call from a view. Its `id` is the view's own, unique among its requests. */
 export type AgentRelayRequest = {
@@ -174,6 +274,7 @@ export type AgentRelayMessage =
     | AgentRelayHello
     | AgentRelayStateMessage
     | AgentRelayEvent
+    | AgentRelayServiceUpdate
     | AgentRelayRequest
     | AgentRelayResponse
     | AgentRelayClosed;
@@ -222,6 +323,46 @@ const STOPPED: AgentStatus = { state: 'stopped' };
 
 // ─── Host ───────────────────────────────────────────────────────────────────
 
+export interface ServeAgentConnectionOptions {
+    /**
+     * The application's services, served beside the connection: the view's
+     * connection carries them as proxies in its `services`.
+     */
+    readonly services?: AgentServices;
+}
+
+/** Which services there are, for the view to make proxies of. */
+function describeServices(services: AgentServices): AgentRelayServices {
+    const { mentions, commands, attachments, changes, servers } = services;
+    return {
+        ...(mentions ? { mentions: true } : {}),
+        ...(commands ? { commands: { completeArgument: !!commands.completeArgument } } : {}),
+        ...(attachments ? { attachments: true } : {}),
+        ...(changes ? { changes: { revert: !!changes.revert } } : {}),
+        ...(servers
+            ? {
+                  servers: {
+                      refresh: !!servers.refresh,
+                      setEnabledTools: !!servers.setEnabledTools,
+                      readResource: !!servers.readResource,
+                  },
+              }
+            : {}),
+    };
+}
+
+/** What a picker returned, without what cannot cross. */
+function portablePick(attachment: PickedAttachment): PickedAttachment {
+    const portable = { ...attachment };
+    delete portable.file;
+    delete portable.previewUrl;
+    return portable;
+}
+
+function missing(service: string): never {
+    throw new Error(`This host offers no ${service}.`);
+}
+
 /**
  * Serves a connection to views across `channel`, until the returned function
  * is called.
@@ -229,14 +370,18 @@ const STOPPED: AgentStatus = { state: 'stopped' };
  * Runs where the connection is — beside the agent, typically. Subscribes to
  * the connection once, broadcasts every event, and answers each view's hello
  * with the current state; runs the views' calls and answers each, a rejected
- * prompt with its error's message. Disposing unsubscribes, stops listening,
- * and tells the views the host has gone; it does not end the connection,
- * which is the application's.
+ * prompt with its error's message. The application's services, when given,
+ * are served the same way: subscribed to once, their reports broadcast, their
+ * methods run as requests. Disposing unsubscribes, stops listening, and tells
+ * the views the host has gone; it does not end the connection, which is the
+ * application's.
  */
 export function serveAgentConnection(
     connection: AgentConnection,
     channel: AgentRelayChannel,
+    options: ServeAgentConnectionOptions = {},
 ): () => void {
+    const services = options.services ?? {};
     let disposed = false;
     // What the connection reports while being subscribed is its current state,
     // which the views get in one `state` once subscribing is done.
@@ -245,6 +390,9 @@ export function serveAgentConnection(
     let modes: AgentModes = { available: [] };
     let commands: readonly CommandItem[] = [];
     let usage: UsageReadout | undefined;
+    let changes: readonly SessionChange[] | undefined;
+    let servers: ServerSnapshot | undefined;
+    const offered = describeServices(services);
 
     const send = (message: AgentRelayMessage) => {
         if (!disposed) channel.send(message);
@@ -256,6 +404,9 @@ export function serveAgentConnection(
         commands,
         ...(usage ? { usage } : {}),
         canStart: typeof connection.start === 'function',
+        ...(Object.keys(offered).length > 0 ? { services: offered } : {}),
+        ...(changes ? { changes } : {}),
+        ...(servers ? { servers } : {}),
     });
 
     const unsubscribe = connection.subscribe((event) => {
@@ -275,6 +426,17 @@ export function serveAgentConnection(
                 break;
         }
         if (!subscribing) send({ ...envelope(), kind: 'event', event });
+    });
+    // Each told its current value on subscribing, which the state carries.
+    const unsubscribeChanges = services.changes?.subscribe((next) => {
+        if (disposed) return;
+        changes = next;
+        if (!subscribing) send({ ...envelope(), kind: 'service', service: 'changes', changes });
+    });
+    const unsubscribeServers = services.servers?.subscribe((next) => {
+        if (disposed) return;
+        servers = next;
+        if (!subscribing) send({ ...envelope(), kind: 'service', service: 'servers', servers });
     });
     subscribing = false;
 
@@ -304,6 +466,50 @@ export function serveAgentConnection(
                 }
                 connection.start();
                 return Promise.resolve(null);
+
+            case 'mentions.search': {
+                const source = services.mentions ?? missing('mentions');
+                return source.search(request.params);
+            }
+            case 'commands.search': {
+                const source = services.commands ?? missing('commands');
+                return source.search(request.params);
+            }
+            case 'commands.completeArgument': {
+                const source = services.commands ?? missing('commands');
+                const { command, argument, partial, filled } = request.params;
+                return source.completeArgument
+                    ? source.completeArgument(command, argument, partial, undefined, filled)
+                    : Promise.resolve([]);
+            }
+            case 'attachments.pick': {
+                const picker = services.attachments ?? missing('attachment picker');
+                return picker.pick().then((picked) => picked.map(portablePick));
+            }
+            // Called as methods, so a service that is a class keeps its `this`.
+            case 'changes.revert': {
+                const service = services.changes;
+                if (!service?.revert) return missing('way to revert a change');
+                return Promise.resolve(service.revert(request.params.change));
+            }
+            case 'servers.refresh': {
+                const service = services.servers;
+                if (!service?.refresh) return missing('way to refresh a server');
+                return Promise.resolve(service.refresh(request.params.serverId)).then(() => null);
+            }
+            case 'servers.setEnabledTools': {
+                const service = services.servers;
+                if (!service?.setEnabledTools) return missing('way to enable tools');
+                return Promise.resolve(service.setEnabledTools(request.params.enabled)).then(
+                    () => null,
+                );
+            }
+            case 'servers.readResource': {
+                const service = services.servers;
+                if (!service?.readResource) return missing('way to read a resource');
+                const { uri, serverId } = request.params;
+                return Promise.resolve(service.readResource(uri, serverId));
+            }
             default: {
                 const unknown: { readonly method?: unknown } = request;
                 throw new Error(`Unknown request: ${String(unknown.method)}.`);
@@ -360,6 +566,8 @@ export function serveAgentConnection(
         disposed = true;
         unlisten();
         unsubscribe();
+        unsubscribeChanges?.();
+        unsubscribeServers?.();
     };
 }
 
@@ -367,6 +575,13 @@ export function serveAgentConnection(
 
 /** A connection to an agent served across a channel. */
 export interface RelayedAgentConnection extends AgentConnection {
+    /**
+     * The application's services the host offers, as proxies: pass them to
+     * `useAgentSession`'s `services`. Empty when it offers none. Fixed when
+     * the connection is made — a host that serves afresh with other services
+     * needs a new connection to show them.
+     */
+    readonly services: AgentServices;
     /**
      * Stops listening to the channel. Listeners hear nothing more, and a
      * prompt still waiting for the host's answer rejects. The host, which
@@ -390,8 +605,8 @@ export interface ConnectToAgentOptions {
 }
 
 interface Waiting {
-    readonly resolve: () => void;
-    readonly reject: (error: Error) => void;
+    readonly resolve: (result: unknown) => void;
+    readonly reject: (error: unknown) => void;
 }
 
 function randomId(): string {
@@ -429,6 +644,8 @@ export function connectToAgent(
         }
 
         const listeners = new Set<AgentSessionListener>();
+        const changeListeners = new Set<(changes: readonly SessionChange[]) => void>();
+        const serverListeners = new Set<(servers: ServerSnapshot) => void>();
         const waiting = new Map<number, Waiting>();
         let state: AgentRelayState | undefined;
         let connection: RelayedAgentConnection | undefined;
@@ -439,6 +656,19 @@ export function connectToAgent(
             for (const listener of [...listeners]) {
                 if (disposed) return;
                 listener(event);
+            }
+        };
+
+        const tellChanges = (changes: readonly SessionChange[]) => {
+            for (const listener of [...changeListeners]) {
+                if (disposed) return;
+                listener(changes);
+            }
+        };
+        const tellServers = (servers: ServerSnapshot) => {
+            for (const listener of [...serverListeners]) {
+                if (disposed) return;
+                listener(servers);
             }
         };
 
@@ -455,16 +685,37 @@ export function connectToAgent(
             for (const { reject } of all) reject(new Error(reason));
         };
 
+        /**
+         * One call, answered by id. A `signal` gives up waiting — a search
+         * the user typed past — and drops the answer when it comes; the host
+         * is not told, and finishes the call anyway.
+         */
         const request = <M extends AgentRelayMethod>(
             method: M,
             params: AgentRelayRequests[M]['params'],
-        ): Promise<void> => {
+            requestSignal?: AbortSignal,
+        ): Promise<AgentRelayRequests[M]['result']> => {
             if (disposed) {
                 return Promise.reject(new Error('The connection to the agent was closed.'));
             }
+            if (requestSignal?.aborted) return Promise.reject(requestSignal.reason);
             const id = nextId++;
-            return new Promise<void>((resolve, reject) => {
-                waiting.set(id, { resolve, reject });
+            return new Promise((resolve, reject) => {
+                const giveUp = () => {
+                    waiting.delete(id);
+                    reject(requestSignal?.reason);
+                };
+                requestSignal?.addEventListener('abort', giveUp, { once: true });
+                const done =
+                    <T>(settle: (value: T) => void) =>
+                    (value: T) => {
+                        requestSignal?.removeEventListener('abort', giveUp);
+                        settle(value);
+                    };
+                waiting.set(id, {
+                    resolve: done(resolve as (result: unknown) => void),
+                    reject: done(reject),
+                });
                 channel.send({
                     ...envelope(),
                     kind: 'request',
@@ -496,7 +747,92 @@ export function connectToAgent(
             unlisten();
             signal?.removeEventListener('abort', abort);
             listeners.clear();
+            changeListeners.clear();
+            serverListeners.clear();
             rejectWaiting('The connection to the agent was closed.');
+        };
+
+        /** Proxies for the services the host offers, each calling across. */
+        const proxies = (offered: AgentRelayServices | undefined): AgentServices => {
+            if (!offered) return {};
+            const mentions: MentionSource | undefined = offered.mentions
+                ? {
+                      search: ({ query, cursor, signal: aborted }) =>
+                          request('mentions.search', { query, cursor }, aborted),
+                  }
+                : undefined;
+            const commands: CommandSource | undefined = offered.commands
+                ? {
+                      search: ({ query, cursor, signal: aborted }) =>
+                          request('commands.search', { query, cursor }, aborted),
+                      ...(offered.commands.completeArgument
+                          ? {
+                                completeArgument: (command, argument, partial, aborted, filled) =>
+                                    request(
+                                        'commands.completeArgument',
+                                        { command, argument, partial, filled },
+                                        aborted,
+                                    ),
+                            }
+                          : {}),
+                  }
+                : undefined;
+            const changes: SessionChangeService | undefined = offered.changes
+                ? {
+                      subscribe(listener) {
+                          if (disposed) return () => undefined;
+                          changeListeners.add(listener);
+                          if (state?.changes) listener(state.changes);
+                          return () => {
+                              changeListeners.delete(listener);
+                          };
+                      },
+                      ...(offered.changes.revert
+                          ? { revert: (change) => request('changes.revert', { change }) }
+                          : {}),
+                  }
+                : undefined;
+            const servers: ServerService | undefined = offered.servers
+                ? {
+                      subscribe(listener) {
+                          if (disposed) return () => undefined;
+                          serverListeners.add(listener);
+                          if (state?.servers) listener(state.servers);
+                          return () => {
+                              serverListeners.delete(listener);
+                          };
+                      },
+                      ...(offered.servers.refresh
+                          ? {
+                                refresh: (serverId: ServerId) =>
+                                    request('servers.refresh', { serverId }).then(() => undefined),
+                            }
+                          : {}),
+                      ...(offered.servers.setEnabledTools
+                          ? {
+                                setEnabledTools: (enabled) =>
+                                    request('servers.setEnabledTools', { enabled }).then(
+                                        () => undefined,
+                                    ),
+                            }
+                          : {}),
+                      ...(offered.servers.readResource
+                          ? {
+                                readResource: (uri: string, serverId?: ServerId) =>
+                                    request('servers.readResource', { uri, serverId }),
+                            }
+                          : {}),
+                  }
+                : undefined;
+            return {
+                ...(mentions ? { mentions } : {}),
+                ...(commands ? { commands } : {}),
+                ...(offered.attachments
+                    ? { attachments: { pick: () => request('attachments.pick', {}) } }
+                    : {}),
+                ...(changes ? { changes } : {}),
+                ...(servers ? { servers } : {}),
+            };
         };
 
         const create = (initial: AgentRelayState): RelayedAgentConnection => ({
@@ -512,6 +848,7 @@ export function connectToAgent(
                 const portable = await Promise.all(attachments.map(toPortableAttachment));
                 await request('prompt', { prompt, attachments: portable });
             },
+            services: proxies(initial.services),
             cancel: () => fire('cancel', {}),
             setMode: (modeId) => fire('setMode', { modeId }),
             answerApproval: (id, decision) => fire('answerApproval', { id, decision }),
@@ -533,6 +870,20 @@ export function connectToAgent(
                     }
                     // A host serving afresh: everything may have changed.
                     for (const event of stateEvents(message.state)) emit(event);
+                    if (message.state.changes) tellChanges(message.state.changes);
+                    if (message.state.servers) tellServers(message.state.servers);
+                    return;
+                }
+
+                case 'service': {
+                    if (!state) return;
+                    if (message.service === 'changes') {
+                        state = { ...state, changes: message.changes };
+                        tellChanges(message.changes);
+                    } else if (message.service === 'servers') {
+                        state = { ...state, servers: message.servers };
+                        tellServers(message.servers);
+                    }
                     return;
                 }
 
@@ -555,7 +906,7 @@ export function connectToAgent(
                     const pending = waiting.get(message.id);
                     if (!pending) return;
                     waiting.delete(message.id);
-                    if (message.ok) pending.resolve();
+                    if (message.ok) pending.resolve(message.result);
                     else pending.reject(new Error(message.error));
                     return;
                 }

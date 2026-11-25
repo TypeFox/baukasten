@@ -7,16 +7,31 @@ import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
 import { Select } from '../components/Select';
 import { Code, Paragraph, Text } from '../components/Typography';
+import { withAppApprovals } from './appApprovals';
 import { Approval } from './components/Approval';
+import { DiffReview, SessionChanges } from './components/DiffView';
 import { InputRequired } from './components/InputRequired';
 import { Composer, PromptEditor } from './components/PromptEditor';
 import { Transcript } from './components/Transcript';
 import { UsageMeter } from './components/UsageMeter';
 import { defaultRenderers } from './components/defaultRenderers';
 import type { AgentStatus } from './connection';
+import { promptCommand } from './prompt';
 import type { UsageReadout } from './servers';
-import { isMessageEntry, type PromptValue } from './types';
-import { createMockConnection, DEMO_SCRIPT, type MockConnectionOptions } from './testing';
+import { createSessionChanges, type AgentServices } from './services';
+import {
+    isMessageEntry,
+    serverId,
+    type ApprovalRequest,
+    type CommandSource,
+    type PromptValue,
+} from './types';
+import {
+    createMockConnection,
+    DEMO_SCRIPT,
+    type MockConnectionOptions,
+    type MockStep,
+} from './testing';
 import { commandTrigger } from './triggers';
 import { mergeRenderers } from './renderers';
 import { useAgentSession } from './useAgentSession';
@@ -52,6 +67,92 @@ const COMMANDS = [
     { name: 'explain', label: 'Explain', description: 'Explain the selection' },
 ];
 
+// ─── The application around the agent ───────────────────────────────────────
+
+/** The application's own commands carry its id, which is how a sender tells them apart. */
+const APP = serverId('app');
+
+const TEMPLATES = [
+    { name: 'greet', label: 'Greet', description: 'Write a greeting module', argument: 'language' },
+    {
+        name: 'explain-file',
+        label: 'Explain file',
+        description: 'Explain a file',
+        argument: 'path',
+    },
+];
+
+const VALUES: Record<string, readonly string[]> = {
+    language: ['English', 'French', 'German', 'Japanese'],
+    path: ['src/greeting.ts', 'src/index.ts', 'package.json'],
+};
+
+/**
+ * The application's prompt templates, as a `/` source beside the agent's
+ * commands — with completion for their arguments, which the agent's lack.
+ */
+const templates: CommandSource = {
+    async search({ query }) {
+        return {
+            items: TEMPLATES.filter(({ name }) => name.includes(query.toLowerCase())).map(
+                ({ argument, ...template }) => ({
+                    ...template,
+                    serverId: APP,
+                    group: 'Templates',
+                    arguments: [{ name: argument, required: true }],
+                }),
+            ),
+        };
+    },
+    async completeArgument(_command, argument, partial) {
+        return (VALUES[argument] ?? []).filter((value) =>
+            value.toLowerCase().startsWith(partial.toLowerCase()),
+        );
+    },
+};
+
+/**
+ * What the agent does with one of the application's templates. A real
+ * sender expands the template into text first (an ACP connection's
+ * `prompt.expandCommand`); this agent only shows that it arrived whole.
+ */
+function templateReply(prompt: PromptValue): readonly MockStep[] | undefined {
+    const command = promptCommand(prompt);
+    if (command?.serverId !== APP) return undefined;
+    const [value] = Object.values(command.arguments);
+    return [
+        { kind: 'thought', text: `Expanding the ${command.label} template.`, duration: 500 },
+        {
+            kind: 'tool',
+            title: 'Write src/greeting.ts',
+            toolKind: 'edit',
+            target: 'src/greeting.ts',
+            duration: 700,
+        },
+        {
+            kind: 'message',
+            text: `Wrote src/greeting.ts${value ? ` for ${value}` : ''}. The editor holds the write until you review it.`,
+        },
+    ];
+}
+
+const GREETING_BEFORE = `export function greet(name: string) {\n    return 'Hi ' + name;\n}\n`;
+const GREETING_AFTER = `export function greet(name: string): string {\n    return \`Hello, \${name}!\`;\n}\n`;
+
+/** The write the application holds for review, as an approval the transcript can show. */
+function reviewRequest(turn: number): ApprovalRequest {
+    return {
+        id: `review-${turn}`,
+        title: 'Review the edit to greeting.ts',
+        description: 'Nothing is written until you accept.',
+        change: { path: 'src/greeting.ts', original: GREETING_BEFORE, modified: GREETING_AFTER },
+        options: [
+            { id: 'accept', label: 'Accept', outcome: 'allow', scope: 'once', shortcut: 'accept' },
+            { id: 'reject', label: 'Reject', outcome: 'deny', scope: 'once', shortcut: 'reject' },
+        ],
+    };
+}
+
 /** Each turn fills a little more of the window. */
 const usageAfter = (turns: number): UsageReadout => ({
     used: 18_000 + turns * 31_000,
@@ -73,6 +174,11 @@ interface ChatSessionProps {
     refuseSends: boolean;
     /** The agent offers modes. */
     withModes: boolean;
+    /**
+     * The application plugs in its own `/` templates, holds the agent's
+     * writes for review, and lists what the session changed.
+     */
+    withAppServices: boolean;
     /** Height of the frame, in pixels. */
     height?: number;
 }
@@ -90,13 +196,15 @@ function ChatSession({
     failFirstStart,
     refuseSends,
     withModes,
+    withAppServices,
     height = 640,
 }: ChatSessionProps) {
-    const [connection] = useState(() =>
+    // The agent, with the application's approvals composed onto it.
+    const [mock] = useState(() =>
         createMockConnection({
             agent,
             speed,
-            reply: DEMO_SCRIPT,
+            reply: (prompt) => (withAppServices && templateReply(prompt)) || DEMO_SCRIPT,
             status: startStopped || failFirstStart ? 'stopped' : 'ready',
             modes: withModes ? MODES : undefined,
             commands: COMMANDS,
@@ -112,9 +220,30 @@ function ChatSession({
             refuse: refuseSends ? () => 'The agent is offline. Try again shortly.' : undefined,
         } satisfies MockConnectionOptions),
     );
-    useEffect(() => connection.setSpeed(speed), [connection, speed]);
+    useEffect(() => mock.setSpeed(speed), [mock, speed]);
+    const [connection] = useState(() => withAppApprovals(mock));
+    useEffect(() => () => connection.dispose(), [connection]);
 
-    const session = useAgentSession(connection);
+    // What the application knows the session changed, and how it puts a file back.
+    const [changes] = useState(() => createSessionChanges({ revert: () => true }));
+    const services = useMemo<AgentServices | undefined>(
+        () => (withAppServices ? { commands: templates, changes } : undefined),
+        [withAppServices, changes],
+    );
+
+    // After a template's turn, the application holds the agent's write for
+    // review — in the transcript, beside the agent's own approvals.
+    const reviews = useRef(0);
+    const lastPrompt = useRef<PromptValue>([]);
+    const onTurnEnd = (reason: string) => {
+        if (reason !== 'done' || !templateReply(lastPrompt.current)) return;
+        const request = reviewRequest(++reviews.current);
+        void connection.requestApproval(request).then((decision) => {
+            if (decision?.outcome === 'allow' && request.change) changes.add(request.change);
+        });
+    };
+
+    const session = useAgentSession(connection, { services, onTurnEnd });
     const [draft, setDraft] = useState<PromptValue>([]);
 
     const triggers = useMemo(
@@ -125,6 +254,7 @@ function ChatSession({
     const submit = (value: PromptValue) => {
         if (!session.canSend) return;
         setDraft([]);
+        lastPrompt.current = value;
         void session.send(value);
     };
 
@@ -151,12 +281,21 @@ function ChatSession({
                     ),
                 }),
                 {
-                    approval: ({ entry }) => (
-                        <Approval
-                            entry={entry}
-                            onDecide={(decision) => answerApproval(entry.request.id, decision)}
-                        />
-                    ),
+                    // An edit, as the change itself: what is allowed is what is seen.
+                    approval: ({ entry }) =>
+                        entry.request.change ? (
+                            <DiffReview
+                                entry={entry}
+                                clientName="the editor"
+                                {...entry.request.change}
+                                onDecide={(decision) => answerApproval(entry.request.id, decision)}
+                            />
+                        ) : (
+                            <Approval
+                                entry={entry}
+                                onDecide={(decision) => answerApproval(entry.request.id, decision)}
+                            />
+                        ),
                     'input-required': ({ entry }) =>
                         entry.responses ? (
                             <Text size="sm" color="muted">
@@ -238,7 +377,9 @@ function ChatSession({
                         <Text color="muted">
                             {status.state === 'stopped'
                                 ? `Start ${agent} to begin.`
-                                : 'Ask the agent something. Type / for its commands.'}
+                                : withAppServices
+                                  ? 'Ask the agent something. Type / for its commands and the editor’s templates — try /greet.'
+                                  : 'Ask the agent something. Type / for its commands.'}
                         </Text>
                     }
                 />
@@ -252,6 +393,19 @@ function ChatSession({
                 >
                     {note}
                 </Text>
+            )}
+
+            {session.changes.length > 0 && (
+                <SessionChanges
+                    changes={session.changes}
+                    acceptLabel="Keep"
+                    rejectLabel="Revert"
+                    onDecide={(path, decision) => void session.decideChange(path, decision)}
+                    style={{
+                        borderTop: 'var(--bk-border-width-1) solid var(--bk-color-border)',
+                        padding: 'var(--bk-padding-sm)',
+                    }}
+                />
             )}
 
             <Composer
@@ -293,14 +447,32 @@ function ChatSession({
 
 /** A fresh connection whenever the setup changes, so each story starts clean. */
 function Demo(props: ChatSessionProps) {
-    const { agent, startStopped, failFirstStart, refuseSends, withModes } = props;
-    const setup = JSON.stringify([agent, startStopped, failFirstStart, refuseSends, withModes]);
+    const { agent, startStopped, failFirstStart, refuseSends, withModes, withAppServices } = props;
+    const setup = JSON.stringify([
+        agent,
+        startStopped,
+        failFirstStart,
+        refuseSends,
+        withModes,
+        withAppServices,
+    ]);
     return <ChatSession key={setup} {...props} />;
 }
 
 // ─── Stories ────────────────────────────────────────────────────────────────
 
-const SOURCE = `const session = useAgentSession(connection);
+const SOURCE = `// The application's approvals ride the connection; its other features are services.
+const connection = withAppApprovals(agentConnection);
+const changes = createSessionChanges({ revert: (change) => editor.revert(change) });
+const session = useAgentSession(connection, { services: { commands: templates, changes } });
+
+// Where the agent's write arrives, the application holds it for review:
+const decision = await connection.requestApproval({
+    id: 'review-1',
+    title: 'Review the edit to greeting.ts',
+    change: { path, original, modified },
+    options: [ACCEPT, REJECT],
+});
 
 const renderers = mergeRenderers(
     defaultRenderers({
@@ -313,16 +485,24 @@ const renderers = mergeRenderers(
         ),
     }),
     {
-        approval: ({ entry }) => (
-            <Approval
-                entry={entry}
-                onDecide={(decision) => session.answerApproval(entry.request.id, decision)}
-            />
-        ),
+        approval: ({ entry }) =>
+            entry.request.change ? (
+                <DiffReview
+                    entry={entry}
+                    {...entry.request.change}
+                    onDecide={(decision) => session.answerApproval(entry.request.id, decision)}
+                />
+            ) : (
+                <Approval
+                    entry={entry}
+                    onDecide={(decision) => session.answerApproval(entry.request.id, decision)}
+                />
+            ),
     },
 );
 
 <Transcript entries={session.entries} renderers={renderers} />
+<SessionChanges changes={session.changes} onDecide={session.decideChange} />
 <Composer
     value={draft}
     running={session.working}
@@ -383,6 +563,12 @@ const meta = {
             description: 'The agent offers modes, shown as a picker in the composer',
             table: { defaultValue: { summary: 'true' } },
         },
+        withAppServices: {
+            control: 'boolean',
+            description:
+                'The application plugs in its own `/` templates (services.commands), holds the agent’s writes for review in the transcript (withAppApprovals), and lists the session’s changes (services.changes)',
+            table: { defaultValue: { summary: 'true' } },
+        },
         height: {
             control: 'number',
             description: 'Height of the frame, in pixels',
@@ -396,6 +582,7 @@ const meta = {
         failFirstStart: false,
         refuseSends: false,
         withModes: true,
+        withAppServices: true,
         height: 640,
     },
 } satisfies Meta<typeof Demo>;
@@ -451,6 +638,20 @@ export const FailedSend: Story = {
         docs: {
             description: {
                 story: 'The message appears at once, pending, and is marked failed with the connection’s own explanation when the send is refused. No turn starts, so the composer stays a send button. Retry puts the message — pinned tokens and all — back in the composer.',
+            },
+        },
+    },
+};
+
+/**
+ * The application's own features, plugged into the session.
+ */
+export const ApplicationServices: Story = {
+    args: { speed: 2, height: 720 },
+    parameters: {
+        docs: {
+            description: {
+                story: 'Type `/` and the agent’s commands are followed by the application’s templates, which complete their arguments — pick `/greet`, choose a language, send. The template reaches the agent’s sender whole, with the application’s `serverId`, which is how it knows to expand it. When the turn ends, the application holds the agent’s write for review: an approval it raised with `withAppApprovals`, shown as the diff beside the agent’s own approvals and answered to the application, never to the agent. Accept it and the file joins the session’s changes below, from `services.changes`; Revert puts it back through the application’s `revert`.',
             },
         },
     },

@@ -528,6 +528,15 @@ export interface ApprovalRequest {
     readonly toolName?: string;
     /** Shown so the user can see what they are approving before it runs. */
     readonly tool?: ToolInvocation;
+    /**
+     * The edit being approved, when the request is for one: a renderer shows
+     * it as the change itself (`DiffReview`) rather than as a tool call.
+     *
+     * Carried on the request rather than kept beside it, so that a request
+     * that crossed a process boundary — or was raised by the application
+     * rather than the agent — arrives with everything its card needs.
+     */
+    readonly change?: FileChange;
     readonly options: readonly ApprovalOption[];
     readonly severity?: ApprovalSeverity;
 }
@@ -554,6 +563,27 @@ export interface ApprovalDecision {
      * library never sends it anywhere; telling the agent is the caller's job.
      */
     readonly reason?: string;
+}
+
+// ─── File changes ───────────────────────────────────────────────────────────
+
+/**
+ * One file's change: what it held, and what it holds after.
+ *
+ * `original` and `modified` rather than a pre-computed diff, because the stat
+ * and the rendered hunks have to agree and computing them from one source is
+ * the only way to guarantee that.
+ */
+export interface FileChange {
+    readonly path: string;
+    readonly original: string;
+    readonly modified: string;
+}
+
+/** One file the session touched, and what the user decided about it. */
+export interface SessionChange extends FileChange {
+    /** Unresolved until the user says otherwise. */
+    readonly decision?: ApprovalDecision;
 }
 
 // ─── Input requests ─────────────────────────────────────────────────────────
