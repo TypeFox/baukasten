@@ -46,9 +46,34 @@ describe('createSessionChanges', () => {
         store.addReported({ path: 'mine', original: 'later', modified: 'claim' });
 
         expect(store.changes).toEqual([
-            // The reported original is the earlier account of the same file.
-            { path: 'mine', original: 'agent says', modified: 'written' },
+            // The report does not end where the write began, so it is not
+            // the same file's history: the application's original stands.
+            { path: 'mine', original: 'exact', modified: 'written' },
             { path: 'theirs', original: '', modified: 'new file' },
+        ]);
+    });
+
+    it('takes an agent’s report as the earlier account only when the write continues it', () => {
+        const store = createSessionChanges();
+        // The agent wrote the whole file itself, then the application wrote on top.
+        store.addReported({ path: 'whole', original: 'v1', modified: 'v2' });
+        store.add({ path: 'whole', original: 'v2', modified: 'v3' });
+        // The agent's diff showed a snippet; the application wrote the file.
+        store.addReported({ path: 'snippet', original: 'tempo 128', modified: 'tempo 124' });
+        store.add({
+            path: 'snippet',
+            original: 'tempo 128\nswing .1\n',
+            modified: 'tempo 124\nswing .1\n',
+        });
+
+        expect(store.changes).toEqual([
+            { path: 'whole', original: 'v1', modified: 'v3' },
+            // A revert must restore the file, not the snippet.
+            {
+                path: 'snippet',
+                original: 'tempo 128\nswing .1\n',
+                modified: 'tempo 124\nswing .1\n',
+            },
         ]);
     });
 

@@ -165,10 +165,19 @@ export function createSessionChanges(
             };
         },
         add(change) {
-            // What the agent reported is the earlier account of the same file.
+            // What the agent reported is the earlier account of the same file
+            // only when it ends where this write begins. An agent's diff may
+            // be a snippet of the file rather than the whole of it, and taking
+            // a snippet's `original` as the file's would make a revert write
+            // the snippet over the file.
+            const earlier = reported.get(change.path);
             written.set(
                 change.path,
-                merge(written.get(change.path) ?? reported.get(change.path), change),
+                merge(
+                    written.get(change.path) ??
+                        (earlier?.modified === change.original ? earlier : undefined),
+                    change,
+                ),
             );
             update();
         },

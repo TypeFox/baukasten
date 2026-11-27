@@ -29,11 +29,11 @@ scope main <- out
 | Path              | What                                                                                                                                                                                                               |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/language/`   | The Langium 4 grammar (`signalium.langium`), the language's facts (`model.ts`: settings, ranges, what is modulatable), validation with stable diagnostic codes, completion, and the language server.               |
-| `src/extension/`  | The extension: starts the language client, opens the patch view and the agent chat. `agent/acp-client.ts` is the whole ACP client.                                                                                 |
+| `src/extension/`  | The extension: starts the language client, opens the patch view and the agent chat. `agent/acp-client.ts` runs the agent and holds its stdio; `chat-panel.ts` serves the session to the chat.                      |
 | `src/audio/`      | The compiler: `describe()` turns a patch into a plain description of its Tone.js graph, `realize()` builds it with Tone, and `AudioEngine` plays it and swaps in an edited patch at the next bar without stopping. |
 | `src/patch-view/` | The patch view webview: the patch as a graph (React Flow, laid out by ELK) of patterns, voices, effects, mix and out, with note, audio and modulation cables, drawn with Baukasten components and tokens.          |
-| `src/chat-view/`  | The agent chat webview, built on `baukasten-ui/agent`.                                                                                                                                                             |
-| `src/protocol/`   | The messages between the extension and its webviews.                                                                                                                                                               |
+| `src/chat-view/`  | The agent chat webview, built on `baukasten-ui/agent`: `useAgentSession` over the session the extension serves.                                                                                                    |
+| `src/protocol/`   | The messages between the extension and its webviews. The chat's session crosses as `baukasten-ui/agent`'s relay; `agent.ts` holds only what is Signalium's own.                                                    |
 | `src/cli/`        | `signalium-cli check <file>` prints every diagnostic with its code; `ast <file>` prints the parsed patch as JSON.                                                                                                  |
 | `samples/`        | Example patches.                                                                                                                                                                                                   |
 | `src/tools/`      | Signalium's MCP server: the tools, resources and prompts, served over loopback HTTP or MCP-over-ACP.                                                                                                               |
@@ -75,7 +75,24 @@ before they reach the disk, and playback asks once per session.
 
 - [docs/demo.md](docs/demo.md): the demo in five moments.
 
-`src/extension/agent/acp-client.ts` is the whole ACP client in one module,
-independent of VS Code: copy it to add an agent to another extension. Its tests
-(`test/agent/`) run it against a scripted fake agent that crashes, needs
-sign-in, or waits to be cancelled.
+How the chat is put together:
+
+- `src/extension/agent/acp-client.ts` runs the agent and speaks ACP over its
+  stdio: `initialize`, `session/new`, sign-in, file reads and writes, and the
+  Signalium tools. Everything between the wire and the screen is
+  `createAcpConnection` from `baukasten-ui/agent/acp`, which the client sends
+  through and hands what the agent says. Independent of VS Code: copy it to add
+  an agent to another extension. Its tests (`test/agent/`) run it, wired to the
+  connection, against a scripted fake agent that crashes, needs sign-in, or
+  waits to be cancelled.
+- `src/extension/chat-panel.ts` composes Signalium's own approvals onto that
+  connection with `withAppApprovals` — reviewing every write as a diff,
+  refusing edits that would not validate, asking before playback — and serves
+  it to the chat with `serveAgentConnection`, together with Signalium's
+  services (`chat-services.ts`, `attachment-picker.ts`): `@` mentions from the
+  Langium index, Signalium's prompts under `/`, VS Code's file picker, the
+  session's changes, and the MCP server for the developer panel.
+- `src/chat-view/App.tsx` connects with `connectToAgent` and drives the session
+  with `useAgentSession`. The relay rides on one vscode-messenger notification;
+  Signalium's own messages (the agent picker, how the tools are served, the raw
+  ACP traffic) are the few left in `src/protocol/agent.ts`.

@@ -2,15 +2,20 @@
  * An ACP client: runs a coding agent as a child process and talks the Agent
  * Client Protocol to it over stdio.
  *
- * This is the whole of the ACP wiring, kept in one module on purpose: it is
- * the recipe. It knows nothing about VS Code or the view; the host passes in
- * how to show things and how to read and write files.
+ * This is the transport half of the ACP wiring, kept in one module on purpose:
+ * it is the recipe. What happens between the wire and the screen — mapping
+ * updates, parking permission requests and forms until the user answers,
+ * cancelling, wording why a turn stopped — is `createAcpConnection`'s, from
+ * `baukasten-ui/agent/acp`; this gives it a port to send through and hands it
+ * what the agent sends. It knows nothing about VS Code or the view; the host
+ * passes in where the session goes and how to read and write files.
  *
- *   start   spawn → initialize → session/new
- *   prompt  session/prompt, streaming session/update to the host
- *   ask     session/request_permission → host → answerPermission
- *   form    elicitation/create → host → answerElicitation
- *   cancel  answer every open request as cancelled, then session/cancel
+ *   start   spawn → initialize → session/new, reported to the host as status
+ *   port    session/prompt, session/cancel and session/set_mode, for the
+ *           connection to call
+ *   inbound session/update, session/request_permission and elicitation/create
+ *           go to the host's `session` handlers: the connection's own
+ *   files   fs/read_text_file and fs/write_text_file, through the host
  *   tools   the Signalium MCP server, declared in session/new: over this
  *           connection (mcp/message) if the agent takes it, else over HTTP
  */
@@ -24,18 +29,14 @@ import {
     ndJsonStream,
     type AuthMethod,
     type Client,
-    type ContentBlock,
-    type CreateElicitationRequest,
-    type CreateElicitationResponse,
     type McpServer,
-    type RequestPermissionRequest,
-    type RequestPermissionResponse,
-    type SessionModeState,
-    type SessionNotification,
-    type StopReason,
+    type NewSessionResponse,
+    type PromptCapabilities,
     type Stream,
 } from '@agentclientprotocol/sdk';
-import type { AgentState, FailureReason, ToolsTransport } from '../../protocol/agent.js';
+import type { AgentFailureReason, AgentStatus } from 'baukasten-ui/agent';
+import type { AcpConnection, AcpPort } from 'baukasten-ui/agent/acp';
+import type { ToolsTransport } from '../../protocol/agent.js';
 import { AcpMcpBinding } from '../../tools/acp-binding.js';
 import { serveHttp, type ConnectedClient, type HttpEndpoint } from '../../tools/http.js';
 import type { SignaliumTools } from '../../tools/signalium-tools.js';
@@ -51,13 +52,26 @@ export interface AgentCommand {
 
 /** What the client needs from wherever it runs. */
 export interface AcpHost {
-    onState(state: AgentState): void;
-    /** Every `session/update`, as the agent sent it. */
-    onUpdate(update: SessionNotification): void;
-    /** Ask the user; their answer comes back through {@link AcpAgent.answerPermission}. */
-    onPermission(requestId: string, request: RequestPermissionRequest): void;
-    /** Ask the user for input; the answer comes back through {@link AcpAgent.answerElicitation}. */
-    onElicitation(requestId: string, request: CreateElicitationRequest): void;
+    /**
+     * Where the agent is: starting, ready once its session is open, failed
+     * with a reason. A turn's `working` is the connection's to report, not
+     * this client's.
+     */
+    onStatus(status: AgentStatus): void;
+    /**
+     * Where what the agent says about the session goes: usually the
+     * connection's own inbound methods, which answer a permission request or
+     * a form once the user has.
+     */
+    readonly session: Pick<
+        AcpConnection,
+        'sessionUpdate' | 'requestPermission' | 'createElicitation'
+    >;
+    /**
+     * session/new answered, with what the agent said in initialize it takes
+     * in a prompt: the connection's `sessionOpened`.
+     */
+    onSession(session: NewSessionResponse, capabilities: PromptCapabilities): void;
     /** The file's current text, unsaved edits included. */
     readTextFile(file: string): Promise<string>;
     /** Called only for absolute paths inside the workspace. */
@@ -66,8 +80,6 @@ export interface AcpHost {
     onTools?(transport: ToolsTransport): void;
     /** Every JSON-RPC message on the connection, as it goes by. */
     onTraffic?(direction: 'outgoing' | 'incoming', message: unknown): void;
-    /** The session is open; these are its modes, if the agent has any. */
-    onSession?(modes: SessionModeState | undefined): void;
 }
 
 /** Long enough for `npx` to download an adapter on first use. */
@@ -82,22 +94,13 @@ const EXIT_GRACE_MS = 500;
 const AUTH_REQUIRED = -32000;
 
 export class AcpAgent {
-    private readonly permissions = new Map<string, (response: RequestPermissionResponse) => void>();
-    private readonly elicitations = new Map<
-        string,
-        (response: CreateElicitationResponse) => void
-    >();
-    private nextRequestId = 1;
     private stderr = '';
-    private sessionId: string | undefined;
     private connection: ClientSideConnection | undefined;
     private disposed = false;
     private failed = false;
     /** Whichever serves the tools to this agent, if any. */
     private binding: AcpMcpBinding | undefined;
     private endpoint: HttpEndpoint | undefined;
-    /** Whether the agent takes embedded resources in a prompt. */
-    private embeddedContext = false;
     /** Rejects when the process exits or can't start, so nothing awaits a dead agent. */
     private readonly exited: Promise<never>;
 
@@ -132,9 +135,10 @@ export class AcpAgent {
                 ),
             );
         });
-        // Every await below races this; an exit nobody awaits is reported here.
+        // Every await below races this; an exit nobody awaits is reported
+        // here. Reporting it failed is what answers the agent's open requests
+        // as cancelled and ends a turn it was in the middle of.
         this.exited.catch((error: AgentError) => {
-            this.answerAllPermissions();
             if (!this.disposed) this.fail(error);
         });
     }
@@ -142,7 +146,7 @@ export class AcpAgent {
     /**
      * Spawns the agent, introduces the client and opens a session in `cwd`.
      * Resolves once the agent is ready for a prompt; a failure is reported
-     * through the host's `onState` as well as thrown.
+     * through the host's `onStatus` as well as thrown.
      */
     static async start(
         command: AgentCommand,
@@ -150,7 +154,7 @@ export class AcpAgent {
         host: AcpHost,
         tools?: SignaliumTools,
     ): Promise<AcpAgent> {
-        host.onState({ state: 'starting', agent: command.label });
+        host.onStatus({ state: 'starting', agent: command.label });
         const child = spawn(command.command, [...command.args], {
             cwd,
             env: { ...process.env, ...command.env },
@@ -164,7 +168,7 @@ export class AcpAgent {
             agent.dispose();
             throw error;
         }
-        host.onState({ state: 'ready', agent: command.label });
+        host.onStatus({ state: 'ready', agent: command.label });
         return agent;
     }
 
@@ -198,11 +202,13 @@ export class AcpAgent {
         const mcpServers = tools
             ? [await this.serveTools(tools, init.agentCapabilities?.mcpCapabilities?.acp === true)]
             : [];
-        this.embeddedContext = init.agentCapabilities?.promptCapabilities?.embeddedContext === true;
         try {
             const session = await connection.newSession({ cwd: this.cwd, mcpServers });
-            this.sessionId = session.sessionId;
-            this.host.onSession?.(session.modes ?? undefined);
+            // What the prompt may hold — embedded resources, images — is the
+            // connection's to keep to, so it is told what initialize said. An
+            // agent that said nothing takes only what every agent must: text
+            // and links. Passing nothing would tell it not to check at all.
+            this.host.onSession(session, init.agentCapabilities?.promptCapabilities ?? {});
         } catch (error) {
             if (isRequestError(error, AUTH_REQUIRED)) {
                 throw new AgentError(
@@ -244,22 +250,11 @@ export class AcpAgent {
 
     /** The client side of the protocol: what the agent may ask of us. */
     private client(): Client {
+        const { session } = this.host;
         return {
-            sessionUpdate: async (params) => this.host.onUpdate(params),
-
-            requestPermission: (params) =>
-                new Promise<RequestPermissionResponse>((resolve) => {
-                    const requestId = `p${this.nextRequestId++}`;
-                    this.permissions.set(requestId, resolve);
-                    this.host.onPermission(requestId, params);
-                }),
-
-            createElicitation: (params) =>
-                new Promise<CreateElicitationResponse>((resolve) => {
-                    const requestId = `e${this.nextRequestId++}`;
-                    this.elicitations.set(requestId, resolve);
-                    this.host.onElicitation(requestId, params);
-                }),
+            sessionUpdate: (params) => session.sessionUpdate(params),
+            requestPermission: (params) => session.requestPermission(params),
+            createElicitation: (params) => session.createElicitation(params),
 
             readTextFile: async ({ path: file, line, limit }) => {
                 const content = await this.host.readTextFile(file);
@@ -299,100 +294,54 @@ export class AcpAgent {
     }
 
     /**
-     * Runs one turn. Resolves with why it ended; rejects if the agent dies.
-     * Embedded resources go as text to an agent that can't take them.
+     * The agent, as `createAcpConnection` sends to it. Each call races the
+     * process, so a dead agent rejects with why it died rather than with
+     * "connection closed".
      */
-    async prompt(prompt: readonly ContentBlock[]): Promise<StopReason> {
-        const { connection, sessionId } = this.requireSession();
-        this.host.onState({ state: 'working', agent: this.command.label });
-        try {
-            const { stopReason } = await this.race(
-                connection.prompt({
-                    sessionId,
-                    prompt: this.embeddedContext ? [...prompt] : prompt.map(withoutEmbedding),
-                }),
-            );
-            return stopReason;
-        } catch (error) {
-            // Some agents only ask for a sign-in when the first prompt arrives.
-            if (isRequestError(error, AUTH_REQUIRED)) {
-                const signIn = new AgentError(
-                    `${this.command.label} needs you to sign in first.`,
-                    undefined,
-                    'sign-in',
-                );
-                this.fail(signIn);
-                throw signIn;
+    readonly port: AcpPort = {
+        prompt: async (params) => {
+            const { connection } = this.requireSession();
+            try {
+                return await this.race(connection.prompt(params));
+            } catch (error) {
+                // Some agents only ask for a sign-in when the first prompt arrives.
+                if (isRequestError(error, AUTH_REQUIRED)) {
+                    const signIn = new AgentError(
+                        `${this.command.label} needs you to sign in first.`,
+                        undefined,
+                        'sign-in',
+                    );
+                    this.fail(signIn);
+                    throw signIn;
+                }
+                throw error;
             }
-            throw error;
-        } finally {
-            if (!this.disposed && !this.failed && this.child.exitCode === null) {
-                this.host.onState({ state: 'ready', agent: this.command.label });
-            }
-        }
-    }
-
-    /**
-     * Stops the turn. The protocol requires every open permission request to
-     * be answered, so they are answered as cancelled first; the pending
-     * `prompt` then resolves with `cancelled`.
-     */
-    async cancel(): Promise<void> {
-        this.answerAllPermissions();
-        const { connection, sessionId } = this.requireSession();
-        await connection.cancel({ sessionId });
-    }
+        },
+        cancel: (params) => this.requireSession().connection.cancel(params),
+        setSessionMode: (params) =>
+            this.race(this.requireSession().connection.setSessionMode(params)),
+    };
 
     /** How the tools reach this agent, and who is connected to the HTTP endpoint. */
     toolsStatus(): { readonly overAcp: boolean; readonly clients: readonly ConnectedClient[] } {
         return { overAcp: this.binding !== undefined, clients: this.endpoint?.clients() ?? [] };
     }
 
-    /** The user's answer to a form. Only the first answer counts. */
-    answerElicitation(requestId: string, response: CreateElicitationResponse): void {
-        const resolve = this.elicitations.get(requestId);
-        if (!resolve) return;
-        this.elicitations.delete(requestId);
-        resolve(response);
-    }
-
-    /** Switches the session's mode; the agent confirms with a `current_mode_update`. */
-    async setMode(modeId: string): Promise<void> {
-        const { connection, sessionId } = this.requireSession();
-        await this.race(connection.setSessionMode({ sessionId, modeId }));
-    }
-
-    /** The user's answer to a permission request. Only the first answer counts. */
-    answerPermission(requestId: string, response: RequestPermissionResponse): void {
-        const resolve = this.permissions.get(requestId);
-        if (!resolve) return;
-        this.permissions.delete(requestId);
-        resolve(response);
-    }
-
+    /**
+     * Stops the agent. Nothing is reported: whoever disposes it says what
+     * happens next — stopped, or another agent starting.
+     */
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
-        this.answerAllPermissions();
         this.binding?.release();
         void this.endpoint?.close();
         this.child.kill();
     }
 
-    /** Answers every open permission request and form as cancelled. */
-    private answerAllPermissions(): void {
-        for (const requestId of [...this.permissions.keys()]) {
-            this.answerPermission(requestId, { outcome: { outcome: 'cancelled' } });
-        }
-        for (const requestId of [...this.elicitations.keys()]) {
-            this.answerElicitation(requestId, { action: 'cancel' });
-        }
-    }
-
     private requireSession() {
-        if (!this.connection || !this.sessionId)
-            throw new AgentError(`${this.command.label} has no session.`);
-        return { connection: this.connection, sessionId: this.sessionId };
+        if (!this.connection) throw new AgentError(`${this.command.label} has no session.`);
+        return { connection: this.connection };
     }
 
     /** Awaits `work`, unless the agent exits or `timeoutMs` passes first. */
@@ -445,7 +394,13 @@ export class AcpAgent {
                       detail: undefined,
                       reason: 'other' as const,
                   };
-        this.host.onState({ state: 'failed', agent: this.command.label, message, detail, reason });
+        this.host.onStatus({
+            state: 'failed',
+            agent: this.command.label,
+            message,
+            reason,
+            ...(detail ? { detail } : {}),
+        });
     }
 }
 
@@ -454,7 +409,7 @@ export class AgentError extends Error {
     constructor(
         message: string,
         readonly detail?: string,
-        readonly reason: FailureReason = 'other',
+        readonly reason: AgentFailureReason = 'other',
     ) {
         super(message);
     }
@@ -486,12 +441,6 @@ function tap(
             }),
         ),
     };
-}
-
-/** An embedded text resource as plain text, for an agent without embeddedContext. */
-function withoutEmbedding(block: ContentBlock): ContentBlock {
-    if (block.type !== 'resource' || !('text' in block.resource)) return block;
-    return { type: 'text', text: `\n${block.resource.uri}:\n${block.resource.text}\n` };
 }
 
 function isRequestError(error: unknown, code: number): boolean {

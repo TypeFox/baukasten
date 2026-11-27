@@ -6,7 +6,10 @@
  * the user allows it, the write that follows needs no second review — but
  * only if it is the change they saw. Anything else is reviewed on its own.
  */
-import type { RequestPermissionRequest } from '@agentclientprotocol/sdk';
+import { isAcpDiff, type AcpRequestPermission } from 'baukasten-ui/agent/acp';
+
+/** What of a permission request is read here: its tool call's diffs and its options. */
+type PermissionRequest = Pick<AcpRequestPermission, 'toolCall' | 'options'>;
 
 /** A change the user saw, as a tool call's diff: a snippet replaced, or a whole file. */
 export interface ReviewedEdit {
@@ -17,16 +20,16 @@ export interface ReviewedEdit {
 }
 
 /** The diffs a permission request shows, if any. */
-export function editsIn(request: RequestPermissionRequest): ReviewedEdit[] {
+export function editsIn(request: PermissionRequest): ReviewedEdit[] {
     return (request.toolCall.content ?? []).flatMap((content) =>
-        content.type === 'diff'
+        isAcpDiff(content)
             ? [{ path: content.path, oldText: content.oldText ?? '', newText: content.newText }]
             : [],
     );
 }
 
 /** Whether a permission option allows (once or always). */
-export function allows(request: RequestPermissionRequest, optionId: string): boolean {
+export function allows(request: PermissionRequest, optionId: string): boolean {
     const kind = request.options.find((option) => option.optionId === optionId)?.kind;
     return kind === 'allow_once' || kind === 'allow_always';
 }

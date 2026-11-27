@@ -62,14 +62,14 @@ There is no `shimmer` in the patch, so the edit would not validate.
   as answered "Reject, by Signalium", with the diagnostic:
   `21:16 [unknown-name] There is no 'shimmer'`.
   Claude's adapter can only tell the model "refused", so when the turn ends
-  the chat sends the diagnostics as the next prompt. Claude looks up the
+  Signalium sends the diagnostics as the next prompt, shown as your message. Claude looks up the
   effects with `list_modules`, picks one (`chorus`), and edits again; that
   edit validates, and comes to you for review.
 - **Codex** checks the edit with the `validate` tool before making it, sees
   the same diagnostic, declares `fx shimmer = chorus(…)`, and asks to write
   the corrected file.
 
-_On screen:_ an `Approval` the client answered itself (`by: 'client'`, with a `reason`), marked as refused on the overview ruler; `ToolCall` results.
+_On screen:_ a `DiffReview` the client answered itself (`by: 'client'`, with a `reason`, reported with `withAppApprovals`), marked as refused on the overview ruler; `ToolCall` results.
 
 ## 4. You stay in control
 
@@ -89,8 +89,8 @@ _On screen:_ an `Approval` the client answered itself (`by: 'client'`, with a `r
 - **Approvals.** "Always" answers are remembered per tool for the session.
   **Stop** answers every open approval and form as cancelled, as ACP requires.
 
-_On screen:_ `Approval`, `DiffReview`, `InputRequired`, `SessionChanges`,
-`createPermissionMemory`.
+_On screen:_ `Approval`, `DiffReview`, `InputRequired`, `SessionChanges`
+(over `createSessionChanges`), `createPermissionMemory`.
 
 ## 5. You hear the result
 

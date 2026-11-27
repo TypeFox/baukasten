@@ -1,9 +1,10 @@
 /**
  * The developer panel: the ACP traffic between the extension and the agent,
  * and the Signalium MCP server the agent was given — its versions and
- * health, which tools it offers, and what its resources hold.
+ * health, which tools it offers, and what its resources hold. The server is
+ * the session's `servers` service, served by the extension.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Paragraph, Select, Text } from 'baukasten-ui/core';
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from 'baukasten-ui/extra';
 import {
@@ -13,69 +14,44 @@ import {
     ToolPicker,
     type ProtocolMessage,
     type ResourceContent,
-    type ServerDescriptor,
+    type ServerService,
+    type ServerSnapshot,
 } from 'baukasten-ui/agent';
-import {
-    ReadResource,
-    ServerInfo,
-    SetEnabledTools,
-    type ReadResourceParams,
-    type ReadResourceResult,
-    type ServerInfoResult,
-    type SetEnabledToolsParams,
-} from '../protocol/agent.js';
-import { EXTENSION, messenger } from './messenger';
-import { SIGNALIUM } from './sources';
 
-function describeServer(info: ServerInfoResult): ServerDescriptor {
-    const overAcp = info.transport?.transport === 'acp';
-    const [client] = info.clients;
-    return {
-        id: SIGNALIUM,
-        name: info.title,
-        version: info.version,
-        description: 'Validate, describe, render and play patches; the language guide and presets.',
-        protocolVersion: overAcp ? info.acpVersions[0] : client?.protocolVersion,
-        supportedProtocolVersions: overAcp ? info.acpVersions : info.httpVersions,
-        capabilities: ['tools', 'resources', 'prompts', 'elicitation'],
-        health: !info.loaded ? 'unreachable' : info.transport ? 'ok' : 'unknown',
-        expectedProtocolVersion: overAcp ? undefined : client?.protocolVersion,
-        statusMessage: !info.loaded
-            ? 'The tools did not load; agents start without them.'
-            : !info.transport
-              ? 'Offered to the agent when it starts.'
-              : overAcp
-                ? 'On the agent’s own connection (MCP-over-ACP).'
-                : `Over HTTP at ${info.transport.url}${client ? `, used by ${client.name} ${client.version}` : ''}.`,
-    };
+export interface DeveloperPanelProps {
+    readonly traffic: readonly ProtocolMessage[];
+    /** The servers as last reported; absent until the extension has said. */
+    readonly servers: ServerSnapshot | undefined;
+    /** What can be done to them: refresh, enable tools, read a resource. */
+    readonly service: ServerService | undefined;
 }
 
-export function DeveloperPanel({ traffic }: { readonly traffic: readonly ProtocolMessage[] }) {
+export function DeveloperPanel({ traffic, servers, service }: DeveloperPanelProps) {
     const [tab, setTab] = useState('traffic');
     const [filter, setFilter] = useState('');
-    const [info, setInfo] = useState<ServerInfoResult>();
     const [resource, setResource] = useState<string>();
     const [contents, setContents] = useState<readonly ResourceContent[]>();
     const [error, setError] = useState<string>();
 
-    const refresh = useCallback(() => {
-        void messenger.sendRequest<void, ServerInfoResult>(ServerInfo, EXTENSION).then(setInfo);
-    }, []);
-    useEffect(refresh, [refresh]);
+    const chosen = servers?.resources?.find((candidate) => candidate.uri === resource);
+    // Read again when another resource is chosen, not whenever the server is re-reported.
+    const readUri = chosen?.uri;
+    const readServer = chosen?.serverId;
 
     useEffect(() => {
-        if (!resource) return;
+        if (!readUri || !service?.readResource) return;
+        let current = true;
         setContents(undefined);
         setError(undefined);
-        messenger
-            .sendRequest<ReadResourceParams, ReadResourceResult>(ReadResource, EXTENSION, {
-                uri: resource,
-            })
-            .then(({ contents: read }) => setContents(read))
-            .catch((reason: unknown) => setError(String(reason)));
-    }, [resource]);
+        Promise.resolve(service.readResource(readUri, readServer))
+            .then((read) => current && setContents(read))
+            .catch((reason: unknown) => current && setError(String(reason)));
+        return () => {
+            current = false;
+        };
+    }, [readUri, readServer, service]);
 
-    const chosen = info?.resources.find((candidate) => candidate.uri === resource);
+    const [server] = servers?.servers ?? [];
 
     return (
         <Tabs value={tab} onChange={setTab} size="sm" className="developer">
@@ -98,26 +74,22 @@ export function DeveloperPanel({ traffic }: { readonly traffic: readonly Protoco
                     />
                 </TabPanel>
                 <TabPanel value="server">
-                    {info ? (
+                    {servers && server ? (
                         <div className="developer-server">
                             <ServerStatus
-                                server={describeServer(info)}
+                                server={server}
                                 showCapabilities
-                                onRefresh={refresh}
+                                onRefresh={
+                                    service?.refresh
+                                        ? () => void service.refresh?.(server.id)
+                                        : undefined
+                                }
                             />
                             <ToolPicker
-                                tools={info.tools.map((tool) => ({ ...tool, serverId: SIGNALIUM }))}
-                                servers={[describeServer(info)]}
-                                enabled={{ [SIGNALIUM]: info.enabled }}
-                                onChange={(enabled) => {
-                                    const names = enabled[SIGNALIUM] ?? [];
-                                    setInfo({ ...info, enabled: names });
-                                    messenger.sendNotification<SetEnabledToolsParams>(
-                                        SetEnabledTools,
-                                        EXTENSION,
-                                        { enabled: names },
-                                    );
-                                }}
+                                tools={servers.tools ?? []}
+                                servers={servers.servers}
+                                enabled={servers.enabled ?? {}}
+                                onChange={(enabled) => void service?.setEnabledTools?.(enabled)}
                                 showCounts
                             />
                             <Paragraph size="sm" className="developer-hint">
@@ -128,9 +100,9 @@ export function DeveloperPanel({ traffic }: { readonly traffic: readonly Protoco
                                 aria-label="Resource"
                                 size="sm"
                                 placeholder="Preview a resource…"
-                                options={info.resources.map((candidate) => ({
+                                options={(servers.resources ?? []).map((candidate) => ({
                                     value: candidate.uri,
-                                    label: candidate.title,
+                                    label: candidate.name ?? candidate.uri,
                                     description: candidate.uri,
                                 }))}
                                 value={resource}
@@ -139,7 +111,7 @@ export function DeveloperPanel({ traffic }: { readonly traffic: readonly Protoco
                             />
                             {chosen && (
                                 <ResourcePreview
-                                    resource={{ ...chosen, serverId: SIGNALIUM }}
+                                    resource={chosen}
                                     contents={contents}
                                     loading={!contents && !error}
                                     error={error}
