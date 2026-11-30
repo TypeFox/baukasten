@@ -27,7 +27,7 @@ import {
     type ApprovalOption,
     type ServerId,
     type TurnStopReason,
-} from 'baukasten-ui/agent';
+} from 'baukasten-ui/agent/session';
 import {
     createAcpConnection,
     isAcpToolCallProgress,
@@ -120,9 +120,9 @@ function withToolName(request: AcpRequestPermission): AcpRequestPermission {
  * The agent chat. It owns the agent's process: opening the panel starts
  * nothing, the first prompt (or Start) does, and closing it stops the agent.
  *
- * The session is `baukasten-ui/agent`'s: {@link AcpAgent} holds the process
- * and its stdio, `createAcpConnection` turns ACP into a session, and the relay
- * serves it to the view. What is left here is Signalium's: which agent runs,
+ * The session is `baukasten-ui/agent/session`'s: {@link AcpAgent} holds the
+ * process and its stdio, `createAcpConnection` turns ACP into a session, and
+ * the relay serves it to the view. What is left here is Signalium's: which agent runs,
  * the edits it reviews and refuses, playback consent, and the workspace.
  */
 export class ChatPanel {

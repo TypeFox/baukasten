@@ -1,9 +1,9 @@
 /**
  * What Signalium plugs into an agent session beside the agent: the `@` and
  * `/` menus, the attachment picker and the MCP server as the developer panel
- * shows it — `baukasten-ui/agent`'s services, answered from the Signalium core.
- * The relay carries them to the chat view, so none of them needs a message of
- * its own. Free of VS Code, so they are tested without it; the attachment
+ * shows it — `baukasten-ui/agent/session`'s services, answered from the
+ * Signalium core. The relay carries them to the chat view, so none of them
+ * needs a message of its own. Free of VS Code, so they are tested without it; the attachment
  * picker, which is all VS Code, is in `attachment-picker.ts`.
  */
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/sdk/types.js';
@@ -18,7 +18,7 @@ import {
     type PromptValue,
     type ServerDescriptor,
     type ServerSnapshot,
-} from 'baukasten-ui/agent';
+} from 'baukasten-ui/agent/session';
 import type { AcpPromptContentBlock } from 'baukasten-ui/agent/acp';
 import { createCommandSource } from 'baukasten-ui/agent/mcp';
 import type { ToolsTransport } from '../protocol/agent.js';

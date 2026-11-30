@@ -68,6 +68,16 @@
                 "default": "./dist/agent.cjs"
             }
         },
+        "./agent/session": {
+            "import": {
+                "types": "./dist/agent-session.d.ts",
+                "default": "./dist/agent-session.mjs"
+            },
+            "require": {
+                "types": "./dist/agent-session.d.cts",
+                "default": "./dist/agent-session.cjs"
+            }
+        },
         "./agent/mcp": {
             "import": {
                 "types": "./dist/agent-mcp.d.ts",
@@ -110,12 +120,13 @@
     "sideEffects": false,
     "scripts": {
         "dev": "vite",
-        "build": "tsc --project tsconfig.build.json && vite build && npm run build:css && npm run build:cjs-types && npm run check:consumer-types",
+        "build": "tsc --project tsconfig.build.json && vite build && npm run build:css && npm run build:cjs-types && npm run check:package-types && npm run check:consumer-types && npm run check:session-entry",
         "prepare:next": "npm --workspaces-update false --no-git-tag-version version \"$(semver $npm_package_version)-next.$(git rev-parse --short HEAD)\"",
         "build:css": "npx tsx scripts/generate-css.ts",
         "build:cjs-types": "npx tsx scripts/emit-cjs-types.ts",
         "check:package-types": "npx tsx scripts/check-package-types.ts",
         "check:consumer-types": "tsc -p tsconfig.consumer.json",
+        "check:session-entry": "npx tsx scripts/check-session-entry.ts",
         "//check:protocol": "Type-level assertions are invisible to vitest, which transpiles rather than typechecks — so the conformance file needs a typecheck of its own or it passes vacuously. Its own config rather than the root one because `tsconfig.json` includes the stories, which have pre-existing errors and so cannot gate anything.",
         "check:protocol": "tsc --noEmit -p tsconfig.conformance.json",
         "preview": "vite preview",

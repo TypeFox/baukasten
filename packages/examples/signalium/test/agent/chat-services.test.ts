@@ -1,4 +1,4 @@
-import type { PromptCommandNode, PromptMentionNode } from 'baukasten-ui/agent';
+import type { PromptCommandNode, PromptMentionNode } from 'baukasten-ui/agent/session';
 import { describe, expect, test } from 'vitest';
 import {
     SIGNALIUM,

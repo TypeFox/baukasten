@@ -277,6 +277,11 @@ Lives in `packages/baukasten/src/agent/`. Nothing in it names a wire protocol;
 the adapters that map one onto its types live in their own subpaths:
 
 - `baukasten-ui/agent` — components, `transcriptReducer`/`useTranscript`, and the shared types
+- `baukasten-ui/agent/session` — the session layer alone, with no React: `AgentConnection`,
+  the relay (`serveAgentConnection`/`connectToAgent`), `withAppApprovals`, the services
+  (`createSessionChanges`, `createServerStore`, …), `toPortableAttachment`, the transcript
+  reducer, prompt and server helpers, `createPermissionMemory` and the shared types. For a
+  Node host beside the agent (an extension host); `baukasten-ui/agent` re-exports all of it
 - `baukasten-ui/agent/mcp` — Model Context Protocol adapter
 - `baukasten-ui/agent/acp` — Agent Client Protocol adapter
 - `baukasten-ui/agent/testing` — `createMockAgent` for stories, tests and demos
@@ -294,6 +299,13 @@ class with `private` members, which are nominal and make one entry's type
 foreign to another's. `npm run build` ends with `check:consumer-types`, which
 compiles `scripts/consumer/agent-interop.ts` against `dist` to catch this.
 
+`src/agent/session.ts` must stay React-free: import nothing from a hook, a
+component or a `.css.ts` file into it or anything it imports. `npm run build`
+runs `check:session-entry` last, which walks the built `agent-session` entry
+(ESM and CJS) through every chunk it loads and fails on an import of React,
+react-dom, any other component-layer dependency, a stylesheet, a component's
+chunk or another entry.
+
 ## Key Technical Details
 
 ### Build System
@@ -305,17 +317,17 @@ compiles `scripts/consumer/agent-interop.ts` against `dist` to catch this.
 
 ### Package Exports
 
-Main package (`baukasten-ui`) provides eight entry points:
+Main package (`baukasten-ui`) provides nine entry points:
 
 - `baukasten-ui` (`.`) — All components and types (re-exports core + extra; **not** DataTable)
 - `baukasten-ui/core` (`./core`) — Fundamental primitives (Button, Input, Icon, Typography, etc.)
 - `baukasten-ui/extra` (`./extra`) — Higher-level compositions (Tabs, Menu, Tree, etc.)
 - `baukasten-ui/data-table` (`./data-table`) — DataTable and its helpers/types
-- `baukasten-ui/agent`, `/agent/mcp`, `/agent/acp`, `/agent/testing` — see [Agent](#agent-baukasten-uiagent)
+- `baukasten-ui/agent`, `/agent/session`, `/agent/mcp`, `/agent/acp`, `/agent/testing` — see [Agent](#agent-baukasten-uiagent)
 
 Each entry ships ESM (`.mjs`) and CommonJS (`.cjs`) with `.d.ts`/`.d.cts`
-declarations. After a build, `npm run check:package-types` fails if any `exports`
-target is missing from `dist`. Adding an entry means adding it to both
+declarations. `npm run build` runs `check:package-types`, which fails if any
+`exports` target is missing from `dist`. Adding an entry means adding it to both
 `vite.config.ts` and `exports`.
 
 Design tokens and style utilities come from `baukasten-ui/core`, which re-exports all of `src/styles`. There is no separate `./styles` subpath — one was declared for a long time but never built, so it never resolved.

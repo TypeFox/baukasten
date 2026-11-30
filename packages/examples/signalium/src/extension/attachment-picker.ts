@@ -5,7 +5,7 @@
  */
 import * as path from 'node:path';
 import { Uri, window, workspace } from 'vscode';
-import type { AttachmentPicker, PickedAttachment } from 'baukasten-ui/agent';
+import type { AttachmentPicker, PickedAttachment } from 'baukasten-ui/agent/session';
 import type { SignaliumTools } from '../tools/signalium-tools.js';
 
 /** Text files only: the prompt carries them as embedded text resources. */

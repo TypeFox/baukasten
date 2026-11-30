@@ -34,7 +34,7 @@ import {
     type PromptCapabilities,
     type Stream,
 } from '@agentclientprotocol/sdk';
-import type { AgentFailureReason, AgentStatus } from 'baukasten-ui/agent';
+import type { AgentFailureReason, AgentStatus } from 'baukasten-ui/agent/session';
 import type { AcpConnection, AcpPort } from 'baukasten-ui/agent/acp';
 import type { ToolsTransport } from '../../protocol/agent.js';
 import { AcpMcpBinding } from '../../tools/acp-binding.js';

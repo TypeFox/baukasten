@@ -10,7 +10,7 @@ import type {
     PromptAttachment,
     PromptValue,
     TurnStopReason,
-} from 'baukasten-ui/agent';
+} from 'baukasten-ui/agent/session';
 import { createAcpConnection } from 'baukasten-ui/agent/acp';
 import { describe, expect, test } from 'vitest';
 import { AcpAgent, type AcpHost, type AgentCommand } from '../../src/extension/agent/acp-client.js';

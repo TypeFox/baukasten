@@ -92,6 +92,9 @@ How the chat is put together:
   services (`chat-services.ts`, `attachment-picker.ts`): `@` mentions from the
   Langium index, Signalium's prompts under `/`, VS Code's file picker, the
   session's changes, and the MCP server for the developer panel.
+- The extension host takes all of that from `baukasten-ui/agent/session`, the
+  session layer without React, so its bundle carries no React or components;
+  only the chat view imports `baukasten-ui/agent`.
 - `src/chat-view/App.tsx` connects with `connectToAgent` and drives the session
   with `useAgentSession`. The relay rides on one vscode-messenger notification;
   Signalium's own messages (the agent picker, how the tools are served, the raw

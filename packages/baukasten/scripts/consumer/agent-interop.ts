@@ -39,6 +39,7 @@ import {
     toTranscriptAction,
 } from 'baukasten-ui/agent/acp';
 import { toRequestState, toToolInvocation } from 'baukasten-ui/agent/mcp';
+import * as session from 'baukasten-ui/agent/session';
 import { createChannelPair, createMockAgent } from 'baukasten-ui/agent/testing';
 
 const state = createTranscriptState();
@@ -132,3 +133,31 @@ export const sealed: RequestState | undefined = toRequestState({
 
 // The testing entry dispatches into the core entry's reducer.
 createMockAgent([], { dispatch: (next: TranscriptAction) => transcriptReducer(state, next) });
+
+// The session entry, the React-free half a host imports, and the core entry
+// are the same layer twice over: each one's values fit the other's types.
+const sessionChanges: session.SessionChangeStore = session.createSessionChanges();
+export const fromSessionChanges: AgentConnection = createAcpConnection({
+    changes: sessionChanges,
+    port: {
+        prompt: async () => ({ stopReason: 'end_turn' }),
+        cancel: () => undefined,
+    },
+    serverId: session.serverId('agent'),
+});
+// The host serves, by the session entry, a connection the core entry typed …
+const sessionPair = createChannelPair();
+export const stopSessionServing: () => void = session.serveAgentConnection(
+    withApprovals,
+    sessionPair.host,
+    { services: { changes } satisfies AgentServices },
+);
+// … and the core entry's view drives what the session entry composed.
+export const sessionApprovals: AgentConnection = session.withAppApprovals(connection);
+export const sessionRelayed: Promise<session.AgentConnection> = connectToAgent(sessionPair.view);
+export const sessionEvent: session.AgentSessionEvent = events[0];
+export const coreAction: TranscriptAction = { type: 'agent/approval', request: approval };
+transcriptReducer(session.createTranscriptState(), coreAction);
+session.transcriptReducer(state, coreAction);
+export const sessionPrompt: session.PromptValue = textToPrompt('Hello');
+export const sessionBlocks = toAcpPrompt(session.textToPrompt('Hello'), []);

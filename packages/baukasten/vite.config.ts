@@ -44,6 +44,10 @@ export default defineConfig({
                 core: resolve(import.meta.dirname, 'src/core.ts'),
                 extra: resolve(import.meta.dirname, 'src/extra.ts'),
                 agent: resolve(import.meta.dirname, 'src/agent/index.ts'),
+                // The agent's session layer alone, for a Node host beside the agent: no
+                // React, no components, no CSS — `scripts/check-session-entry.ts` holds it
+                // to that after every build.
+                'agent-session': resolve(import.meta.dirname, 'src/agent/session.ts'),
                 'agent-mcp': resolve(import.meta.dirname, 'src/agent/mcp/index.ts'),
                 'agent-acp': resolve(import.meta.dirname, 'src/agent/acp/index.ts'),
                 'agent-testing': resolve(import.meta.dirname, 'src/agent/testing/index.ts'),
