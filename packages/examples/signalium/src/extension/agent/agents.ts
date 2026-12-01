@@ -1,4 +1,4 @@
-import type { AgentCommand } from './acp-client.js';
+import type { AcpAgentCommand } from 'baukasten-ui/agent/acp/node';
 
 /**
  * An agent as the ACP Registry describes one: the same
@@ -65,7 +65,7 @@ export const AGENTS: readonly AgentManifest[] = [
 export const DEFAULT_AGENT = AGENTS[0];
 
 /** How to run an agent: through `npx`, which fetches it on first use. */
-export function commandFor(agent: AgentManifest): AgentCommand {
+export function commandFor(agent: AgentManifest): AcpAgentCommand {
     const { package: name, args = [], env } = agent.distribution.npx;
     return { label: agent.name, command: 'npx', args: ['-y', name, ...args], env };
 }

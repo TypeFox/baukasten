@@ -1,0 +1,133 @@
+// A scripted ACP agent for the launcher's tests: `node fake-agent.mjs <mode>`.
+//
+//   chat     streams a message, asks to write a file, writes it if allowed
+//   crash    dies with exit code 3 when prompted, after writing to stderr
+//   quit     exits on its own a moment after the session opens
+//   auth     requires sign-in: session/new answers auth_required
+//   hang     never answers initialize
+//   outside  tries to write outside the workspace, and reports the error
+//   read     reads lines 2–3 of a file and reports them
+//   ext      takes MCP over ACP; sends mcp/message to the declared server, and
+//            reports the answer and the notification that came before it
+import { Readable, Writable } from 'node:stream';
+import * as path from 'node:path';
+import {
+    AgentSideConnection,
+    PROTOCOL_VERSION,
+    RequestError,
+    ndJsonStream,
+} from '@agentclientprotocol/sdk';
+
+const mode = process.argv[2];
+let cwd = process.cwd();
+let mcpServers = [];
+const notifications = [];
+
+const say = (conn, sessionId, text) =>
+    conn.sessionUpdate({
+        sessionId,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } },
+    });
+
+new AgentSideConnection(
+    (conn) => ({
+        initialize: async () => {
+            if (mode === 'hang') return new Promise(() => {});
+            return {
+                protocolVersion: PROTOCOL_VERSION,
+                agentCapabilities: mode === 'ext' ? { mcpCapabilities: { acp: true } } : {},
+                authMethods:
+                    mode === 'auth'
+                        ? [{ id: 'login', name: 'Log in', description: 'run fake-agent login' }]
+                        : [],
+            };
+        },
+        newSession: async (params) => {
+            if (mode === 'auth') throw RequestError.authRequired();
+            cwd = params.cwd;
+            mcpServers = params.mcpServers;
+            if (mode === 'quit') setTimeout(() => process.exit(0), 50);
+            return { sessionId: 'session-1' };
+        },
+        authenticate: async () => {},
+        extNotification: async (method, params) => {
+            notifications.push({ method, params });
+        },
+        prompt: async ({ sessionId }) => {
+            switch (mode) {
+                case 'chat': {
+                    await say(conn, sessionId, 'Hello from the fake agent.');
+                    const { outcome } = await conn.requestPermission({
+                        sessionId,
+                        toolCall: {
+                            toolCallId: 'call_1',
+                            title: 'Write notes.txt',
+                            kind: 'edit',
+                            status: 'pending',
+                        },
+                        options: [
+                            { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+                            { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+                        ],
+                    });
+                    if (outcome.outcome === 'selected' && outcome.optionId === 'allow') {
+                        await conn.writeTextFile({
+                            sessionId,
+                            path: path.join(cwd, 'notes.txt'),
+                            content: 'patched',
+                        });
+                    }
+                    return { stopReason: 'end_turn' };
+                }
+                case 'crash':
+                    process.stderr.write('boom: the fake agent fell over\n');
+                    process.exit(3);
+                    break;
+                case 'outside':
+                    try {
+                        await conn.writeTextFile({
+                            sessionId,
+                            path: path.resolve(cwd, '..', 'outside-the-workspace.txt'),
+                            content: 'x',
+                        });
+                        await say(conn, sessionId, 'written');
+                    } catch (error) {
+                        await say(conn, sessionId, `refused: ${error.message}`);
+                    }
+                    return { stopReason: 'end_turn' };
+                case 'read': {
+                    const { content } = await conn.readTextFile({
+                        sessionId,
+                        path: path.join(cwd, 'lines.txt'),
+                        line: 2,
+                        limit: 2,
+                    });
+                    await say(conn, sessionId, content);
+                    return { stopReason: 'end_turn' };
+                }
+                case 'ext': {
+                    const [server] = mcpServers;
+                    const answer = await conn.extMethod('mcp/message', {
+                        serverId: server.serverId,
+                        method: 'tools/list',
+                    });
+                    let unknown;
+                    try {
+                        await conn.extMethod('unknown/method', {});
+                    } catch (error) {
+                        unknown = error.code;
+                    }
+                    await say(
+                        conn,
+                        sessionId,
+                        JSON.stringify({ server, answer, notifications, unknown }),
+                    );
+                    return { stopReason: 'end_turn' };
+                }
+            }
+            return { stopReason: 'end_turn' };
+        },
+        cancel: async () => {},
+    }),
+    ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)),
+);

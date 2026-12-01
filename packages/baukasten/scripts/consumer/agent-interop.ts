@@ -37,7 +37,9 @@ import {
     toApprovalRequest,
     toCommandItems,
     toTranscriptAction,
+    type AcpPort,
 } from 'baukasten-ui/agent/acp';
+import { createAcpAgent, spawnAcpAgent, type AcpMcpServer } from 'baukasten-ui/agent/acp/node';
 import { toRequestState, toToolInvocation } from 'baukasten-ui/agent/mcp';
 import * as session from 'baukasten-ui/agent/session';
 import { createChannelPair, createMockAgent } from 'baukasten-ui/agent/testing';
@@ -161,3 +163,21 @@ transcriptReducer(session.createTranscriptState(), coreAction);
 session.transcriptReducer(state, coreAction);
 export const sessionPrompt: session.PromptValue = textToPrompt('Hello');
 export const sessionBlocks = toAcpPrompt(session.textToPrompt('Hello'), []);
+
+// The Node entry's launcher takes the ACP entry's connection as its session,
+// and hands back a port that entry's connection sends through …
+const launched = createAcpConnection({ port: () => undefined, agent: 'Agent' });
+const tools: AcpMcpServer = { type: 'http', name: 'tools', url: 'http://127.0.0.1', headers: [] };
+export const launchedPort: Promise<AcpPort> = spawnAcpAgent({
+    command: { label: 'Agent', command: 'agent' },
+    cwd: '/',
+    session: launched,
+    mcpServers: [tools],
+}).then((agent) => agent.port);
+// … and its own connection is the core entry's, served by the session entry.
+const nodeAgent = createAcpAgent({ command: { label: 'Agent', command: 'agent' }, cwd: '/' });
+export const nodeConnection: AgentConnection = nodeAgent.connection;
+export const stopNodeServing: () => void = session.serveAgentConnection(
+    session.withAppApprovals(nodeAgent.connection),
+    createChannelPair().host,
+);

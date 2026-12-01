@@ -284,10 +284,17 @@ the adapters that map one onto its types live in their own subpaths:
   Node host beside the agent (an extension host); `baukasten-ui/agent` re-exports all of it
 - `baukasten-ui/agent/mcp` — Model Context Protocol adapter
 - `baukasten-ui/agent/acp` — Agent Client Protocol adapter
+- `baukasten-ui/agent/acp/node` — Node only: `spawnAcpAgent` runs an ACP agent as a child
+  process (spawn, `initialize`, `session/new`, sign-in, start timeout, stderr on a crash,
+  files through app callbacks, app-declared MCP servers and extension methods) behind
+  `createAcpConnection`; `createAcpAgent` is that plus the connection, with start/restart.
+  For an extension host or a web server
 - `baukasten-ui/agent/testing` — `createMockAgent` for stories, tests and demos
 
 `src/agent/acp/conformance.test.ts` checks the hand-written ACP types against
-`@agentclientprotocol/sdk` (a devDependency only). `npm test` typechecks it first
+`@agentclientprotocol/sdk`. The SDK is a devDependency, and an optional peer
+dependency for `baukasten-ui/agent/acp/node` alone, the only entry that loads it
+at runtime; the build leaves it and `node:*` external. `npm test` typechecks it first
 via `npm run check:protocol`, because vitest transpiles without typechecking.
 When the SDK adds a session update or content block, that check fails until the
 new variant has an entry saying whether it is mapped, routed or ignored.
@@ -306,6 +313,11 @@ runs `check:session-entry` last, which walks the built `agent-session` entry
 react-dom, any other component-layer dependency, a stylesheet, a component's
 chunk or another entry.
 
+Only `src/agent/acp/node/` may import `node:*` builtins or `@agentclientprotocol/sdk`;
+every other entry runs in a browser or a webview too. `npm run build` runs
+`check:node-imports`, which walks every built entry through its chunks and fails
+on such an import anywhere but the Node entry, and on React in the Node entry.
+
 ## Key Technical Details
 
 ### Build System
@@ -317,13 +329,13 @@ chunk or another entry.
 
 ### Package Exports
 
-Main package (`baukasten-ui`) provides nine entry points:
+Main package (`baukasten-ui`) provides ten entry points:
 
 - `baukasten-ui` (`.`) — All components and types (re-exports core + extra; **not** DataTable)
 - `baukasten-ui/core` (`./core`) — Fundamental primitives (Button, Input, Icon, Typography, etc.)
 - `baukasten-ui/extra` (`./extra`) — Higher-level compositions (Tabs, Menu, Tree, etc.)
 - `baukasten-ui/data-table` (`./data-table`) — DataTable and its helpers/types
-- `baukasten-ui/agent`, `/agent/session`, `/agent/mcp`, `/agent/acp`, `/agent/testing` — see [Agent](#agent-baukasten-uiagent)
+- `baukasten-ui/agent`, `/agent/session`, `/agent/mcp`, `/agent/acp`, `/agent/acp/node`, `/agent/testing` — see [Agent](#agent-baukasten-uiagent)
 
 Each entry ships ESM (`.mjs`) and CommonJS (`.cjs`) with `.d.ts`/`.d.cts`
 declarations. `npm run build` runs `check:package-types`, which fails if any

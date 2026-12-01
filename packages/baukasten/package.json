@@ -98,6 +98,16 @@
                 "default": "./dist/agent-acp.cjs"
             }
         },
+        "./agent/acp/node": {
+            "import": {
+                "types": "./dist/agent-acp-node.d.ts",
+                "default": "./dist/agent-acp-node.mjs"
+            },
+            "require": {
+                "types": "./dist/agent-acp-node.d.cts",
+                "default": "./dist/agent-acp-node.cjs"
+            }
+        },
         "./agent/testing": {
             "import": {
                 "types": "./dist/agent-testing.d.ts",
@@ -120,13 +130,14 @@
     "sideEffects": false,
     "scripts": {
         "dev": "vite",
-        "build": "tsc --project tsconfig.build.json && vite build && npm run build:css && npm run build:cjs-types && npm run check:package-types && npm run check:consumer-types && npm run check:session-entry",
+        "build": "tsc --project tsconfig.build.json && vite build && npm run build:css && npm run build:cjs-types && npm run check:package-types && npm run check:consumer-types && npm run check:session-entry && npm run check:node-imports",
         "prepare:next": "npm --workspaces-update false --no-git-tag-version version \"$(semver $npm_package_version)-next.$(git rev-parse --short HEAD)\"",
         "build:css": "npx tsx scripts/generate-css.ts",
         "build:cjs-types": "npx tsx scripts/emit-cjs-types.ts",
         "check:package-types": "npx tsx scripts/check-package-types.ts",
         "check:consumer-types": "tsc -p tsconfig.consumer.json",
         "check:session-entry": "npx tsx scripts/check-session-entry.ts",
+        "check:node-imports": "npx tsx scripts/check-node-imports.ts",
         "//check:protocol": "Type-level assertions are invisible to vitest, which transpiles rather than typechecks — so the conformance file needs a typecheck of its own or it passes vacuously. Its own config rather than the root one because `tsconfig.json` includes the stories, which have pre-existing errors and so cannot gate anything.",
         "check:protocol": "tsc --noEmit -p tsconfig.conformance.json",
         "preview": "vite preview",
@@ -140,11 +151,15 @@
         "test:coverage": "vitest --coverage"
     },
     "peerDependencies": {
+        "@agentclientprotocol/sdk": "^1.8.0",
         "@tanstack/react-table": "^8.21.3",
         "react": "^18.0.0 || ^19.0.0",
         "react-dom": "^18.0.0 || ^19.0.0"
     },
     "peerDependenciesMeta": {
+        "@agentclientprotocol/sdk": {
+            "optional": true
+        },
         "@tanstack/react-table": {
             "optional": true
         }

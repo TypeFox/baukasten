@@ -626,3 +626,57 @@ export interface AcpSessionNotification {
     readonly sessionId: string;
     readonly update: AcpSessionUpdate;
 }
+
+// ─── Opening a session ──────────────────────────────────────────────────────
+
+/**
+ * What the agent said, in `initialize`, it can reach an MCP server over —
+ * beyond stdio, which every agent must. `acp` is MCP carried over the ACP
+ * connection itself, as `mcp/message` requests.
+ */
+export interface AcpMcpCapabilities {
+    readonly http?: boolean;
+    readonly sse?: boolean;
+    readonly acp?: boolean;
+}
+
+/** A header the agent sends to an MCP server it reaches over HTTP or SSE. */
+export interface AcpHttpHeader {
+    readonly name: string;
+    readonly value: string;
+}
+
+/** An environment variable for an MCP server the agent runs itself. */
+export interface AcpEnvVariable {
+    readonly name: string;
+    readonly value: string;
+}
+
+/**
+ * An MCP server offered to the agent in `session/new`: one it runs itself
+ * (stdio, the only variant without a `type`), one it reaches over HTTP or
+ * SSE, or one served over the ACP connection itself.
+ *
+ * The arrays are mutable for the reason {@link AcpPromptRequest}'s is: the
+ * schema's are plain arrays, and these are sent.
+ */
+export type AcpMcpServer =
+    | {
+          readonly type: 'http' | 'sse';
+          readonly name: string;
+          readonly url: string;
+          readonly headers: AcpHttpHeader[];
+      }
+    | {
+          readonly type: 'acp';
+          readonly name: string;
+          /** Opaque, and unique on the connection: what `mcp/message` addresses. */
+          readonly serverId: string;
+      }
+    | {
+          readonly type?: undefined;
+          readonly name: string;
+          readonly command: string;
+          readonly args: string[];
+          readonly env: AcpEnvVariable[];
+      };

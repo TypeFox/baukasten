@@ -12,14 +12,15 @@ import type {
     TurnStopReason,
 } from 'baukasten-ui/agent/session';
 import { createAcpConnection } from 'baukasten-ui/agent/acp';
+import type { AcpAgentCommand } from 'baukasten-ui/agent/acp/node';
 import { describe, expect, test } from 'vitest';
-import { AcpAgent, type AcpHost, type AgentCommand } from '../../src/extension/agent/acp-client.js';
+import { AcpAgent, type AcpHost } from '../../src/extension/agent/acp-client.js';
 import type { ToolsTransport } from '../../src/protocol/agent.js';
 import { SignaliumTools } from '../../src/tools/signalium-tools.js';
 
 const FAKE_AGENT = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
 
-function fake(mode: string): AgentCommand {
+function fake(mode: string): AcpAgentCommand {
     return { label: 'Fake', command: process.execPath, args: [FAKE_AGENT, mode] };
 }
 
@@ -55,13 +56,13 @@ function wired(
         }
     });
     const host: AcpHost = {
-        onStatus: (status) => acp.reportStatus(status),
         session: acp,
-        onSession: (opened, capabilities) => acp.sessionOpened(opened, capabilities),
         onTools: (transport) => transports.push(transport),
-        readTextFile: async (file) => files.get(file) ?? '',
-        writeTextFile: async (file, content) => {
-            writes.push({ file, content });
+        files: {
+            readTextFile: async (file) => files.get(file) ?? '',
+            writeTextFile: async (file, content) => {
+                writes.push({ file, content });
+            },
         },
     };
 
@@ -148,13 +149,7 @@ describe('AcpAgent', () => {
     test('says so when the agent is not installed', async () => {
         const session = wired();
         const missing = { label: 'Missing', command: 'no-such-agent-signalium', args: [] };
-        const host = {
-            onStatus: (status: AgentStatus) => session.acp.reportStatus(status),
-            session: session.acp,
-            onSession: () => undefined,
-            readTextFile: async () => '',
-            writeTextFile: async () => undefined,
-        };
+        const host: AcpHost = { session: session.acp };
 
         await expect(AcpAgent.start(missing, workspace(), host)).rejects.toThrow(
             "Couldn't run 'no-such-agent-signalium': it isn't installed or isn't on the PATH.",

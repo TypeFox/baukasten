@@ -50,6 +50,10 @@ export default defineConfig({
                 'agent-session': resolve(import.meta.dirname, 'src/agent/session.ts'),
                 'agent-mcp': resolve(import.meta.dirname, 'src/agent/mcp/index.ts'),
                 'agent-acp': resolve(import.meta.dirname, 'src/agent/acp/index.ts'),
+                // Node only: spawns the agent's process and speaks ACP through the SDK, both
+                // left external. `scripts/check-node-imports.ts` holds every other entry to
+                // importing neither.
+                'agent-acp-node': resolve(import.meta.dirname, 'src/agent/acp/node/index.ts'),
                 'agent-testing': resolve(import.meta.dirname, 'src/agent/testing/index.ts'),
                 /**
                  * DataTable is the only code that touches @tanstack/react-table, and is
@@ -79,6 +83,10 @@ export default defineConfig({
                 'react/jsx-dev-runtime',
                 '@tanstack/react-table',
                 '@tanstack/react-virtual',
+                // Only `agent-acp-node` imports these. Without them listed, a browser build
+                // would swap the builtins for empty shims and inline the SDK.
+                /^node:/,
+                /^@agentclientprotocol\/sdk(\/|$)/,
             ],
             output: {
                 globals: {

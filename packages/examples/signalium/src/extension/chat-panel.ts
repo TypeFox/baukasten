@@ -52,7 +52,8 @@ import {
     type ToolsServedParams,
     type ToolsTransport,
 } from '../protocol/agent.js';
-import { AcpAgent, type AcpHost, type AgentCommand } from './agent/acp-client.js';
+import type { AcpAgentCommand } from 'baukasten-ui/agent/acp/node';
+import { AcpAgent, type AcpHost } from './agent/acp-client.js';
 import { AGENTS, DEFAULT_AGENT, commandFor, type AgentManifest } from './agent/agents.js';
 import type { SignaliumTools } from '../tools/signalium-tools.js';
 import {
@@ -121,8 +122,9 @@ function withToolName(request: AcpRequestPermission): AcpRequestPermission {
  * nothing, the first prompt (or Start) does, and closing it stops the agent.
  *
  * The session is `baukasten-ui/agent/session`'s: {@link AcpAgent} holds the
- * process and its stdio, `createAcpConnection` turns ACP into a session, and
- * the relay serves it to the view. What is left here is Signalium's: which agent runs,
+ * process and its stdio (the library's `spawnAcpAgent`, with Signalium's
+ * tools), `createAcpConnection` turns ACP into a session, and the relay
+ * serves it to the view. What is left here is Signalium's: which agent runs,
  * the edits it reviews and refuses, playback consent, and the workspace.
  */
 export class ChatPanel {
@@ -251,7 +253,7 @@ export class ChatPanel {
         return ChatPanel.current?.askPlayback();
     }
 
-    private get command(): AgentCommand {
+    private get command(): AcpAgentCommand {
         return commandFor(this.chosen);
     }
 
@@ -444,18 +446,23 @@ export class ChatPanel {
         // A session replaced while its agent started hears nothing more.
         const current = () => session === this.session;
         return {
-            onStatus: (status) => {
-                if (!current()) return;
-                // A failed agent is gone; the next prompt starts a fresh one.
-                if (status.state === 'failed') this.stopAgent();
-                session.acp.reportStatus(this.withHelp(status));
-            },
             session: {
+                reportStatus: (status) => {
+                    if (!current()) return;
+                    // A failed agent is gone; the next prompt starts a fresh one.
+                    if (status.state === 'failed') this.stopAgent();
+                    session.acp.reportStatus(this.withHelp(status));
+                },
+                sessionOpened: (opened, capabilities) =>
+                    session.acp.sessionOpened(opened, capabilities),
                 sessionUpdate: (params) => this.sessionUpdate(session, params),
                 requestPermission: (params) => this.requestPermission(session, params),
                 createElicitation: (params) => session.acp.createElicitation(params),
             },
-            onSession: (opened, capabilities) => session.acp.sessionOpened(opened, capabilities),
+            files: {
+                readTextFile: (file) => this.readText(file),
+                writeTextFile: (file, content) => this.reviewWrite(session, file, content),
+            },
             onTools: (transport) => {
                 if (!current()) return;
                 this.transport = transport;
@@ -468,8 +475,6 @@ export class ChatPanel {
                     message,
                     at: Date.now(),
                 }),
-            readTextFile: (file) => this.readText(file),
-            writeTextFile: (file, content) => this.reviewWrite(session, file, content),
         };
     }
 

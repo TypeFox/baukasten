@@ -50,7 +50,9 @@
  * typechecks, so it would pass vacuously. `npm run check:protocol` typechecks
  * this file through `tsconfig.conformance.json`, and `npm test` runs that
  * first. `tsconfig.build.json` already excludes `*.test.ts`, so none of this
- * reaches `dist` and the SDK stays a devDependency with no runtime weight.
+ * reaches `dist`. The SDK's only runtime use is `baukasten-ui/agent/acp/node`,
+ * the launcher, which is why it is an optional peer dependency for that entry
+ * alone.
  *
  * ## Methods
  *
@@ -73,6 +75,8 @@ import type {
     Cost,
     CreateElicitationRequest,
     CreateElicitationResponse,
+    McpCapabilities,
+    McpServer,
     PermissionOption,
     PermissionOptionKind,
     PlanEntry,
@@ -112,6 +116,8 @@ import type {
     AcpEmbeddedResourceContent,
     AcpFormElicitation,
     AcpImageContent,
+    AcpMcpCapabilities,
+    AcpMcpServer,
     AcpMessageChunkUpdate,
     AcpNewSessionResponse,
     AcpPermissionOption,
@@ -229,6 +235,8 @@ export const _receivesSessionMode: AcpSessionMode = {} as SessionMode;
 export const _receivesPromptCapabilities: AcpPromptCapabilities = {} as PromptCapabilities;
 /** The reply to `session/prompt`, which is how a turn's end arrives. */
 export const _receivesPromptResponse: AcpPromptResponse = {} as PromptResponse;
+/** What `initialize` says about MCP, which decides how a server is offered. */
+export const _receivesMcpCapabilities: AcpMcpCapabilities = {} as McpCapabilities;
 
 // ─── Fidelity: what we send ─────────────────────────────────────────────────
 
@@ -255,6 +263,13 @@ export const _sendsPromptBlock: ContentBlock = {} as AcpPromptContentBlock;
 export const _sendsPrompt: PromptRequest = {} as AcpPromptRequest;
 export const _sendsCancel: CancelNotification = {} as AcpCancelNotification;
 export const _sendsSetMode: SetSessionModeRequest = {} as AcpSetSessionModeRequest;
+
+/*
+ * The MCP servers `spawnAcpAgent` declares in `session/new`. Both ways round:
+ * they are sent, and an application may build them with the SDK's own types.
+ */
+export const _sendsMcpServer: McpServer = {} as AcpMcpServer;
+export const _takesSdkMcpServer: AcpMcpServer = {} as McpServer;
 
 // ─── Fidelity: where an application plugs the connection in ─────────────────
 
@@ -480,11 +495,13 @@ export const CLIENT_METHOD_HANDLING: Record<
             'was already answered when the user consented to open the URL.',
     ),
     'fs/read_text_file': ignored(
-        'The application’s: only it knows the workspace, unsaved buffers included.',
+        'The application’s: only it knows the workspace, unsaved buffers included. ' +
+            'spawnAcpAgent answers it from the application’s callback.',
     ),
     'fs/write_text_file': ignored(
         'The application’s: where a write may land, and whether it is reviewed ' +
-            'first, is policy this library cannot set.',
+            'first, is policy this library cannot set. spawnAcpAgent holds it to the ' +
+            'working directory and hands the rest to the application.',
     ),
     'terminal/create': ignored('No terminal is hosted; the client advertises terminal: false.'),
     'terminal/output': ignored('Same as terminal/create.'),
@@ -493,7 +510,7 @@ export const CLIENT_METHOD_HANDLING: Record<
     'terminal/kill': ignored('Same as terminal/create.'),
     'mcp/message': ignored(
         'MCP carried over the ACP connection, to tools the application serves. ' +
-            'The application’s, like the tools.',
+            'The application’s, like the tools: spawnAcpAgent routes it to extMethod.',
     ),
 };
 

@@ -77,14 +77,15 @@ before they reach the disk, and playback asks once per session.
 
 How the chat is put together:
 
-- `src/extension/agent/acp-client.ts` runs the agent and speaks ACP over its
-  stdio: `initialize`, `session/new`, sign-in, file reads and writes, and the
-  Signalium tools. Everything between the wire and the screen is
-  `createAcpConnection` from `baukasten-ui/agent/acp`, which the client sends
-  through and hands what the agent says. Independent of VS Code: copy it to add
-  an agent to another extension. Its tests (`test/agent/`) run it, wired to the
-  connection, against a scripted fake agent that crashes, needs sign-in, or
-  waits to be cancelled.
+- `src/extension/agent/acp-client.ts` runs the agent with `spawnAcpAgent`
+  from `baukasten-ui/agent/acp/node`, which speaks ACP over its stdio:
+  `initialize`, `session/new`, sign-in, file reads and writes, crashes and
+  timeouts. What is left in the file is the Signalium tools, offered over the
+  agent's own connection or over loopback HTTP. Everything between the wire
+  and the screen is `createAcpConnection` from `baukasten-ui/agent/acp`, which
+  the client sends through and hands what the agent says. Its tests
+  (`test/agent/`) run it, wired to the connection, against a scripted fake
+  agent that crashes, needs sign-in, or waits to be cancelled.
 - `src/extension/chat-panel.ts` composes Signalium's own approvals onto that
   connection with `withAppApprovals` — reviewing every write as a diff,
   refusing edits that would not validate, asking before playback — and serves
@@ -93,7 +94,8 @@ How the chat is put together:
   Langium index, Signalium's prompts under `/`, VS Code's file picker, the
   session's changes, and the MCP server for the developer panel.
 - The extension host takes all of that from `baukasten-ui/agent/session`, the
-  session layer without React, so its bundle carries no React or components;
+  session layer without React, and the launcher from
+  `baukasten-ui/agent/acp/node`, so its bundle carries no React or components;
   only the chat view imports `baukasten-ui/agent`.
 - `src/chat-view/App.tsx` connects with `connectToAgent` and drives the session
   with `useAgentSession`. The relay rides on one vscode-messenger notification;
