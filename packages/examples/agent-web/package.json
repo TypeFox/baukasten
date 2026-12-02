@@ -1,0 +1,26 @@
+{
+    "name": "@baukasten/agent-web-example",
+    "version": "0.3.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "concurrently -n server,vite -c yellow,green \"node server.mjs\" \"vite\"",
+        "build": "tsc && vite build"
+    },
+    "dependencies": {
+        "@agentclientprotocol/sdk": "^1.8.0",
+        "baukasten-ui": "*",
+        "baukasten-ui-web-wrapper": "*",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+        "ws": "^8.19.0"
+    },
+    "devDependencies": {
+        "@types/react": "^19.0.0",
+        "@types/react-dom": "^19.0.0",
+        "@vitejs/plugin-react": "^4.2.1",
+        "concurrently": "~8.2.1",
+        "typescript": "^5.3.3",
+        "vite": "^7.2.7"
+    }
+}

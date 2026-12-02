@@ -1,0 +1,170 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Badge, Button, Code, Paragraph, Spinner, Text } from 'baukasten-ui/core';
+import {
+    Approval,
+    Composer,
+    DiffReview,
+    PromptEditor,
+    Transcript,
+    connectToAgent,
+    defaultRenderers,
+    mergeRenderers,
+    useAgentSession,
+    type AgentRelayChannel,
+    type PromptValue,
+    type RelayedAgentConnection,
+} from 'baukasten-ui/agent';
+
+const BADGES = {
+    stopped: { label: 'Not started', variant: 'default' },
+    starting: { label: 'Starting…', variant: 'info' },
+    ready: { label: 'Ready', variant: 'success' },
+    working: { label: 'Working…', variant: 'info' },
+    failed: { label: 'Failed', variant: 'error' },
+} as const;
+
+const centered = {
+    height: '100vh',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 'var(--bk-gap-sm)',
+} as const;
+
+/** The view half of the relay, over a WebSocket where Signalium uses postMessage. */
+export function App() {
+    const [connection, setConnection] = useState<RelayedAgentConnection>();
+    const [closed, setClosed] = useState(false);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const socket = new WebSocket(`ws://${location.host}/agent`);
+        const channel: AgentRelayChannel = {
+            send: (message) => socket.send(JSON.stringify(message)),
+            onMessage: (listener) => {
+                const handle = (event: MessageEvent) => listener(JSON.parse(event.data));
+                socket.addEventListener('message', handle);
+                return () => socket.removeEventListener('message', handle);
+            },
+        };
+        let connected: RelayedAgentConnection | undefined;
+        socket.addEventListener('open', () =>
+            connectToAgent(channel, { signal: controller.signal }).then(
+                (made) => {
+                    connected = made;
+                    setConnection(made);
+                },
+                () => undefined,
+            ),
+        );
+        socket.addEventListener('close', () => {
+            if (!controller.signal.aborted) setClosed(true);
+        });
+        return () => {
+            controller.abort();
+            connected?.dispose();
+            socket.close();
+        };
+    }, []);
+
+    if (closed) {
+        return (
+            <div style={centered}>
+                <Text>The server is gone. Start it again and reload the page.</Text>
+            </div>
+        );
+    }
+    if (!connection) {
+        return (
+            <div style={centered}>
+                <Spinner size="sm" />
+                <Text>Connecting to the server…</Text>
+            </div>
+        );
+    }
+    return <Chat connection={connection} />;
+}
+
+function Chat({ connection }: { readonly connection: RelayedAgentConnection }) {
+    const session = useAgentSession(connection);
+    const [draft, setDraft] = useState<PromptValue>([]);
+    const { answerApproval, entries, status, start } = session;
+
+    // Approvals need the app's answer, so the defaults leave them out.
+    const renderers = useMemo(
+        () =>
+            mergeRenderers(defaultRenderers(), {
+                approval: ({ entry }) => {
+                    const decide = answerApproval.bind(null, entry.request.id);
+                    return entry.request.change ? (
+                        <DiffReview entry={entry} {...entry.request.change} onDecide={decide} />
+                    ) : (
+                        <Approval entry={entry} onDecide={decide} />
+                    );
+                },
+            }),
+        [answerApproval],
+    );
+
+    const submit = (value: PromptValue) => {
+        if (!session.canSend) return;
+        setDraft([]);
+        void session.send(value);
+    };
+
+    const badge = BADGES[status.state];
+    return (
+        <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+            <header
+                style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 'var(--bk-gap-sm)',
+                    padding: 'var(--bk-padding-sm)',
+                    borderBottom: 'var(--bk-border-width-1) solid var(--bk-color-border)',
+                }}
+            >
+                <Text weight="semibold">Claude</Text>
+                <Badge variant={badge.variant} size="sm">
+                    {badge.label}
+                </Badge>
+            </header>
+
+            {status.state === 'failed' && (
+                <Alert variant="error" title={status.message}>
+                    {status.help && <Paragraph>{status.help}</Paragraph>}
+                    {status.detail && <Code block>{status.detail}</Code>}
+                    {start && (
+                        <Button size="sm" variant="secondary" onClick={start}>
+                            Retry
+                        </Button>
+                    )}
+                </Alert>
+            )}
+
+            <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+                <Transcript
+                    entries={entries}
+                    renderers={renderers}
+                    label="Conversation with Claude"
+                    empty={<Text color="muted">Ask Claude something about the project.</Text>}
+                />
+            </div>
+
+            <Composer
+                value={draft}
+                running={session.working}
+                onSend={() => submit(draft)}
+                onStop={session.cancel}
+            >
+                <PromptEditor
+                    value={draft}
+                    onChange={setDraft}
+                    onSubmit={submit}
+                    disabled={status.state === 'starting'}
+                    placeholder="Ask Claude…"
+                />
+            </Composer>
+        </div>
+    );
+}

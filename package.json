@@ -24,6 +24,7 @@
         "build:db-explorer": "npm run build --workspace=packages/examples/vscode-db-explorer",
         "example:signalium": "npm run watch --workspace=packages/examples/signalium",
         "build:signalium": "npm run build --workspace=packages/examples/signalium",
+        "example:agent-web": "npm run dev --workspace=packages/examples/agent-web",
         "lint": "npm run lint --workspace=packages/baukasten",
         "lint:fix": "npm run lint --workspace=packages/baukasten -- --fix",
         "test": "npm run test --workspaces --if-present",
@@ -38,7 +39,7 @@
         "build:preact": "npm run build --workspace=packages/examples/preact",
         "build:lib": "npm run build:baukasten && npm run build:web-wrapper",
         "build:demos": "npm run build:preact",
-        "build:examples": "npm run build:vscode && npm run build:db-explorer && npm run build:signalium && npm run build:electron && npm run build --workspace=packages/examples/web-example"
+        "build:examples": "npm run build:vscode && npm run build:db-explorer && npm run build:signalium && npm run build:electron && npm run build --workspace=packages/examples/web-example && npm run build --workspace=packages/examples/agent-web"
     },
     "devDependencies": {
         "@storybook/react-vite": "^10.6.9",

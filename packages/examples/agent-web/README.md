@@ -1,0 +1,16 @@
+# Agent on a web server
+
+`baukasten-ui/agent` with a web server as the backend. `server.mjs` runs Claude over ACP
+(`createAcpAgent`) and serves its session with `serveAgentConnection`; the page connects with
+`connectToAgent` and draws the chat with `useAgentSession`. It is the same session, relay and UI
+as Signalium, with a WebSocket where Signalium uses postMessage.
+
+Prerequisites: run `claude` in a terminal once and sign in; the agent uses the same account.
+
+```bash
+npm run example:agent-web                       # the agent works in the directory you run it from
+AGENT_CWD=/path/to/project npm run example:agent-web
+```
+
+Then open http://localhost:3100. The server listens on `ws://127.0.0.1:3101/agent`, and Vite
+passes the page's socket on to it.
