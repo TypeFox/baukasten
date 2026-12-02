@@ -1,6 +1,6 @@
 {
     "name": "@baukasten/demo-agent-ide",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "private": true,
     "type": "module",
     "description": "AI coding agent demo — Baukasten chrome around TypeFox's Monaco/VS Code editor stack, built with Vite and embedded in the docs site.",
