@@ -2,7 +2,7 @@
     "name": "@baukasten/vscode-db-explorer-example",
     "displayName": "Baukasten Database Explorer",
     "description": "A VSCode extension demo showcasing baukasten UI components with a Database Explorer (static mockup)",
-    "version": "0.3.1",
+    "version": "0.4.0",
     "publisher": "baukasten",
     "engines": {
         "vscode": "^1.85.0"
