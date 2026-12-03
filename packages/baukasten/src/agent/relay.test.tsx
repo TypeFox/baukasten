@@ -3,23 +3,23 @@
  * through JSON and refuses anything that is not plain data — so a test that
  * passes here has sent nothing postMessage would mangle.
  *
- * The host serves the scripted connection from `testing`; the view is what a
- * webview would hold. Assertions are made on the view's side, where the user
- * is.
+ * The host serves a session over the scripted connection from `testing`; the
+ * view is what a webview or a browser page would hold. Assertions are made
+ * on the view's side, where the user is.
  */
 
 import { File as NodeFile } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { AgentConnection, AgentSessionEvent } from './connection';
+import { createAgentSession, type AgentSession } from './agentSession';
+import type { AgentConnection } from './connection';
 import { textToPrompt } from './prompt';
 import {
     AGENT_RELAY,
     AGENT_RELAY_VERSION,
     connectToAgent,
     isAgentRelayMessage,
-    serveAgentConnection,
-    type AgentRelayChannel,
+    serveAgentSession,
 } from './relay';
 import type { MockStep } from './testing/createMockAgent';
 import { createChannelPair } from './testing/createChannelPair';
@@ -65,25 +65,20 @@ const modes = {
 function serve(options: MockConnectionOptions = {}) {
     const pair = createChannelPair();
     const agent = createMockConnection({ ...instant, agent: 'Echo', modes, ...options });
-    const stop = serveAgentConnection(agent, pair.host);
-    return { pair, agent, stop };
+    const host = createAgentSession(agent);
+    const stop = serveAgentSession(host, pair.host);
+    return { pair, agent, host, stop };
 }
 
-async function connect(channel: AgentRelayChannel) {
-    const connection = await connectToAgent(channel);
-    const events: AgentSessionEvent[] = [];
-    connection.subscribe((event) => events.push(event));
-    return { connection, events, types: () => events.map((event) => event.type) };
-}
-
-function text(events: readonly AgentSessionEvent[]): string {
-    return events
-        .flatMap((event) =>
-            event.type === 'transcript' && event.action.type === 'agent/message-chunk'
-                ? [event.action.text]
-                : [],
-        )
-        .join('');
+/** The transcript as a user reads it, one line per entry. */
+function lines(session: AgentSession): string[] {
+    return session.state.transcript.entries.map((entry) =>
+        entry.kind === 'message'
+            ? `${entry.role}: ${entry.text}${entry.delivery ? ` (${entry.delivery})` : ''}`
+            : entry.kind === 'approval'
+              ? `approval ${entry.request.id} ${entry.decision?.outcome ?? (entry.withdrawn ? 'withdrawn' : 'open')}`
+              : entry.kind,
+    );
 }
 
 afterEach(cleanup);
@@ -93,40 +88,35 @@ describe('relay', () => {
         const { pair } = serve({
             reply: [ask, { kind: 'message', text: 'Ran it.', typing: false }],
         });
-        const { connection, events, types } = await connect(pair.view);
+        const view = await connectToAgent(pair.view);
+        expect(view.state.status).toEqual({ state: 'ready', agent: 'Echo' });
+        expect(view.state.modes).toEqual(modes);
 
-        expect(events.slice(0, 3)).toEqual([
-            { type: 'status', status: { state: 'ready', agent: 'Echo' } },
-            { type: 'modes', modes },
-            { type: 'commands', commands: [] },
-        ]);
-        events.length = 0;
+        await expect(view.send(textToPrompt('go'))).resolves.toBe(true);
+        await settle();
+        expect(lines(view)).toEqual(['user: go (sent)', 'approval 1:run open']);
+        expect(view.state.turnOpen).toBe(true);
 
-        await connection.sendPrompt(textToPrompt('go'), []);
+        view.answerApproval('1:run', allow);
         await settle();
 
-        const approval = events.find(
-            (event) => event.type === 'transcript' && event.action.type === 'agent/approval',
-        );
-        expect(approval).toMatchObject({ action: { request: { id: '1:run', title: 'Run it' } } });
-        expect(types()).not.toContain('turn-end');
-
-        connection.answerApproval('1:run', allow);
-        await settle();
-
-        expect(text(events)).toBe('Ran it.');
-        expect(types().slice(-2)).toEqual(['turn-end', 'status']);
-        expect(events.find((event) => event.type === 'turn-end')).toEqual({
-            type: 'turn-end',
-            reason: 'done',
-        });
+        expect(lines(view)).toEqual(['user: go (sent)', 'approval 1:run allow', 'agent: Ran it.']);
+        expect(view.state.turnOpen).toBe(false);
+        expect(view.state.stopReason).toBe('done');
     });
 
-    it('rejects a prompt with the error the host’s connection gave', async () => {
+    it('marks a prompt failed with the error the host’s connection gave', async () => {
         const { pair } = serve({ refuse: () => 'No network.' });
-        const { connection } = await connect(pair.view);
+        const view = await connectToAgent(pair.view);
 
-        await expect(connection.sendPrompt(textToPrompt('hi'), [])).rejects.toThrow('No network.');
+        await expect(view.send(textToPrompt('hi'))).resolves.toBe(false);
+        await settle();
+        expect(view.state.transcript.entries[0]).toMatchObject({
+            kind: 'message',
+            delivery: 'failed',
+            error: 'No network.',
+        });
+        expect(view.state.turnOpen).toBe(false);
     });
 
     it('sends attachments as plain data, read from their files, without previews', async () => {
@@ -137,9 +127,9 @@ describe('relay', () => {
                 return [];
             },
         });
-        const { connection } = await connect(pair.view);
+        const view = await connectToAgent(pair.view);
 
-        await connection.sendPrompt(textToPrompt('look'), [
+        await view.send(textToPrompt('look'), [
             {
                 id: 'a1',
                 kind: 'file',
@@ -182,60 +172,135 @@ describe('relay', () => {
             },
             { id: 'a3', kind: 'file', name: 'big.log', contents: { uri: 'file:///w/big.log' } },
         ]);
+        // The transcript keeps what the message carried, not the bytes.
+        expect(view.state.transcript.entries[0]).toMatchObject({
+            attachments: [
+                { id: 'a1', name: 'notes.md', data: { mine: true } },
+                { id: 'a2', name: 'shot.png' },
+                { id: 'a3', name: 'big.log' },
+            ],
+        });
+        const kept = JSON.stringify(view.state.transcript.entries[0]);
+        expect(kept).not.toContain('contents');
+        expect(kept).not.toContain('blob:');
     });
 
     it('cancels the turn from the view, withdrawing what was waiting', async () => {
         const { pair } = serve({ reply: [ask] });
-        const { connection, events } = await connect(pair.view);
+        const view = await connectToAgent(pair.view);
 
-        await connection.sendPrompt(textToPrompt('go'), []);
+        await view.send(textToPrompt('go'));
         await settle();
-        connection.cancel();
+        view.cancel();
         await settle();
 
-        expect(events.filter((event) => event.type === 'withdrawn')).toEqual([
-            { type: 'withdrawn', kind: 'approval', id: '1:run', reason: 'The turn was stopped.' },
-        ]);
-        expect(events).toContainEqual({ type: 'turn-end', reason: 'cancelled' });
+        expect(lines(view)).toEqual(['user: go (sent)', 'approval 1:run withdrawn']);
+        expect(view.state.stopReason).toBe('cancelled');
     });
 
     it('switches mode from the view, and hears it confirmed', async () => {
         const { pair } = serve();
-        const { connection, events } = await connect(pair.view);
-        events.length = 0;
+        const view = await connectToAgent(pair.view);
 
-        connection.setMode('code');
+        view.setMode('code');
         await settle();
 
-        expect(events).toEqual([{ type: 'modes', modes: { ...modes, current: 'code' } }]);
+        expect(view.state.modes).toEqual({ ...modes, current: 'code' });
     });
 
-    it('gives a view that connects late, or reloads, the current state', async () => {
-        const { pair, agent } = serve({ usage: (turns) => ({ used: turns * 10, total: 100 }) });
-        agent.setMode('code');
-        await agent.sendPrompt(textToPrompt('one'), []);
-        await settle();
-
-        // Nobody was listening for any of that.
-        const first = await connect(pair.view);
-        expect(first.events).toEqual([
-            { type: 'status', status: { state: 'ready', agent: 'Echo' } },
-            { type: 'modes', modes: { ...modes, current: 'code' } },
-            { type: 'commands', commands: [] },
-            { type: 'usage', usage: { used: 10, total: 100 } },
-        ]);
-
-        // A reload: the old view goes, a new one says hello on the same channel.
-        first.connection.dispose();
-        await agent.sendPrompt(textToPrompt('two'), []);
-        await settle();
-        const reloaded = await connect(pair.view);
-        expect(reloaded.events).toContainEqual({
-            type: 'usage',
-            usage: { used: 20, total: 100 },
+    it('gives a view that connects late, or reloads, the whole conversation', async () => {
+        const { pair, host } = serve({
+            reply: [ask, { kind: 'message', text: 'Ran it.', typing: false }],
+            usage: (turns) => ({ used: turns * 10, total: 100 }),
         });
-        // The transcript is the UI's: none of it is replayed.
-        expect(reloaded.types()).not.toContain('transcript');
+        host.setMode('code');
+        await host.send(textToPrompt('go'));
+        await settle();
+
+        // Nobody was listening for any of that, and the approval is still open.
+        const first = await connectToAgent(pair.view);
+        expect(lines(first)).toEqual(['user: go (sent)', 'approval 1:run open']);
+        expect(first.state.modes.current).toBe('code');
+        expect(first.state.turnOpen).toBe(true);
+
+        // A reload: the old view goes, a new one says hello on the same
+        // channel, and can still answer what was waiting.
+        first.dispose();
+        const reloaded = await connectToAgent(pair.view);
+        expect(lines(reloaded)).toEqual(['user: go (sent)', 'approval 1:run open']);
+        reloaded.answerApproval('1:run', allow);
+        await settle();
+
+        expect(lines(reloaded)).toEqual([
+            'user: go (sent)',
+            'approval 1:run allow',
+            'agent: Ran it.',
+        ]);
+        expect(reloaded.state.usage).toEqual({ used: 10, total: 100 });
+        // And the host holds exactly what the view does.
+        expect(reloaded.state).toEqual(JSON.parse(JSON.stringify(host.state)));
+    });
+
+    it('shows every view the prompt another sent, and the answer another gave', async () => {
+        const { pair } = serve({
+            reply: [ask, { kind: 'message', text: 'Hi.', typing: false }],
+        });
+        const one = await connectToAgent(pair.view);
+        const two = await connectToAgent(pair.addView());
+
+        await one.send(textToPrompt('go'));
+        await settle();
+        expect(lines(two)).toEqual(['user: go (sent)', 'approval 1:run open']);
+        expect(two.state.turnOpen).toBe(true);
+
+        // Answered in one; a late click in the other does nothing.
+        two.answerApproval('1:run', allow);
+        one.answerApproval('1:run', { ...allow, optionId: 'deny', outcome: 'deny' });
+        await settle();
+
+        for (const view of [one, two]) {
+            expect(lines(view)).toEqual(['user: go (sent)', 'approval 1:run allow', 'agent: Hi.']);
+        }
+    });
+
+    it('answers a form from the view by its entry', async () => {
+        const { pair } = serve({
+            reply: [
+                {
+                    kind: 'input-required',
+                    requests: [{ key: 'name', kind: 'form', message: 'Your name?', schema: {} }],
+                },
+                { kind: 'message', text: 'Thanks.', typing: false },
+            ],
+        });
+        const view = await connectToAgent(pair.view);
+        await view.send(textToPrompt('ask me'));
+        await settle();
+
+        const form = view.state.transcript.entries.find((entry) => entry.kind === 'input-required');
+        expect(form).toBeDefined();
+        const answer = { key: '1:name', action: 'accept', content: { name: 'Ada' } } as const;
+        view.answerInput(form?.id ?? '', [answer]);
+        await settle();
+
+        expect(view.state.transcript.entries.find((entry) => entry.id === form?.id)).toMatchObject({
+            responses: [answer],
+        });
+        expect(lines(view).at(-1)).toBe('agent: Thanks.');
+    });
+
+    it('adds the application’s own entries, and starts over, for every view', async () => {
+        const { pair } = serve();
+        const one = await connectToAgent(pair.view);
+        const two = await connectToAgent(pair.addView());
+
+        one.dispatch({ type: 'agent/message-chunk', role: 'system', text: 'Saved.' });
+        await settle();
+        expect(lines(two)).toEqual(['system: Saved.']);
+
+        two.reset();
+        await settle();
+        expect(lines(one)).toEqual([]);
     });
 
     it('waits for a host that is not serving yet', async () => {
@@ -243,52 +308,69 @@ describe('relay', () => {
         const pending = connectToAgent(pair.view);
         await settle();
 
-        serveAgentConnection(createMockConnection({ ...instant, agent: 'Late' }), pair.host);
-        const connection = await pending;
+        const agent = createMockConnection({ ...instant, agent: 'Late' });
+        serveAgentSession(createAgentSession(agent), pair.host);
+        const view = await pending;
 
-        const events: AgentSessionEvent[] = [];
-        connection.subscribe((event) => events.push(event));
-        expect(events[0]).toEqual({ type: 'status', status: { state: 'ready', agent: 'Late' } });
+        expect(view.state.status).toEqual({ state: 'ready', agent: 'Late' });
+    });
+
+    it('takes a host’s whole state when it serves afresh', async () => {
+        const pair = createChannelPair();
+        const before = createAgentSession(createMockConnection({ ...instant, agent: 'Old' }));
+        const stop = serveAgentSession(before, pair.host);
+        const view = await connectToAgent(pair.view);
+        stop();
+
+        const after = createAgentSession(createMockConnection({ ...instant, agent: 'New' }));
+        after.dispatch({ type: 'agent/message-chunk', role: 'system', text: 'Welcome back.' });
+        serveAgentSession(after, pair.host);
+        await settle();
+
+        expect(view.state.status).toEqual({ state: 'ready', agent: 'New' });
+        expect(lines(view)).toEqual(['system: Welcome back.']);
     });
 
     it('stops all traffic to a view once it is disposed', async () => {
-        const { pair, agent } = serve();
-        const { connection, events } = await connect(pair.view);
-        events.length = 0;
+        const { pair, host } = serve();
+        const view = await connectToAgent(pair.view);
+        const heard: string[] = [];
+        view.subscribe((update) => heard.push(update.type));
 
-        connection.dispose();
-        await agent.sendPrompt(textToPrompt('hi'), []);
+        view.dispose();
+        await host.send(textToPrompt('hi'));
         await settle();
 
-        expect(events).toEqual([]);
-        await expect(connection.sendPrompt(textToPrompt('again'), [])).rejects.toThrow(
-            'The connection to the agent was closed.',
-        );
+        expect(heard).toEqual([]);
+        await expect(view.send(textToPrompt('again'))).resolves.toBe(false);
     });
 
     it('stops the host on dispose: the view hears it has gone, then nothing', async () => {
         const { pair, agent, stop } = serve({ reply: [ask] });
-        const { connection, events } = await connect(pair.view);
-        events.length = 0;
+        const view = await connectToAgent(pair.view);
 
         stop();
         await settle();
-        expect(events).toEqual([{ type: 'status', status: { state: 'stopped' } }]);
-        expect(agent.listenerCount).toBe(0);
+        expect(view.state.status).toEqual({ state: 'stopped' });
+        // The session goes on; only the serving stopped.
+        expect(agent.listenerCount).toBe(1);
 
         const sent = pair.log.length;
         // The request goes out, and no one answers it.
-        const prompt = connection.sendPrompt(textToPrompt('hi'), []);
+        const prompt = view.send(textToPrompt('hi'));
         await settle();
         expect(pair.log.slice(sent).map(({ from }) => from)).toEqual(['view']);
-        connection.dispose();
-        await expect(prompt).rejects.toThrow('The connection to the agent was closed.');
+        view.dispose();
+        await expect(prompt).resolves.toBe(false);
     });
 
     it('ignores what is not the relay’s, or is another version of it', async () => {
-        const { pair, agent } = serve();
-        const { connection, events } = await connect(pair.view);
-        events.length = 0;
+        const { pair } = serve();
+        const view = await connectToAgent(pair.view);
+        // The state the host broadcast on serving arrives too, as well as its answer.
+        await settle();
+        const heard: string[] = [];
+        view.subscribe((update) => heard.push(update.type));
         const sent = pair.log.length;
 
         for (const message of [
@@ -305,15 +387,14 @@ describe('relay', () => {
         pair.inject('views', { relay: AGENT_RELAY, version: AGENT_RELAY_VERSION, kind: 'novel' });
         await settle();
 
-        expect(events).toEqual([]);
+        expect(heard).toEqual([]);
         expect(pair.log.length).toBe(sent);
         expect(isAgentRelayMessage({ kind: 'hello' })).toBe(false);
 
         // And it still works.
-        connection.setMode('code');
+        view.setMode('code');
         await settle();
-        expect(agent.listenerCount).toBe(1);
-        expect(events).toEqual([{ type: 'modes', modes: { ...modes, current: 'code' } }]);
+        expect(view.state.modes.current).toBe('code');
     });
 
     it('answers a request it does not know with an error, not silence', async () => {
@@ -342,31 +423,29 @@ describe('relay', () => {
 
     it('serves two views at once, each answered on its own', async () => {
         const { pair } = serve({ reply: [{ kind: 'message', text: 'Hi.', typing: false }] });
-        const one = await connect(pair.view);
-        const two = await connect(pair.addView());
+        const one = await connectToAgent(pair.view);
+        const two = await connectToAgent(pair.addView());
 
-        const sent = one.connection.sendPrompt(textToPrompt('go'), []);
-        // The agent is busy with the first: the second view's prompt is refused,
-        // and the refusal reaches the second view only.
-        const refused = two.connection.sendPrompt(textToPrompt('me too'), []);
-        await expect(sent).resolves.toBeUndefined();
-        await expect(refused).rejects.toThrow('Echo is still working on the last prompt.');
+        const sent = one.send(textToPrompt('go'));
+        // The agent is busy with the first: the second view's prompt is
+        // refused, and the answer reaches the second view only.
+        const refused = two.send(textToPrompt('me too'));
+        await expect(sent).resolves.toBe(true);
+        await expect(refused).resolves.toBe(false);
         await settle();
 
-        expect(text(one.events)).toBe('Hi.');
-        expect(text(two.events)).toBe('Hi.');
+        expect(lines(one)).toEqual(lines(two));
+        expect(lines(one)).toContain('agent: Hi.');
     });
 
     it('offers start only when the host’s connection has one', async () => {
-        const { pair } = serve({ status: 'stopped' });
-        const { connection, events } = await connect(pair.view);
-        expect(connection.start).toBeTypeOf('function');
-        connection.start?.();
+        const { pair, agent } = serve({ status: 'stopped' });
+        const view = await connectToAgent(pair.view);
+        expect(view.state.canStart).toBe(true);
+        view.start();
         await settle();
-        expect(events.filter((event) => event.type === 'status').at(-1)).toEqual({
-            type: 'status',
-            status: { state: 'ready', agent: 'Echo' },
-        });
+        expect(view.state.status).toEqual({ state: 'ready', agent: 'Echo' });
+        expect(agent.listenerCount).toBe(1);
 
         const owned = createChannelPair();
         const mock = createMockConnection(instant);
@@ -378,9 +457,9 @@ describe('relay', () => {
             answerApproval: (id, decision) => mock.answerApproval(id, decision),
             answerInput: (response) => mock.answerInput(response),
         };
-        serveAgentConnection(withoutStart, owned.host);
-        const view = await connectToAgent(owned.view);
-        expect(view.start).toBeUndefined();
+        serveAgentSession(createAgentSession(withoutStart), owned.host);
+        const other = await connectToAgent(owned.view);
+        expect(other.state.canStart).toBe(false);
     });
 
     it('gives up waiting for a host when aborted', async () => {
@@ -392,34 +471,22 @@ describe('relay', () => {
     });
 });
 
-// ─── The session hook, on a relayed connection ──────────────────────────────
+// ─── The session hook, on a relayed session ─────────────────────────────────
 
-function Chat({
-    connection,
-    out,
-}: {
-    connection: AgentConnection;
-    out: { s?: UseAgentSessionReturn };
-}) {
-    const session = useAgentSession(connection);
-    out.s = session;
+function Chat({ session, out }: { session: AgentSession; out: { s?: UseAgentSessionReturn } }) {
+    const driven = useAgentSession(session);
+    out.s = driven;
     return (
         <>
             <ul>
-                {session.entries.map((entry) => (
-                    <li key={entry.id}>
-                        {entry.kind === 'message'
-                            ? `${entry.role}: ${entry.text} (${entry.delivery ?? '-'})`
-                            : entry.kind === 'approval'
-                              ? `approval ${entry.request.id} ${entry.decision?.outcome ?? 'open'}`
-                              : entry.kind}
-                    </li>
+                {lines(session).map((line, at) => (
+                    <li key={at}>{line}</li>
                 ))}
             </ul>
-            <output aria-label="turn">{session.working ? 'working' : 'idle'}</output>
+            <output aria-label="turn">{driven.working ? 'working' : 'idle'}</output>
             <button
                 type="button"
-                onClick={() => session.answerApproval('1:run', { ...allow, by: 'user' })}
+                onClick={() => driven.answerApproval('1:run', { ...allow, by: 'user' })}
             >
                 Allow
             </button>
@@ -432,9 +499,9 @@ describe('relay: driving useAgentSession', () => {
         const { pair } = serve({
             reply: [ask, { kind: 'message', text: 'Done.', typing: false }],
         });
-        const connection = await connectToAgent(pair.view);
+        const session = await connectToAgent(pair.view);
         const out: { s?: UseAgentSessionReturn } = {};
-        render(<Chat connection={connection} out={out} />);
+        render(<Chat session={session} out={out} />);
 
         expect(out.s?.status).toEqual({ state: 'ready', agent: 'Echo' });
         expect(out.s?.modes).toEqual(modes);
@@ -453,7 +520,7 @@ describe('relay: driving useAgentSession', () => {
         });
 
         expect(screen.getByText('approval 1:run allow')).toBeTruthy();
-        expect(screen.getByText('agent: Done. (-)')).toBeTruthy();
+        expect(screen.getByText('agent: Done.')).toBeTruthy();
         expect(screen.getByLabelText('turn').textContent).toBe('idle');
         expect(out.s?.stopReason).toBe('done');
     });

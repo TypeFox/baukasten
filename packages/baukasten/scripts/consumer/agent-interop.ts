@@ -15,8 +15,9 @@ import {
     connectToAgent,
     createPendingRequests,
     createSessionChanges,
+    createAgentSession,
     createTranscriptState,
-    serveAgentConnection,
+    serveAgentSession,
     serverId,
     textToPrompt,
     transcriptReducer,
@@ -24,6 +25,7 @@ import {
     type AgentConnection,
     type AgentRelayChannel,
     type AgentServices,
+    type AgentSession,
     type AgentSessionEvent,
     type ApprovalRequest,
     type FileChange,
@@ -109,10 +111,11 @@ const hostEnd: AgentRelayChannel = pair.host;
 // The application's approvals are composed onto it by the core entry, and its
 // services served beside it.
 export const withApprovals: AgentConnection = withAppApprovals(connection);
-export const stopServing: () => void = serveAgentConnection(withApprovals, hostEnd, {
+export const hostSession: AgentSession = createAgentSession(withApprovals, {
     services: { changes },
 });
-export const relayed: Promise<AgentConnection> = connectToAgent(pair.view);
+export const stopServing: () => void = serveAgentSession(hostSession, hostEnd);
+export const relayed: Promise<AgentSession> = connectToAgent(pair.view);
 export const relayedServices: Promise<AgentServices> = connectToAgent(pair.addView()).then(
     (view) => view.services,
 );
@@ -147,16 +150,23 @@ export const fromSessionChanges: AgentConnection = createAcpConnection({
     },
     serverId: session.serverId('agent'),
 });
-// The host serves, by the session entry, a connection the core entry typed …
+// The host holds, by the session entry, a session over a connection the core
+// entry typed, and serves it …
 const sessionPair = createChannelPair();
-export const stopSessionServing: () => void = session.serveAgentConnection(
-    withApprovals,
+export const sessionHost: session.LocalAgentSession = session.createAgentSession(withApprovals, {
+    services: { changes } satisfies AgentServices,
+});
+export const stopSessionServing: () => void = session.serveAgentSession(
+    sessionHost,
     sessionPair.host,
-    { services: { changes } satisfies AgentServices },
 );
-// … and the core entry's view drives what the session entry composed.
+// … and the core entry's view is a session the session entry's types take.
 export const sessionApprovals: AgentConnection = session.withAppApprovals(connection);
-export const sessionRelayed: Promise<session.AgentConnection> = connectToAgent(sessionPair.view);
+export const sessionRelayed: Promise<session.AgentSession> = connectToAgent(sessionPair.view);
+export const sessionReplayed: session.AgentSessionState = session.agentSessionReducer(
+    hostSession.state,
+    { type: 'turn-start' },
+);
 export const sessionEvent: session.AgentSessionEvent = events[0];
 export const coreAction: TranscriptAction = { type: 'agent/approval', request: approval };
 transcriptReducer(session.createTranscriptState(), coreAction);
@@ -174,10 +184,10 @@ export const launchedPort: Promise<AcpPort> = spawnAcpAgent({
     session: launched,
     mcpServers: [tools],
 }).then((agent) => agent.port);
-// … and its own connection is the core entry's, served by the session entry.
+// … and its own connection is the core entry's, held and served by the session entry.
 const nodeAgent = createAcpAgent({ command: { label: 'Agent', command: 'agent' }, cwd: '/' });
 export const nodeConnection: AgentConnection = nodeAgent.connection;
-export const stopNodeServing: () => void = session.serveAgentConnection(
-    session.withAppApprovals(nodeAgent.connection),
+export const stopNodeServing: () => void = session.serveAgentSession(
+    session.createAgentSession(session.withAppApprovals(nodeAgent.connection)),
     createChannelPair().host,
 );

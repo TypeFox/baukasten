@@ -10,7 +10,7 @@
  *     cwd: workspace,
  *     files: { readTextFile, writeTextFile },
  * });
- * serveAgentConnection(agent.connection, channel);
+ * serveAgentSession(createAgentSession(agent.connection), channel);
  * void agent.start();
  * ```
  *

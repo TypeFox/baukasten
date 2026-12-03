@@ -356,10 +356,10 @@ function readCursors(cursor: string | undefined): Record<number, string> | undef
 /**
  * Everything an application plugs into a session, each piece optional.
  *
- * Given to `useAgentSession` as its `services` option, or to
- * `serveAgentConnection` when the application lives on the far side of a
- * relay — in which case `connectToAgent`'s connection carries the same
- * pieces, as proxies, in its own `services`.
+ * Given to the session that holds the conversation — `createAgentSession`,
+ * or `useAgentSession`'s `services` option when the hook makes the session.
+ * When the session lives on the far side of a relay, `connectToAgent`'s
+ * session carries the same pieces, as proxies, in its own `services`.
  *
  * Commands the application lists here are its own, and the agent has never
  * heard of them: whoever sends the prompt turns a pinned one into text first,

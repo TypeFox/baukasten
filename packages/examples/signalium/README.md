@@ -88,11 +88,13 @@ How the chat is put together:
   agent that crashes, needs sign-in, or waits to be cancelled.
 - `src/extension/chat-panel.ts` composes Signalium's own approvals onto that
   connection with `withAppApprovals` — reviewing every write as a diff,
-  refusing edits that would not validate, asking before playback — and serves
-  it to the chat with `serveAgentConnection`, together with Signalium's
-  services (`chat-services.ts`, `attachment-picker.ts`): `@` mentions from the
-  Langium index, Signalium's prompts under `/`, VS Code's file picker, the
-  session's changes, and the MCP server for the developer panel.
+  refusing edits that would not validate, asking before playback — and plugs
+  it into the conversation it holds for the panel's life (`createAgentSession`),
+  together with Signalium's services (`chat-services.ts`,
+  `attachment-picker.ts`): `@` mentions from the Langium index, Signalium's
+  prompts under `/`, VS Code's file picker, the session's changes, and the MCP
+  server for the developer panel. `serveAgentSession` serves that conversation
+  to the chat, which draws a copy of it, so a reloaded webview shows it whole.
 - The extension host takes all of that from `baukasten-ui/agent/session`, the
   session layer without React, and the launcher from
   `baukasten-ui/agent/acp/node`, so its bundle carries no React or components;

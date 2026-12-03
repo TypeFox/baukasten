@@ -1,9 +1,10 @@
 # Agent on a web server
 
 `baukasten-ui/agent` with a web server as the backend. `server.mjs` runs Claude over ACP
-(`createAcpAgent`) and serves its session with `serveAgentConnection`; the page connects with
-`connectToAgent` and draws the chat with `useAgentSession`. It is the same session, relay and UI
-as Signalium, with a WebSocket where Signalium uses postMessage.
+(`createAcpAgent`), holds the conversation (`createAgentSession`) and serves it with
+`serveAgentSession`; the page connects with `connectToAgent` and draws its copy with
+`useAgentSession`. Reload the page or open a second tab: each shows the whole conversation. It is
+the same session, relay and UI as Signalium, with a WebSocket where Signalium uses postMessage.
 
 Prerequisites: run `claude` in a terminal once and sign in; the agent uses the same account.
 

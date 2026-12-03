@@ -41,7 +41,7 @@ import {
     type ApprovalDecision,
     type ProtocolMessage,
     type PromptValue,
-    type RelayedAgentConnection,
+    type RelayedAgentSession,
     type TranscriptFilterState,
     type TurnStopReason,
 } from 'baukasten-ui/agent';
@@ -95,15 +95,15 @@ const STOP_NOTES: Readonly<Record<string, string>> = {
  * draw but that it is connecting.
  */
 export function App() {
-    const [connection, setConnection] = useState<RelayedAgentConnection>();
+    const [relayed, setRelayed] = useState<RelayedAgentSession>();
 
     useEffect(() => {
         const controller = new AbortController();
-        let connected: RelayedAgentConnection | undefined;
+        let connected: RelayedAgentSession | undefined;
         connectToAgent(relayChannel, { signal: controller.signal }).then(
             (made) => {
                 connected = made;
-                setConnection(made);
+                setRelayed(made);
             },
             // Aborted: this mount is gone, and the next one connects afresh.
             () => undefined,
@@ -114,7 +114,7 @@ export function App() {
         };
     }, []);
 
-    if (!connection) {
+    if (!relayed) {
         return (
             <div className="chat chat-connecting">
                 <Spinner size="sm" />
@@ -122,14 +122,14 @@ export function App() {
             </div>
         );
     }
-    return <Chat connection={connection} />;
+    return <Chat relayed={relayed} />;
 }
 
-function Chat({ connection }: { readonly connection: RelayedAgentConnection }) {
+function Chat({ relayed }: { readonly relayed: RelayedAgentSession }) {
     const [note, setNote] = useState<string>();
-    const session = useAgentSession(connection, {
-        // Signalium's `@`, `/`, picker, changes and server, served by the extension.
-        services: connection.services,
+    // The conversation is the extension's; this draws its copy. Signalium's
+    // `@`, `/`, picker, changes and server come with it, as proxies.
+    const session = useAgentSession(relayed, {
         onTurnEnd: (reason: TurnStopReason) => setNote(STOP_NOTES[reason]),
     });
     const [agents, setAgents] = useState<AgentsAvailableParams>({ agents: [], current: '' });
@@ -174,7 +174,7 @@ function Chat({ connection }: { readonly connection: RelayedAgentConnection }) {
         answerApproval,
         answerInput,
         cancelInput,
-        transcript,
+        session: conversation,
     } = session;
 
     const triggers = useMemo(
@@ -314,7 +314,7 @@ function Chat({ connection }: { readonly connection: RelayedAgentConnection }) {
     // Another agent is another session: the conversation starts over.
     const choose = (id: string) => {
         if (id === agents.current) return;
-        transcript.reset();
+        conversation.reset();
         setNote(undefined);
         setTools(undefined);
         setShowChanges(false);
@@ -401,7 +401,7 @@ function Chat({ connection }: { readonly connection: RelayedAgentConnection }) {
                         <DeveloperPanel
                             traffic={traffic}
                             servers={servers}
-                            service={connection.services.servers}
+                            service={relayed.services.servers}
                         />
                     </main>
                 ) : (

@@ -2,8 +2,9 @@
  * baukasten-ui/agent/session
  *
  * The session layer with no UI attached: the protocol-free connection, the
- * relay that carries it across a process boundary, the application's
- * approvals and services, and the plain-data vocabulary they speak.
+ * session that holds the conversation beside the agent, the relay that
+ * carries it across a process boundary, the application's approvals and
+ * services, and the plain-data vocabulary they speak.
  *
  * Its own entry because this half runs beside the agent — typically in an
  * editor's extension host, a Node process — while the components run in the
@@ -45,17 +46,27 @@ export type {
     TurnStopReason,
 } from './connection';
 
+export { agentSessionReducer, createAgentSession, createAgentSessionState } from './agentSession';
+export type {
+    AgentSession,
+    AgentSessionState,
+    AgentSessionStateListener,
+    AgentSessionUpdate,
+    ChangeDecisionRecord,
+    CreateAgentSessionOptions,
+    LocalAgentSession,
+} from './agentSession';
+
 export {
     AGENT_RELAY,
     AGENT_RELAY_VERSION,
     connectToAgent,
     isAgentRelayMessage,
-    serveAgentConnection,
+    serveAgentSession,
 } from './relay';
 export type {
     AgentRelayChannel,
     AgentRelayClosed,
-    AgentRelayEvent,
     AgentRelayHello,
     AgentRelayMessage,
     AgentRelayMethod,
@@ -63,12 +74,11 @@ export type {
     AgentRelayRequests,
     AgentRelayResponse,
     AgentRelayServices,
-    AgentRelayServiceUpdate,
     AgentRelayState,
     AgentRelayStateMessage,
+    AgentRelayUpdate,
     ConnectToAgentOptions,
-    RelayedAgentConnection,
-    ServeAgentConnectionOptions,
+    RelayedAgentSession,
 } from './relay';
 
 export { withAppApprovals } from './appApprovals';

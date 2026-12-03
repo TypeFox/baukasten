@@ -13,10 +13,11 @@ import {
 import { RequestError } from '@agentclientprotocol/sdk';
 import type { Messenger } from 'vscode-messenger';
 import {
+    createAgentSession,
     createPermissionMemory,
     createServerStore,
     createSessionChanges,
-    serveAgentConnection,
+    serveAgentSession,
     serverId,
     withAppApprovals,
     type AgentConnection,
@@ -24,6 +25,7 @@ import {
     type AgentServices,
     type AgentStatus,
     type AppApprovalConnection,
+    type LocalAgentSession,
     type ApprovalOption,
     type ServerId,
     type TurnStopReason,
@@ -168,6 +170,13 @@ export class ChatPanel {
         },
     });
     private readonly services: AgentServices;
+    /**
+     * The conversation, held here for the panel's life: the view draws a copy
+     * of it, so a reloaded view shows it all. Each agent's connection is
+     * plugged into it in turn.
+     */
+    private readonly conversation: LocalAgentSession;
+    private readonly stopServing: () => void;
     /** The relay's messages, on their own notification beside Signalium's. */
     private readonly channel: AgentRelayChannel;
 
@@ -206,6 +215,8 @@ export class ChatPanel {
             changes: this.changes,
             servers: this.servers,
         };
+        this.conversation = createAgentSession(undefined, { services: this.services });
+        this.stopServing = serveAgentSession(this.conversation, this.channel);
         this.session = this.openSession();
         void this.refreshServers();
     }
@@ -258,8 +269,8 @@ export class ChatPanel {
     }
 
     /**
-     * A session for the chosen agent, served to the view. The agent itself
-     * starts later, with the first prompt or Start.
+     * A session for the chosen agent, plugged into the conversation the view
+     * draws. The agent itself starts later, with the first prompt or Start.
      */
     private openSession(): Session {
         const agentId = serverId(this.chosen.id);
@@ -295,20 +306,18 @@ export class ChatPanel {
             app,
             agentId,
             dispose: () => {
-                // Said before the relay closes, so the view shows it, and so
-                // whatever is still waiting is answered as cancelled.
+                // Said before the conversation lets go of it, so the view
+                // shows it, and so whatever is still waiting is answered as
+                // cancelled.
                 acp.reportStatus({ state: 'stopped' });
                 app.dispose();
                 unwatch();
-                stopServing();
             },
         };
         const unwatch = acp.subscribe((event) => {
             if (event.type === 'turn-end') this.turnEnded(session, event.reason);
         });
-        const stopServing = serveAgentConnection(served, this.channel, {
-            services: this.services,
-        });
+        this.conversation.setConnection(served);
         return session;
     }
 
@@ -743,6 +752,8 @@ export class ChatPanel {
         this.agent = undefined;
         this.session.dispose();
         this.forgetSession();
+        this.stopServing();
+        this.conversation.dispose();
         for (const disposable of this.disposables.splice(0)) disposable.dispose();
     }
 }

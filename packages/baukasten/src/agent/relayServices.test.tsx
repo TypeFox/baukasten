@@ -3,20 +3,23 @@
  * that copies every message through JSON and refuses anything that is not
  * plain data — so each piece here is proved to survive postMessage.
  *
- * The host is given the services as an application in an extension host
- * would build them; every assertion is made through the view's connection.
+ * The host's session is given the services as an application in an
+ * extension host would build them; every assertion is made through the
+ * view's session.
  */
 
 import { File as NodeFile } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createAgentSession } from './agentSession';
 import { withAppApprovals } from './appApprovals';
-import type { AgentSessionEvent } from './connection';
+import type { AgentConnection } from './connection';
 import {
     AGENT_RELAY,
     AGENT_RELAY_VERSION,
     connectToAgent,
-    serveAgentConnection,
+    serveAgentSession,
+    type AgentRelayChannel,
     type AgentRelayResponse,
 } from './relay';
 import {
@@ -88,10 +91,15 @@ const review: ApprovalRequest = {
     ],
 };
 
+/** Serves a session over `agent` with the application's services, as an extension host would. */
+function host(agent: AgentConnection, channel: AgentRelayChannel, services: AgentServices = {}) {
+    return serveAgentSession(createAgentSession(agent, { services }), channel);
+}
+
 function serve(services: AgentServices, options: MockConnectionOptions = {}) {
     const pair = createChannelPair();
     const agent = createMockConnection({ ...instant, agent: 'Echo', ...options });
-    const stop = serveAgentConnection(agent, pair.host, { services });
+    const stop = host(agent, pair.host, services);
     return { pair, agent, stop };
 }
 
@@ -100,7 +108,7 @@ afterEach(cleanup);
 describe('relay: the application’s services', () => {
     it('offers none when the host was given none', async () => {
         const pair = createChannelPair();
-        serveAgentConnection(createMockConnection(instant), pair.host);
+        host(createMockConnection(instant), pair.host);
         const connection = await connectToAgent(pair.view);
 
         expect(connection.services).toEqual({});
@@ -190,28 +198,41 @@ describe('relay: the application’s services', () => {
         const store = createSessionChanges({ revert });
         store.add({ path: 'a.sig', original: 'old', modified: 'new' });
         const { pair } = serve({ changes: store });
-        const { services } = await connectToAgent(pair.view);
+        const view = await connectToAgent(pair.view);
 
         const heard: (readonly SessionChange[])[] = [];
-        services.changes?.subscribe((changes) => heard.push(changes));
+        view.services.changes?.subscribe((changes) => heard.push(changes));
         store.addReported({ path: 'b.sig', original: '', modified: 'made' });
         await settle();
 
-        // Told the list at once, and again whole when it changed. (The host's
-        // first state and its answer to the hello may both tell the first.)
-        expect(heard[0].map(({ path }) => path)).toEqual(['a.sig']);
-        const latest = last(heard) ?? [];
-        expect(latest.map(({ path }) => path)).toEqual(['a.sig', 'b.sig']);
-        await expect(Promise.resolve(services.changes?.revert?.(latest[0]))).resolves.toBe(true);
-        await expect(Promise.resolve(services.changes?.revert?.(latest[1]))).resolves.toBe(false);
+        // Told the list at once, and again whole when it changed.
+        expect(heard.map((changes) => changes.map(({ path }) => path))).toEqual([
+            ['a.sig'],
+            ['a.sig', 'b.sig'],
+        ]);
+        // Rejected through the session, which reverts on the host.
+        const deny = { optionId: 'reject', outcome: 'deny', scope: { level: 'once' } } as const;
+        await expect(view.decideChange('a.sig', deny)).resolves.toBe(true);
+        await expect(view.decideChange('b.sig', deny)).resolves.toBe(false);
+        await settle();
         expect(revert).toHaveBeenCalledWith({ path: 'a.sig', original: 'old', modified: 'new' });
+        expect(view.state.changes.map(({ path, decision }) => [path, decision?.outcome])).toEqual([
+            ['a.sig', 'deny'],
+            ['b.sig', undefined],
+        ]);
     });
 
-    it('offers no revert when the host cannot', async () => {
-        const { pair } = serve({ changes: createSessionChanges() });
-        const { services } = await connectToAgent(pair.view);
+    it('records a rejection without reverting when the host cannot revert', async () => {
+        const store = createSessionChanges();
+        store.add({ path: 'a.sig', original: 'old', modified: 'new' });
+        const { pair } = serve({ changes: store });
+        const view = await connectToAgent(pair.view);
 
-        expect(services.changes?.revert).toBeUndefined();
+        const deny = { optionId: 'reject', outcome: 'deny', scope: { level: 'once' } } as const;
+        await expect(view.decideChange('a.sig', deny)).resolves.toBe(true);
+        await settle();
+        expect(view.state.changes[0].decision?.outcome).toBe('deny');
+        expect(view.services.changes?.revert).toBeUndefined();
     });
 
     it('reports the host’s servers, and runs their actions from the view', async () => {
@@ -326,19 +347,17 @@ describe('relay: the application’s approvals and commands', () => {
         const agent = createMockConnection({ ...instant, agent: 'Echo' });
         const answerAgent = vi.spyOn(agent, 'answerApproval');
         const wrapped = withAppApprovals(agent);
-        serveAgentConnection(wrapped, pair.host);
-        const connection = await connectToAgent(pair.view);
-        const events: AgentSessionEvent[] = [];
-        connection.subscribe((event) => events.push(event));
+        host(wrapped, pair.host);
+        const view = await connectToAgent(pair.view);
 
         const decided = wrapped.requestApproval(review);
         await settle();
-        expect(last(events)).toMatchObject({
-            type: 'transcript',
-            action: { type: 'agent/approval', request: review },
+        expect(last(view.state.transcript.entries)).toMatchObject({
+            kind: 'approval',
+            request: review,
         });
 
-        connection.answerApproval('review-1', {
+        view.answerApproval('review-1', {
             optionId: 'reject',
             outcome: 'deny',
             scope: { level: 'once' },
@@ -358,7 +377,7 @@ describe('relay: the application’s approvals and commands', () => {
                 },
             },
         );
-        const connection = await connectToAgent(pair.view);
+        const view = await connectToAgent(pair.view);
         const pinned: PromptValue = [
             {
                 type: 'command',
@@ -371,7 +390,7 @@ describe('relay: the application’s approvals and commands', () => {
             { type: 'text', text: ' and make it louder' },
         ];
 
-        await connection.sendPrompt(pinned, []);
+        await view.send(pinned);
         await settle();
 
         // Expanding it is the host's sender's: it must see whose command it is.
@@ -413,13 +432,14 @@ function Chat({ session }: { session: UseAgentSessionReturn }) {
 }
 
 function Host({
-    connection,
+    relayed,
     out,
 }: {
-    connection: Awaited<ReturnType<typeof connectToAgent>>;
+    relayed: Awaited<ReturnType<typeof connectToAgent>>;
     out: { s?: UseAgentSessionReturn };
 }) {
-    const session = useAgentSession(connection, { services: connection.services });
+    // The relayed session's services are the host's, as proxies.
+    const session = useAgentSession(relayed);
     out.s = session;
     return <Chat session={session} />;
 }
@@ -436,10 +456,10 @@ describe('relay: useAgentSession with the application’s services', () => {
                 commands: [{ name: 'review', label: 'Review' }],
             }),
         );
-        serveAgentConnection(agent, pair.host, { services: { commands, changes } });
-        const connection = await connectToAgent(pair.view);
+        host(agent, pair.host, { commands, changes });
+        const relayed = await connectToAgent(pair.view);
         const out: { s?: UseAgentSessionReturn } = {};
-        render(<Host connection={connection} out={out} />);
+        render(<Host relayed={relayed} out={out} />);
         await act(settle);
 
         const { items } = (await out.s?.commandSource.search({ query: '' })) ?? { items: [] };

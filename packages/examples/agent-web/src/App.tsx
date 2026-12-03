@@ -12,7 +12,7 @@ import {
     useAgentSession,
     type AgentRelayChannel,
     type PromptValue,
-    type RelayedAgentConnection,
+    type RelayedAgentSession,
 } from 'baukasten-ui/agent';
 
 const BADGES = {
@@ -33,7 +33,7 @@ const centered = {
 
 /** The view half of the relay, over a WebSocket where Signalium uses postMessage. */
 export function App() {
-    const [connection, setConnection] = useState<RelayedAgentConnection>();
+    const [relayed, setRelayed] = useState<RelayedAgentSession>();
     const [closed, setClosed] = useState(false);
 
     useEffect(() => {
@@ -47,12 +47,12 @@ export function App() {
                 return () => socket.removeEventListener('message', handle);
             },
         };
-        let connected: RelayedAgentConnection | undefined;
+        let connected: RelayedAgentSession | undefined;
         socket.addEventListener('open', () =>
             connectToAgent(channel, { signal: controller.signal }).then(
                 (made) => {
                     connected = made;
-                    setConnection(made);
+                    setRelayed(made);
                 },
                 () => undefined,
             ),
@@ -74,7 +74,7 @@ export function App() {
             </div>
         );
     }
-    if (!connection) {
+    if (!relayed) {
         return (
             <div style={centered}>
                 <Spinner size="sm" />
@@ -82,11 +82,12 @@ export function App() {
             </div>
         );
     }
-    return <Chat connection={connection} />;
+    return <Chat relayed={relayed} />;
 }
 
-function Chat({ connection }: { readonly connection: RelayedAgentConnection }) {
-    const session = useAgentSession(connection);
+function Chat({ relayed }: { readonly relayed: RelayedAgentSession }) {
+    // A copy of the server's conversation: every tab shows the same one.
+    const session = useAgentSession(relayed);
     const [draft, setDraft] = useState<PromptValue>([]);
     const { answerApproval, entries, status, start } = session;
 

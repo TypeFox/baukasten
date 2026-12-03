@@ -243,9 +243,9 @@ export interface AgentConnection {
      * Listens until the returned function is called.
      *
      * A new listener is first told the current `status`, `modes`, `commands`
-     * and `usage`, so a view that mounts — or reloads — mid-session draws the
-     * truth rather than waiting for the next change. The transcript is not
-     * replayed: it is the UI's to keep.
+     * and `usage`, so whoever subscribes mid-session starts from the truth
+     * rather than waiting for the next change. The transcript is not
+     * replayed: an `AgentSession` keeps it, beside the connection.
      */
     subscribe(listener: AgentSessionListener): () => void;
 

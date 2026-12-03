@@ -1,26 +1,21 @@
 /**
- * An {@link AgentConnection}, wired to what the components need.
+ * An {@link AgentSession}, in the shapes the components take.
  *
- * Every application that drove an agent rebuilt the same layer by hand: fold
- * the agent's updates into a transcript, put the user's message on screen
- * before the round trip and settle it after, route each approval and form
- * answer back to the request it belongs to without answering twice, close the
- * cards a cancelled turn took back, and keep a stop button, a mode picker, a
- * `/` menu, a usage readout and a status banner in step with the agent. This
- * is that layer, once, against the protocol-free connection — so the same
- * code drives an ACP agent in a webview, a relayed one in another process, or
- * the scripted one in a story.
+ * The session holds the conversation: the transcript, the open turn, the
+ * requests waiting for an answer, the changes. This hook holds none of it. It
+ * reads the session's state, re-renders when it changes, and hands the
+ * components what they need — so a view that mounts, reloads or opens beside
+ * another draws the same conversation, because there is only one.
+ *
+ * Given an {@link AgentConnection} instead, it makes the session itself, in
+ * this view: what a story or an application with its agent in the same
+ * process needs. Given a relayed session (`connectToAgent`), it is driving a
+ * copy of one held beside the agent.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-    AgentConnection,
-    AgentModes,
-    AgentSessionEvent,
-    AgentStatus,
-    TurnStopReason,
-} from './connection';
-import { isPromptEmpty } from './prompt';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createAgentSession, type AgentSession, type LocalAgentSession } from './agentSession';
+import type { AgentConnection, AgentModes, AgentStatus, TurnStopReason } from './connection';
 import {
     mergeCommandSources,
     type AgentServices,
@@ -31,7 +26,6 @@ import type {
     ApprovalDecision,
     CommandItem,
     CommandSource,
-    InputRequest,
     InputRequiredEntry,
     InputResponse,
     MentionSource,
@@ -41,15 +35,12 @@ import type {
     ToolEntry,
     TranscriptEntry,
 } from './types';
-import { isInputRequiredEntry, isToolEntry } from './types';
 import type { UsageReadout } from './servers';
-import { useTranscript, type UseTranscriptReturn } from './useTranscript';
 
 /**
- * How a session is driven beyond the connection itself.
+ * How a session is driven beyond the session itself.
  *
  * An object, and every field optional, so what an application plugs in later
- * — its own approvals, more `/` and `@` sources, an attachment picker —
  * arrives as a new field rather than a new signature.
  */
 export interface UseAgentSessionOptions {
@@ -66,9 +57,12 @@ export interface UseAgentSessionOptions {
      * What the application plugs in beside the agent: its own `@` and `/`
      * sources, an attachment picker, the session's changes, its servers.
      *
+     * For a session the hook makes from a connection. A session made
+     * elsewhere has its own, which are used when this is absent — a relayed
+     * session's are proxies for the host's.
+     *
      * Each piece is followed for as long as it is the same object, so an
-     * inline `{ changes: store }` is fine while `store` is stable. Across a
-     * relay, pass the relayed connection's own `services`.
+     * inline `{ changes: store }` is fine while `store` is stable.
      */
     readonly services?: AgentServices;
 }
@@ -80,11 +74,11 @@ export interface UseAgentSessionReturn {
     /** The folded, render-ready list, for `Transcript`. */
     readonly entries: readonly TranscriptEntry[];
     /**
-     * The transcript underneath, for what the session does not do itself:
-     * dispatching the application's own entries, or `reset` when the
-     * conversation starts over.
+     * The session underneath, for what this does not do itself: dispatching
+     * the application's own entries, or `reset` when the conversation starts
+     * over.
      */
-    readonly transcript: UseTranscriptReturn;
+    readonly session: AgentSession;
 
     /** Where the agent is, for a status badge or a failure banner. */
     readonly status: AgentStatus;
@@ -105,24 +99,22 @@ export interface UseAgentSessionReturn {
     readonly stopReason: TurnStopReason | undefined;
 
     /**
-     * Sends a prompt: the message appears at once, pending, and is marked sent
-     * or failed when the connection answers. Resolves `true` once the agent
-     * has it and `false` when it could not be sent; never rejects, so a
-     * handler can fire it and forget.
+     * Sends a prompt: the message appears pending, and is marked sent or
+     * failed when the agent has it or could not be given it. Resolves `true`
+     * once the agent has it and `false` when it could not be sent; never
+     * rejects, so a handler can fire it and forget.
      *
-     * The message keeps its attachments without their `file` or `previewUrl`.
-     * The bytes are the connection's business, not the transcript's, and a
-     * preview from `useAttachments` is revoked by the `clear()` that normally
-     * follows a send — kept, it would be a broken image.
+     * The message keeps its attachments without their `file`, `previewUrl`
+     * or `contents`: the bytes are the agent's business, not the
+     * transcript's.
      */
     readonly send: (
         value: PromptValue,
         attachments?: readonly PromptAttachment[],
     ) => Promise<boolean>;
     /**
-     * Stops the turn. The connection answers what is still pending as
-     * cancelled and reports it withdrawn, which closes those cards; the turn
-     * is over when it reports `turn-end`.
+     * Stops the turn. What is still pending is answered as cancelled and
+     * withdrawn, which closes those cards; the turn is over when it ends.
      */
     readonly cancel: () => void;
     /** Starts or restarts the agent. Absent when the application owns its lifetime. */
@@ -163,8 +155,8 @@ export interface UseAgentSessionReturn {
     readonly pickAttachments: (() => Promise<readonly PickedAttachment[]>) | undefined;
     /**
      * What the session changed, file by file, for `SessionChanges`: the
-     * application's list with the decisions made here. Empty when the
-     * application reports none.
+     * application's list with the decisions made in the session. Empty when
+     * the application reports none.
      */
     readonly changes: readonly SessionChange[];
     /**
@@ -187,9 +179,10 @@ export interface UseAgentSessionReturn {
     /**
      * Answers an approval — `Approval`'s `onDecide`, given the request's id.
      *
-     * The first answer wins: the card shows it and the agent is sent it;
-     * later answers, and answers to a request already settled or withdrawn,
-     * do nothing. A decision with no `by` is recorded as the user's.
+     * The first answer wins, from whichever view gave it: the card shows it
+     * and the agent is sent it; later answers, and answers to a request
+     * already settled or withdrawn, do nothing. A decision with no `by` is
+     * recorded as the user's.
      */
     readonly answerApproval: (id: string, decision: ApprovalDecision) => void;
     /**
@@ -205,41 +198,18 @@ export interface UseAgentSessionReturn {
     readonly cancelInput: (entry: InputEntry) => void;
 }
 
-const STOPPED: AgentStatus = { state: 'stopped' };
-const NO_MODES: AgentModes = { available: [] };
-const NO_COMMANDS: readonly CommandItem[] = [];
-const NO_CHANGES: readonly SessionChange[] = [];
-
-/** A decision on a change, and the content it was made on. */
-interface ChangeDecision {
-    readonly modified: string;
-    readonly decision: ApprovalDecision;
-}
-
-/** The requests still waiting on an entry, or none once it has been answered. */
-function openRequests(entry: TranscriptEntry): readonly InputRequest[] {
-    if (isInputRequiredEntry(entry)) return entry.responses ? [] : entry.requests;
-    if (isToolEntry(entry)) return entry.inputRequests ?? [];
-    return [];
-}
-
-/** A file kept off the message: see {@link UseAgentSessionReturn.send}. */
-function forMessage(attachment: PromptAttachment): PromptAttachment {
-    const rest = { ...attachment };
-    delete rest.file;
-    delete rest.previewUrl;
-    return rest;
+function isSession(source: AgentSession | AgentConnection): source is AgentSession {
+    return 'state' in source && typeof (source as AgentSession).send === 'function';
 }
 
 /**
- * Drives an {@link AgentConnection}, returning what the agent components need
- * in the shapes they take.
+ * Drives a session, returning what the agent components need in the shapes
+ * they take.
  *
- * Subscribes on mount and whenever `connection` changes, and unsubscribes on
- * unmount — so a StrictMode double mount subscribes twice and is told the
- * current status twice, which is harmless. The transcript survives a change
- * of connection: whether a new connection is a new conversation is the
- * application's call, made with `transcript.reset()`.
+ * Given a connection, makes a session for it in this view, which lives as
+ * long as the component does. The transcript survives a change of
+ * connection: whether a new connection is a new conversation is the
+ * application's call, made with `session.reset()`.
  *
  * Headless: it renders nothing and chooses no components. Approvals and
  * forms are wired by the application, the same way `defaultRenderers` leaves
@@ -276,225 +246,48 @@ function forMessage(attachment: PromptAttachment): PromptAttachment {
  * ```
  */
 export function useAgentSession(
-    connection: AgentConnection,
+    source: AgentSession | AgentConnection,
     options: UseAgentSessionOptions = {},
 ): UseAgentSessionReturn {
-    const transcript = useTranscript();
-    const { dispatch, sendUserMessage, markSent, markFailed } = transcript;
+    // Made once, used only when the source is a connection.
+    const [local] = useState<LocalAgentSession>(() => createAgentSession());
+    const given = isSession(source) ? source : undefined;
+    const connection = given ? undefined : (source as AgentConnection);
+    const session: AgentSession = given ?? local;
 
-    const [status, setStatus] = useState<AgentStatus>(STOPPED);
-    const [modes, setModes] = useState<AgentModes>(NO_MODES);
-    const [commands, setCommands] = useState<readonly CommandItem[]>(NO_COMMANDS);
-    const [usage, setUsage] = useState<UsageReadout>();
-    const [stopReason, setStopReason] = useState<TurnStopReason>();
-    // Our own record of a turn, beside the agent's status: the status says
-    // `working` only once the agent has the prompt, and a stop button that
-    // appeared a round trip late would leave the user a send button to press
-    // twice.
-    const [turnOpen, setTurnOpen] = useState(false);
+    useEffect(() => {
+        if (!connection) return;
+        local.setConnection(connection);
+        return () => local.setConnection(undefined);
+    }, [local, connection]);
+
+    const services = options.services ?? (given ? given.services : undefined);
+    const { mentions, commands: appCommands, attachments, changes, servers } = services ?? {};
+    useEffect(() => {
+        if (given) return;
+        local.setServices({ mentions, commands: appCommands, attachments, changes, servers });
+        return () => local.setServices({});
+    }, [local, given, mentions, appCommands, attachments, changes, servers]);
+
+    const subscribe = useCallback(
+        (onChange: () => void) => session.subscribe(() => onChange()),
+        [session],
+    );
+    const getState = useCallback(() => session.state, [session]);
+    const state = useSyncExternalStore(subscribe, getState, getState);
 
     const onTurnEnd = useRef(options.onTurnEnd);
     onTurnEnd.current = options.onTurnEnd;
-
-    const commandsRef = useRef(commands);
-    commandsRef.current = commands;
-
-    // Requests this side has settled, by approval id and by input key. The
-    // connection ignores a second answer too, but a double click should not
-    // reach it — nor a card's answer arriving after its request was withdrawn.
-    const settledApprovals = useRef(new Set<string>());
-    const settledInputs = useRef(new Set<string>());
-
-    // Input withdrawals waiting to be shown, by key. An input card can only be
-    // closed through the reducer by its entry's id, which the reducer mints
-    // and the connection never sees, so the entry is found in the transcript
-    // after the render that holds it — the request and its withdrawal can
-    // arrive in the same tick, before either has rendered. A withdrawal's
-    // reason is not kept: an input entry has nowhere to show one, and reads
-    // as cancelled.
-    const withdrawnInputs = useRef(new Set<string>());
-    const [withdrawals, setWithdrawals] = useState(0);
-
-    useEffect(() => {
-        let active = true;
-        setStatus(STOPPED);
-        setModes(NO_MODES);
-        setCommands(NO_COMMANDS);
-        setUsage(undefined);
-        setTurnOpen(false);
-        settledApprovals.current = new Set();
-        settledInputs.current = new Set();
-        withdrawnInputs.current = new Set();
-
-        const handle = (event: AgentSessionEvent) => {
-            // A connection that is mid-dispatch when we unsubscribe may still
-            // call us; a listener that is gone must not touch the next one's state.
-            if (!active) return;
-
-            switch (event.type) {
-                case 'transcript': {
-                    const { action } = event;
-                    if (action.type === 'agent/input-required') {
-                        // A key asked again is a new request — two rounds may
-                        // legitimately ask the same question — so its earlier
-                        // answer no longer stands in the way of this one's.
-                        for (const { key } of action.requests) {
-                            settledInputs.current.delete(key);
-                            withdrawnInputs.current.delete(key);
-                        }
-                    } else if (action.type === 'approval/resolve') {
-                        // Answered by the client: the user's click comes too late.
-                        settledApprovals.current.add(action.id);
-                    }
-                    dispatch(action);
-                    return;
-                }
-
-                case 'withdrawn':
-                    if (event.kind === 'approval') {
-                        settledApprovals.current.add(event.id);
-                        dispatch({ type: 'approval/withdraw', id: event.id, reason: event.reason });
-                    } else {
-                        settledInputs.current.add(event.id);
-                        withdrawnInputs.current.add(event.id);
-                        setWithdrawals((count) => count + 1);
-                    }
-                    return;
-
-                case 'status':
-                    setStatus(event.status);
-                    // A turn cannot outlive its agent, and one that stopped or
-                    // failed will not report the turn's end.
-                    if (event.status.state === 'stopped' || event.status.state === 'failed') {
-                        setTurnOpen(false);
-                    }
-                    return;
-
-                case 'modes':
-                    setModes(event.modes);
-                    return;
-
-                case 'commands':
-                    setCommands(event.commands);
-                    return;
-
-                case 'usage':
-                    setUsage(event.usage);
-                    return;
-
-                case 'turn-end':
-                    // Whatever was still streaming is finished: the agent
-                    // will not say so on its own.
-                    dispatch({ type: 'agent/message-end' });
-                    dispatch({ type: 'agent/thought-end' });
-                    setTurnOpen(false);
-                    setStopReason(event.reason);
-                    onTurnEnd.current?.(event.reason);
-                    return;
-            }
-        };
-
-        const unsubscribe = connection.subscribe(handle);
-        return () => {
-            active = false;
-            unsubscribe();
-        };
-    }, [connection, dispatch]);
-
-    const { entries } = transcript;
-
-    // Closes the cards of withdrawn input requests, once they have rendered.
-    useEffect(() => {
-        const pending = withdrawnInputs.current;
-        if (pending.size === 0) return;
-        withdrawnInputs.current = new Set();
-
-        // Latest first: a key asked in several rounds is withdrawn from the
-        // round still open, which is the last.
-        for (let at = entries.length - 1; at >= 0 && pending.size > 0; at--) {
-            const entry = entries[at];
-            const open = openRequests(entry);
-            const withdrawn = open.filter(({ key }) => pending.has(key));
-            if (withdrawn.length === 0) continue;
-            for (const { key } of withdrawn) pending.delete(key);
-
-            // A set is answered whole, so a form missing one answer can never
-            // complete: what is left of it is abandoned, and the agent told.
-            for (const { key } of open) {
-                if (settledInputs.current.has(key)) continue;
-                settledInputs.current.add(key);
-                connection.answerInput({ key, action: 'cancel' });
-            }
-            resolveEntry(
-                dispatch,
-                entry as InputEntry,
-                open.map(({ key }) => ({ key, action: 'cancel' })),
-            );
-        }
-        // Keys found nowhere were already answered, or never shown: nothing to close.
-    }, [connection, dispatch, entries, withdrawals]);
-
-    const send = useCallback(
-        async (value: PromptValue, attachments: readonly PromptAttachment[] = []) => {
-            if (isPromptEmpty(value) && attachments.length === 0) return false;
-
-            const id = sendUserMessage(value, { attachments: attachments.map(forMessage) });
-            setStopReason(undefined);
-            setTurnOpen(true);
-            try {
-                await connection.sendPrompt(value, attachments);
-                markSent(id);
-                return true;
-            } catch (error) {
-                markFailed(id, error instanceof Error ? error.message : String(error));
-                // Never received, so no turn started and none will end.
-                setTurnOpen(false);
-                return false;
-            }
-        },
-        [connection, sendUserMessage, markSent, markFailed],
+    useEffect(
+        () =>
+            session.subscribe((update) => {
+                if (update.type === 'turn-end') onTurnEnd.current?.(update.reason);
+            }),
+        [session],
     );
 
-    const cancel = useCallback(() => connection.cancel(), [connection]);
-    const setMode = useCallback((modeId: string) => connection.setMode(modeId), [connection]);
-
-    const answerApproval = useCallback(
-        (id: string, decision: ApprovalDecision) => {
-            if (settledApprovals.current.has(id)) return;
-            settledApprovals.current.add(id);
-            dispatch({
-                type: 'approval/resolve',
-                id,
-                decision: decision.by ? decision : { ...decision, by: 'user' },
-            });
-            connection.answerApproval(id, decision);
-        },
-        [connection, dispatch],
-    );
-
-    const answerInput = useCallback(
-        (entry: InputEntry, responses: readonly InputResponse[]) => {
-            const fresh = responses.filter(({ key }) => !settledInputs.current.has(key));
-            if (fresh.length === 0) return;
-            for (const response of fresh) {
-                settledInputs.current.add(response.key);
-                connection.answerInput(response);
-            }
-            resolveEntry(dispatch, entry, responses);
-        },
-        [connection, dispatch],
-    );
-
-    const cancelInput = useCallback(
-        (entry: InputEntry) =>
-            answerInput(
-                entry,
-                openRequests(entry).map(({ key }) => ({ key, action: 'cancel' })),
-            ),
-        [answerInput],
-    );
-
-    const appCommands = options.services?.commands;
+    const commandsRef = useRef(state.commands);
+    commandsRef.current = state.commands;
     const appCommandsRef = useRef(appCommands);
     appCommandsRef.current = appCommands;
 
@@ -535,126 +328,62 @@ export function useAgentSession(
         };
     }, []);
 
-    // ─── The application's services ─────────────────────────────────────────
-
-    const mentionSource = options.services?.mentions;
-    const picker = options.services?.attachments;
-    const pickAttachments = useMemo(() => (picker ? () => picker.pick() : undefined), [picker]);
-
-    const changeService = options.services?.changes;
-    const [reportedChanges, setReportedChanges] = useState<readonly SessionChange[]>(NO_CHANGES);
-    const [changeDecisions, setChangeDecisions] = useState<ReadonlyMap<string, ChangeDecision>>(
-        () => new Map(),
+    const send = useCallback(
+        (value: PromptValue, sent?: readonly PromptAttachment[]) => session.send(value, sent),
+        [session],
     );
-    useEffect(() => {
-        if (!changeService) {
-            setReportedChanges(NO_CHANGES);
-            return;
-        }
-        let active = true;
-        const unsubscribe = changeService.subscribe((next) => {
-            if (active) setReportedChanges(next);
-        });
-        return () => {
-            active = false;
-            unsubscribe();
-        };
-    }, [changeService]);
-
-    const changes = useMemo(
-        () =>
-            reportedChanges.map((change) => {
-                const decided = changeDecisions.get(change.path);
-                return !change.decision && decided && decided.modified === change.modified
-                    ? { ...change, decision: decided.decision }
-                    : change;
-            }),
-        [reportedChanges, changeDecisions],
-    );
-    const changesRef = useRef(changes);
-    changesRef.current = changes;
-    const changeServiceRef = useRef(changeService);
-    changeServiceRef.current = changeService;
-    // Files being reverted, so a second click does not revert twice.
-    const deciding = useRef(new Set<string>());
-
-    const decideChange = useCallback(async (path: string, decision: ApprovalDecision) => {
-        const change = changesRef.current.find((candidate) => candidate.path === path);
-        if (!change || change.decision || deciding.current.has(path)) return false;
-        deciding.current.add(path);
-        try {
-            const service = changeServiceRef.current;
-            if (decision.outcome === 'deny' && service?.revert) {
-                const reverted = await new Promise<boolean>((resolve) =>
-                    resolve(service.revert?.(change) ?? false),
-                ).catch(() => false);
-                if (!reverted) return false;
-            }
-            setChangeDecisions((current) =>
-                new Map(current).set(path, { modified: change.modified, decision }),
-            );
-            return true;
-        } finally {
-            deciding.current.delete(path);
-        }
-    }, []);
-
-    const serverService = options.services?.servers;
-    const [servers, setServers] = useState<ServerSnapshot>();
-    useEffect(() => {
-        setServers(undefined);
-        if (!serverService) return;
-        let active = true;
-        const unsubscribe = serverService.subscribe((next) => {
-            if (active) setServers(next);
-        });
-        return () => {
-            active = false;
-            unsubscribe();
-        };
-    }, [serverService]);
-
-    const working = turnOpen || status.state === 'working';
+    const cancel = useCallback(() => session.cancel(), [session]);
+    const setMode = useCallback((modeId: string) => session.setMode(modeId), [session]);
     const start = useMemo(
-        () => (connection.start ? () => connection.start?.() : undefined),
-        [connection],
+        () => (state.canStart ? () => session.start() : undefined),
+        [session, state.canStart],
     );
+    const answerApproval = useCallback(
+        (id: string, decision: ApprovalDecision) => session.answerApproval(id, decision),
+        [session],
+    );
+    const answerInput = useCallback(
+        (entry: InputEntry, responses: readonly InputResponse[]) =>
+            session.answerInput(entry.id, responses),
+        [session],
+    );
+    const cancelInput = useCallback(
+        (entry: InputEntry) => session.cancelInput(entry.id),
+        [session],
+    );
+    const decideChange = useCallback(
+        (path: string, decision: ApprovalDecision) => session.decideChange(path, decision),
+        [session],
+    );
+    const pickAttachments = useMemo(
+        () => (attachments ? () => attachments.pick() : undefined),
+        [attachments],
+    );
+
+    const working = state.turnOpen || state.status.state === 'working';
 
     return {
-        entries,
-        transcript,
-        status,
+        entries: state.transcript.entries,
+        session,
+        status: state.status,
         working,
-        canSend: !working && status.state !== 'starting',
-        stopReason,
+        canSend: !working && state.status.state !== 'starting',
+        stopReason: state.stopReason,
         send,
         cancel,
         start,
-        modes,
+        modes: state.modes,
         setMode,
-        commands,
+        commands: state.commands,
         commandSource,
-        usage,
-        mentionSource,
+        usage: state.usage,
+        mentionSource: mentions,
         pickAttachments,
-        changes,
+        changes: state.changes,
         decideChange,
-        servers,
+        servers: state.servers,
         answerApproval,
         answerInput,
         cancelInput,
     };
-}
-
-/** Shows an entry's requests as answered. */
-function resolveEntry(
-    dispatch: UseTranscriptReturn['dispatch'],
-    entry: InputEntry,
-    responses: readonly InputResponse[],
-): void {
-    dispatch(
-        isToolEntry(entry)
-            ? { type: 'agent/input-resolved', responses, correlationId: entry.tool.correlationId }
-            : { type: 'agent/input-resolved', responses, entryId: entry.id },
-    );
 }

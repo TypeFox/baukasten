@@ -278,7 +278,8 @@ the adapters that map one onto its types live in their own subpaths:
 
 - `baukasten-ui/agent` — components, `transcriptReducer`/`useTranscript`, and the shared types
 - `baukasten-ui/agent/session` — the session layer alone, with no React: `AgentConnection`,
-  the relay (`serveAgentConnection`/`connectToAgent`), `withAppApprovals`, the services
+  `createAgentSession` (the conversation's state, held beside the agent), the relay
+  (`serveAgentSession`/`connectToAgent`), `withAppApprovals`, the services
   (`createSessionChanges`, `createServerStore`, …), `toPortableAttachment`, the transcript
   reducer, prompt and server helpers, `createPermissionMemory` and the shared types. For a
   Node host beside the agent (an extension host); `baukasten-ui/agent` re-exports all of it
@@ -290,6 +291,15 @@ the adapters that map one onto its types live in their own subpaths:
   `createAcpConnection`; `createAcpAgent` is that plus the connection, with start/restart.
   For an extension host or a web server
 - `baukasten-ui/agent/testing` — `createMockAgent` for stories, tests and demos
+
+The layers, from the agent to the screen: an adapter turns a protocol into an
+`AgentConnection` (`createAcpConnection`, `spawnAcpAgent`); an `AgentSession`
+(`createAgentSession`) holds the conversation — transcript, open turn, pending
+requests, change decisions — as plain data changed only by the pure
+`agentSessionReducer`; the relay serves that session to views in other processes
+(the whole state once, then every update); `useAgentSession` projects a session,
+local or relayed, into what the components take. The session lives beside the
+agent, never in a view, so a reloaded or second view shows the same conversation.
 
 `src/agent/acp/conformance.test.ts` checks the hand-written ACP types against
 `@agentclientprotocol/sdk`. The SDK is a devDependency, and an optional peer

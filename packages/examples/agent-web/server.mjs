@@ -1,6 +1,7 @@
 /**
- * Runs Claude over ACP and serves its session to the page over a WebSocket:
- * the host half of the relay that Signalium runs in its extension host.
+ * Runs Claude over ACP, holds the conversation, and serves it to every open
+ * page over a WebSocket: the host half of the relay that Signalium runs in
+ * its extension host.
  *
  *     AGENT_CWD=/path/to/project node server.mjs
  */
@@ -8,7 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { createAcpAgent } from 'baukasten-ui/agent/acp/node';
-import { serveAgentConnection } from 'baukasten-ui/agent/session';
+import { createAgentSession, serveAgentSession } from 'baukasten-ui/agent/session';
 
 const PORT = Number(process.env.PORT ?? 3101);
 // npm runs a script in its package's directory, and says where it was run from.
@@ -53,7 +54,10 @@ server.on('connection', (socket) => {
     });
 });
 
-serveAgentConnection(agent.connection, {
+// The conversation lives here, so a page that reloads, or opens in another tab, shows all of it.
+const session = createAgentSession(agent.connection);
+
+serveAgentSession(session, {
     send: (message) => {
         const data = JSON.stringify(message);
         for (const client of server.clients) {
