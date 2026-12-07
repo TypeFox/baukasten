@@ -6,7 +6,7 @@
  * own. Without them, TypeScript under `node16`/`nodenext` resolution sees ESM
  * types behind a CJS entry and reports them as masquerading as ESM.
  *
- * A straight copy is enough: `vite-plugin-dts` runs with `rollupTypes`, so each
+ * A straight copy is enough: `unplugin-dts` runs with `bundleTypes`, so each
  * entry's declarations are a single self-contained file with no relative
  * imports that would need rewriting.
  *

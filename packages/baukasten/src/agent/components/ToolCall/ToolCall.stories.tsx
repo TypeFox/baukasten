@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Button } from '../../../components/Button';
 import { Code } from '../../../components/Typography';
 import { TOOL_KINDS, type InputRequest, type ToolEntry, type ToolInvocation } from '../../types';

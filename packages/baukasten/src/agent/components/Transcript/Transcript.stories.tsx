@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Button } from '../../../components/Button';
 import { createMockAgent, DEMO_SCRIPT } from '../../testing';
 import { useTranscript } from '../../useTranscript';

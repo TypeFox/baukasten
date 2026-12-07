@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { serverId } from '../../types';
 import type { ProtocolMessage } from '../../servers';
 import { ProtocolLog } from './ProtocolLog';

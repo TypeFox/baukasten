@@ -537,30 +537,29 @@ const expandableRenderers = {
  * jsdom has no layout, so the scroll element reports 0×0 and
  * `@tanstack/virtual-core` produces an empty window — the windowed branch would
  * render no rows at all and this test would pass for the wrong reason.
- * `observeElementRect` reads `offsetWidth`/`offsetHeight` directly before it
- * ever installs an observer, so patching those two is the whole of it.
+ * `observeElementRect` reads `clientWidth`/`clientHeight` directly before it
+ * ever installs an observer, and rows are measured by `offsetHeight`, so
+ * patching those is the whole of it.
  * `Tree.childMounting.test.tsx` builds a much larger stand-in because it cares
  * how many rows window; this only needs the branch to render.
  */
 function withFakeLayout(run: () => void): void {
-    const displaced = ['offsetWidth', 'offsetHeight'].map(
+    const faked = { clientWidth: 400, clientHeight: 300, offsetWidth: 400, offsetHeight: 300 };
+    const displaced = Object.keys(faked).map(
         (prop) => [prop, Object.getOwnPropertyDescriptor(HTMLElement.prototype, prop)] as const,
     );
 
-    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
-        configurable: true,
-        get: () => 400,
-    });
-    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
-        configurable: true,
-        get: () => 300,
-    });
+    for (const [prop, size] of Object.entries(faked)) {
+        Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => size });
+    }
 
     try {
         run();
     } finally {
         for (const [prop, original] of displaced) {
             if (original) Object.defineProperty(HTMLElement.prototype, prop, original);
+            // The client sizes belong to Element.prototype: dropping the fake uncovers them.
+            else Reflect.deleteProperty(HTMLElement.prototype, prop);
         }
     }
 }

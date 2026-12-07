@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { promptCommand } from '../../prompt';
 import { commandTrigger } from '../../triggers';
 import type { CommandSource, PromptCommandNode, PromptValue } from '../../types';

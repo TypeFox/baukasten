@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { serverId, type FormInputRequest, type UrlInputRequest } from '../../types';
 import { ElicitationForm } from './ElicitationForm';
 import { InputRequired } from './InputRequired';

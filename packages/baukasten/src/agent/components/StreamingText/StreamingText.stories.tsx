@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Caret, StreamingText } from './StreamingText';
 
 const TEXT = 'Retrying transient failures with exponential backoff and full jitter…';

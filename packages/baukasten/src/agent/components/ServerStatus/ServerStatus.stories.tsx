@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { serverId } from '../../types';
 import type { ServerDescriptor } from '../../servers';
 import { ServerList, ServerStatus } from './ServerStatus';

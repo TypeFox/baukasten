@@ -59,6 +59,7 @@ export async function readAttachmentFile(
     } catch (error) {
         throw new Error(
             `Couldn't read ${attachment.name}: ${error instanceof Error ? error.message : String(error)}`,
+            { cause: error },
         );
     }
 

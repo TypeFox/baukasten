@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { serverId, type ApprovalEntry } from '../../types';
 import { DiffReview } from './DiffReview';
 import { DiffStatText, DiffView } from './DiffView';

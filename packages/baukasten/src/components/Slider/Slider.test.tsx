@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import { Slider } from './Slider';
 
@@ -10,6 +10,22 @@ function parts(container: HTMLElement) {
 
 /** jsdom reports a margin no rule sets as an empty string. */
 const NO_MARGIN = ['', '0px'];
+
+/**
+ * The tokens the margins use. jsdom resolves `var()`, and computes a token
+ * nothing defines to `0px`, which would pass for "no margin" whatever the rule.
+ */
+const SPACING = { '--bk-spacing-8': '32px', '--bk-spacing-10': '40px', '--bk-spacing-12': '48px' };
+
+beforeAll(() => {
+    for (const [token, size] of Object.entries(SPACING)) {
+        document.documentElement.style.setProperty(token, size);
+    }
+});
+
+afterAll(() => {
+    for (const token of Object.keys(SPACING)) document.documentElement.style.removeProperty(token);
+});
 
 describe('Slider layout', () => {
     it('a bare slider renders only the track and reserves no space below it', () => {
@@ -31,13 +47,13 @@ describe('Slider layout', () => {
         const marks = [{ value: 0, label: 'Min' }, { value: 100 }];
 
         const md = parts(render(<Slider marks={marks} aria-label="md" />).container);
-        expect(getComputedStyle(md.track).marginBottom).toBe('var(--bk-spacing-10)');
+        expect(getComputedStyle(md.track).marginBottom).toBe('40px');
 
         const xs = parts(render(<Slider size="xs" marks={marks} aria-label="xs" />).container);
-        expect(getComputedStyle(xs.track).marginBottom).toBe('var(--bk-spacing-8)');
+        expect(getComputedStyle(xs.track).marginBottom).toBe('32px');
 
         const xl = parts(render(<Slider size="xl" marks={marks} aria-label="xl" />).container);
-        expect(getComputedStyle(xl.track).marginBottom).toBe('var(--bk-spacing-12)');
+        expect(getComputedStyle(xl.track).marginBottom).toBe('48px');
     });
 
     it('renders the labels row with min and max when showMinMax is set', () => {

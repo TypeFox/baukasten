@@ -34,5 +34,10 @@ export default defineConfig(
             'react-hooks/rules-of-hooks': 'off',
         },
     },
+    {
+        // The one entry that runs in Node, and the fake agent its tests spawn.
+        files: ['src/agent/acp/node/**'],
+        languageOptions: { globals: globals.node },
+    },
     prettier,
 );

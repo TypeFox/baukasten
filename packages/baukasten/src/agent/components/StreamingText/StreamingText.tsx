@@ -2,7 +2,7 @@ import React from 'react';
 import clsx from 'clsx';
 import { caret, streamingText } from './StreamingText.css';
 
-export interface CaretProps extends React.HTMLAttributes<HTMLSpanElement> {}
+export type CaretProps = React.HTMLAttributes<HTMLSpanElement>;
 
 /**
  * The cursor that marks where output is still arriving.

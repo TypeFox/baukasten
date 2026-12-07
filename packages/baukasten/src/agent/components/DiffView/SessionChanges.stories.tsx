@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { DensityProvider } from '../../density';
 import type { ApprovalDecision } from '../../types';
 import { SessionChanges, type SessionChange } from './SessionChanges';

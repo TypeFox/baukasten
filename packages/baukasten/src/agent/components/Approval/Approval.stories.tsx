@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { serverId, type ApprovalEntry, type ApprovalOption } from '../../types';
 import { Approval } from './Approval';
 import { ToolArguments } from './ToolArguments';

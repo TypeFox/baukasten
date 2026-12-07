@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Select } from '../../../components/Select';
 import { Tag } from '../../../components/Tag';
 import { Icon } from '../../../components/Icon';
