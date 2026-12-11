@@ -403,6 +403,10 @@ Design tokens and style utilities come from `baukasten-ui/core`, which re-export
 
 ## Testing Changes
 
+- Unit tests: `npm test` (from `packages/baukasten`), in jsdom
+- Browser tests: `npm run test:browser`, for what jsdom does not have: layout,
+  the order text is drawn in, focus timing. They are `*.browser.test.tsx` files
+  and need Chromium once: `npx playwright install chromium-headless-shell`
 - View in Storybook: `npm run storybook`
 - Test in web: `npm run example:web`
 - Test in VSCode: `npm run example:vscode` then F5

@@ -46,6 +46,13 @@ jobs:
             - name: Run tests
               run: npm test
 
+            # Run the tests that need a real browser
+            - name: Run browser tests
+              working-directory: packages/baukasten
+              run: |
+                  npx playwright install --with-deps chromium-headless-shell
+                  npm run test:browser
+
             # Build Storybook
             - name: Build Storybook
               working-directory: packages/baukasten
