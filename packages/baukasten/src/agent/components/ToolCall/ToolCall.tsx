@@ -8,6 +8,7 @@ import { ProgressBar } from '../../../components/ProgressBar';
 import { Tooltip } from '../../../components/Tooltip';
 import type { ToolEntry, ToolInvocation, ToolStatus } from '../../types';
 import { visuallyHidden } from '../../a11y.css';
+import { TailText } from '../../tailText';
 import { formatElapsed, useElapsed } from './useElapsed';
 import { ToolOutputView } from './ToolOutputView';
 import * as styles from './ToolCall.css';
@@ -222,7 +223,7 @@ export const ToolCall: React.FC<ToolCallProps> = ({
                     {showTail ? (
                         <span className={styles.tail}>{tail}</span>
                     ) : tool.target ? (
-                        <span className={styles.target}>{tool.target}</span>
+                        <TailText className={styles.target}>{tool.target}</TailText>
                     ) : (
                         <span className={styles.spacer} />
                     )}

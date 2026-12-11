@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import clsx from 'clsx';
 import { Icon } from '../../../components/Icon';
 import { Code } from '../../../components/Typography';
+import { TailText } from '../../tailText';
 import { formatSize } from '../Attachment';
 import type { ResourceContent, ResourceDescriptor } from '../../servers';
 import * as styles from './ResourcePreview.css';
@@ -99,10 +100,10 @@ export const ResourcePreview: React.FC<ResourcePreviewProps> = ({
             <div className={styles.header}>
                 <Icon name="file" size="sm" className={styles.icon} />
 
-                <span className={styles.name} title={resource.uri}>
+                <TailText className={styles.name} title={resource.uri}>
                     {/* The URI is the only thing guaranteed to exist. */}
                     {resource.name ?? resource.uri}
-                </span>
+                </TailText>
 
                 {resource.mimeType && <span className={styles.mime}>{resource.mimeType}</span>}
                 {size !== undefined && <span className={styles.size}>{formatSize(size)}</span>}

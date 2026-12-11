@@ -106,20 +106,12 @@ export const label = style({
 });
 
 /**
- * The path or query the call acted on.
- *
- * `direction: rtl` so an over-long path ellipsises from the *left*. The tail of
- * a path is the informative half — every entry in a run shares the same
- * prefix, and truncating the end leaves twenty rows reading `src/services/te…`.
+ * The path or query the call acted on, cut from the left by `TailText`: every
+ * entry in a run shares the same prefix, and truncating the end leaves twenty
+ * rows reading `src/services/te…`.
  */
 export const target = style({
     flex: 1,
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    direction: 'rtl',
-    textAlign: 'left',
     fontFamily: 'var(--bk-font-family-mono)',
     fontSize: 'var(--bk-font-size-xs)',
     color: 'var(--bk-color-foreground-muted)',

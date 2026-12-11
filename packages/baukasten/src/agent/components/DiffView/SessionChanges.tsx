@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { Button } from '../../../components/Button';
 import { Icon } from '../../../components/Icon';
 import { useDensity, type Density } from '../../density';
+import { TailText } from '../../tailText';
 import type { ApprovalDecision, SessionChange } from '../../types';
 import { DiffStatText, DiffView } from './DiffView';
 import { diffLines, diffStats, type DiffStats } from './diff';
@@ -164,12 +165,9 @@ export const SessionChanges: React.FC<SessionChangesProps> = ({
                                         name={expanded ? 'chevron-down' : 'chevron-right'}
                                         size="xs"
                                     />
-                                    {/* `direction: rtl` in the stylesheet keeps
-                                        the filename visible when a long path
-                                        ellipsises. */}
-                                    <span className={styles.path} title={change.path}>
+                                    <TailText className={styles.path} title={change.path}>
                                         {change.path}
-                                    </span>
+                                    </TailText>
                                 </button>
 
                                 <DiffStatText stats={stat} />

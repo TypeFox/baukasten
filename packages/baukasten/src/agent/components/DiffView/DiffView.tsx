@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import clsx from 'clsx';
 import { Icon } from '../../../components/Icon';
+import { TailText } from '../../tailText';
 import { diffLines, diffStats, toHunks, type DiffLine, type DiffStats } from './diff';
 import * as styles from './DiffView.css';
 
@@ -94,9 +95,9 @@ export const DiffView: React.FC<DiffViewProps> = ({
             <div className={styles.toolbar}>
                 <Icon name="diff" size="xs" />
                 {path && (
-                    <span className={styles.path} title={path}>
+                    <TailText className={styles.path} title={path}>
                         {path}
-                    </span>
+                    </TailText>
                 )}
                 <DiffStatText stats={stats} />
                 {actions}

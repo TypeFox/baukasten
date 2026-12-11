@@ -25,19 +25,12 @@ export const icon = style({
 });
 
 /**
- * `direction: rtl` keeps the tail of a long URI visible when it ellipsises.
- *
- * A resource is identified by the end of its path far more often than the
- * start, and truncating the wrong end makes a list of them unreadable.
+ * Cut from the left by `TailText`: a resource is identified by the end of its
+ * path far more often than the start, and truncating the wrong end makes a
+ * list of them unreadable.
  */
 export const name = style({
     flex: 1,
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    direction: 'rtl',
-    textAlign: 'left',
     fontSize: 'var(--bk-font-size-sm)',
     fontWeight: 'var(--bk-font-weight-semibold)',
 });

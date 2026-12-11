@@ -25,12 +25,6 @@ export const toolbar = style({
 
 export const path = style({
     flex: 1,
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    direction: 'rtl',
-    textAlign: 'left',
     fontFamily: 'var(--bk-font-family-mono)',
     fontSize: 'var(--bk-font-size-xs)',
 });

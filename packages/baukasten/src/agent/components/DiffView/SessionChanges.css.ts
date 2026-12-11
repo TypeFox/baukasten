@@ -104,15 +104,8 @@ export const disclosure = style({
     },
 });
 
-/** `direction: rtl` keeps the filename visible when a long path ellipsises. */
 export const path = style({
     flex: 1,
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    direction: 'rtl',
-    textAlign: 'left',
     fontFamily: 'var(--bk-font-family-mono)',
     fontSize: 'var(--bk-font-size-xs)',
 });
