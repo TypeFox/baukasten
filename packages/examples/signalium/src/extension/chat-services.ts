@@ -43,17 +43,15 @@ export function mentionSource(tools: Tools): MentionSource {
         async search({ query }) {
             const found = (await (await tools)?.mentions(query)) ?? [];
             return {
-                items: found.map(
-                    (mention): MentionItem => ({
-                        id: mention.id,
-                        kind: mention.kind,
-                        label: mention.label,
-                        description: mention.description,
-                        group: mention.group,
-                        // The block it is sent as: carried on the pinned mention.
-                        data: mention.block,
-                    }),
-                ),
+                items: found.map((mention): MentionItem => ({
+                    id: mention.id,
+                    kind: mention.kind,
+                    label: mention.label,
+                    description: mention.description,
+                    group: mention.group,
+                    // The block it is sent as: carried on the pinned mention.
+                    data: mention.block,
+                })),
                 // The open file changes as the user types.
                 ttlMs: 2_000,
             };

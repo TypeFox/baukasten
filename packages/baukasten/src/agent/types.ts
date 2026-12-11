@@ -798,12 +798,7 @@ export interface CustomEntry extends TranscriptEntryBase {
 }
 
 export type KnownTranscriptEntry =
-    | MessageEntry
-    | ThoughtEntry
-    | ToolEntry
-    | PlanEntry
-    | ApprovalEntry
-    | InputRequiredEntry;
+    MessageEntry | ThoughtEntry | ToolEntry | PlanEntry | ApprovalEntry | InputRequiredEntry;
 
 /**
  * Anything that can sit in a transcript.

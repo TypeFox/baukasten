@@ -62,18 +62,17 @@ export function PatchFlow({
 
     const shown = useMemo(
         () =>
-            nodes.map(
-                (node): PatchNode =>
-                    node.type === 'knob'
-                        ? {
-                              ...node,
-                              data: {
-                                  ...node.data,
-                                  value: knobValues[node.id],
-                                  onChange: onKnobChange,
-                              },
-                          }
-                        : node,
+            nodes.map((node): PatchNode =>
+                node.type === 'knob'
+                    ? {
+                          ...node,
+                          data: {
+                              ...node.data,
+                              value: knobValues[node.id],
+                              onChange: onKnobChange,
+                          },
+                      }
+                    : node,
             ),
         [nodes, knobValues, onKnobChange],
     );

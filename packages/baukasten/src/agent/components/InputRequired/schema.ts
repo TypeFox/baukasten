@@ -76,12 +76,7 @@ export interface UnsupportedField extends FieldBase {
 }
 
 export type ElicitationField =
-    | StringField
-    | NumberField
-    | BooleanField
-    | EnumField
-    | MultiEnumField
-    | UnsupportedField;
+    StringField | NumberField | BooleanField | EnumField | MultiEnumField | UnsupportedField;
 
 type Raw = Record<string, unknown>;
 

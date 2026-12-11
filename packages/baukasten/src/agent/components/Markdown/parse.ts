@@ -66,11 +66,7 @@ export interface MarkdownTable {
 }
 
 export type MarkdownBlock =
-    | MarkdownParagraph
-    | MarkdownHeading
-    | MarkdownList
-    | MarkdownCode
-    | MarkdownTable;
+    MarkdownParagraph | MarkdownHeading | MarkdownList | MarkdownCode | MarkdownTable;
 
 const FENCE = /^```(\w*)\s*$/;
 const FENCE_END = /^```\s*$/;

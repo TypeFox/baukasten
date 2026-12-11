@@ -149,9 +149,7 @@ export interface AcpOtherToolCallContent {
 }
 
 export type AcpToolCallContent =
-    | AcpDiffContent
-    | AcpContentToolCallContent
-    | AcpOtherToolCallContent;
+    AcpDiffContent | AcpContentToolCallContent | AcpOtherToolCallContent;
 
 export function isAcpDiff(content: AcpToolCallContent): content is AcpDiffContent {
     return content.type === 'diff' && typeof (content as AcpDiffContent).newText === 'string';
@@ -483,11 +481,7 @@ export interface AcpRequestPermissionResponse {
 
 /** How a turn ended. */
 export type AcpStopReason =
-    | 'end_turn'
-    | 'max_tokens'
-    | 'max_turn_requests'
-    | 'refusal'
-    | 'cancelled';
+    'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refusal' | 'cancelled';
 
 // ─── Prompting ──────────────────────────────────────────────────────────────
 
@@ -550,11 +544,7 @@ export interface AcpPromptResource {
 
 /** One block of a prompt, as the client may send it. */
 export type AcpPromptContentBlock =
-    | AcpTextContent
-    | AcpImageContent
-    | AcpAudioContent
-    | AcpPromptResourceLink
-    | AcpPromptResource;
+    AcpTextContent | AcpImageContent | AcpAudioContent | AcpPromptResourceLink | AcpPromptResource;
 
 /**
  * What the agent said, in `initialize`, it accepts in a prompt beyond text and

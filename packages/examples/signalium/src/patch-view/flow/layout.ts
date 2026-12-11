@@ -103,13 +103,11 @@ export async function layoutFlow(flow: PatchFlow): Promise<PatchFlow> {
         id: 'root',
         layoutOptions: LAYOUT,
         children: flow.nodes.map(toElkNode),
-        edges: flow.edges.map(
-            (edge: Edge): ElkExtendedEdge => ({
-                id: edge.id,
-                sources: [`${edge.source}.${edge.sourceHandle}`],
-                targets: [`${edge.target}.${edge.targetHandle}`],
-            }),
-        ),
+        edges: flow.edges.map((edge: Edge): ElkExtendedEdge => ({
+            id: edge.id,
+            sources: [`${edge.source}.${edge.sourceHandle}`],
+            targets: [`${edge.target}.${edge.targetHandle}`],
+        })),
     };
 
     const laidOut = await elk.layout(graph);
