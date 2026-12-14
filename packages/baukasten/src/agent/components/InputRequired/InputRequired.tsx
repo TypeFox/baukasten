@@ -189,6 +189,20 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
 
     if (requests.length === 0) return null;
 
+    const cancel =
+        onCancel &&
+        (() => {
+            retain.capture();
+            onCancel();
+        });
+    // Cancelling covers everything asked, so it stands below several requests.
+    // A request on its own has it among its own buttons: a form is given one,
+    // and an address always has one.
+    const [only] = requests;
+    const cancelsItself =
+        requests.length === 1 &&
+        (isFormInputRequest(only) || (isUrlInputRequest(only) && onOpenUrl !== undefined));
+
     /**
      * Scoped to the round, so a repeated question remounts rather than reuses.
      *
@@ -224,6 +238,8 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
                             key={keyFor(position)}
                             request={request}
                             onRespond={respond}
+                            onCancel={cancelsItself ? cancel : undefined}
+                            cancelLabel={cancelLabel}
                             orientation={orientation}
                         />
                     );
@@ -239,6 +255,7 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
                             request={request}
                             onOpenUrl={onOpenUrl}
                             onRespond={respond}
+                            cancelLabel={cancelLabel}
                         />
                     ) : (
                         <div key={keyFor(position)} className={styles.unsupported}>
@@ -270,16 +287,9 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
                 );
             })}
 
-            {onCancel && !done && (
+            {cancel && !done && !cancelsItself && (
                 <div className={styles.actions}>
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                            retain.capture();
-                            onCancel();
-                        }}
-                    >
+                    <Button size="sm" variant="ghost" onClick={cancel}>
                         {cancelLabel}
                     </Button>
                 </div>

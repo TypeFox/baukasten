@@ -39,6 +39,12 @@ export interface ElicitationFormProps extends Omit<
     submitLabel?: string;
     declineLabel?: string;
     /**
+     * Offers Cancel beside the two answers, for a form that is the only thing
+     * asked. Not a response of its own: it abandons what the form was for.
+     */
+    onCancel?: () => void;
+    cancelLabel?: string;
+    /**
      * Field layout.
      *
      * `horizontal` is the library's VSCode-style two-column form — label left,
@@ -229,6 +235,8 @@ export const ElicitationForm: React.FC<ElicitationFormProps> = ({
     onRespond,
     submitLabel = 'Submit',
     declineLabel = 'Decline',
+    onCancel,
+    cancelLabel = 'Cancel',
     orientation = 'horizontal',
     className,
     ...props
@@ -295,6 +303,11 @@ export const ElicitationForm: React.FC<ElicitationFormProps> = ({
                 >
                     {declineLabel}
                 </Button>
+                {onCancel && (
+                    <Button size="sm" variant="ghost" onClick={onCancel}>
+                        {cancelLabel}
+                    </Button>
+                )}
             </div>
         </div>
     );

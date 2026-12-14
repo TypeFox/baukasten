@@ -103,6 +103,10 @@ export const tokenArmed = style({
  */
 export const commandToken = style({
     display: 'inline-flex',
+    // A command with several arguments, or a long one, goes on over as many
+    // lines as it needs rather than past the edge of the prompt.
+    flexWrap: 'wrap',
+    maxWidth: '100%',
     alignItems: 'center',
     gap: 'var(--bk-spacing-1)',
     userSelect: 'auto',
@@ -126,10 +130,12 @@ export const commandWarning = style({
 export const argField = style({
     display: 'inline-flex',
     alignItems: 'center',
+    maxWidth: '100%',
 });
 
 /**
- * Sized to its content, and styled to read as part of the chip.
+ * Sized to its content, up to the line it is on, and styled to read as part of
+ * the chip.
  *
  * A boxed input inside a sentence is visually louder than the sentence, and an
  * argument is a word in the prompt rather than a form field that happens to be

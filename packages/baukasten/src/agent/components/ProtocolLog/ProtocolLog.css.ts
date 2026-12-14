@@ -4,14 +4,17 @@ import { recipe } from '@vanilla-extract/recipes';
 export const log = style({
     display: 'flex',
     flexDirection: 'column',
+    minWidth: 0,
     minHeight: 0,
     flex: 1,
     fontFamily: 'var(--bk-font-family-mono)',
     fontSize: 'var(--bk-font-size-xs)',
 });
 
+/** Wraps, so a docked panel is not held open by the filter and its switch side by side. */
 export const toolbar = style({
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 'var(--bk-gap-sm)',
     flexShrink: 0,
@@ -24,7 +27,8 @@ export const searchIcon = style({
 });
 
 export const filter = style({
-    flex: 1,
+    // Room for a method name, or else what follows goes to the next line.
+    flex: '1 1 16ch',
     minWidth: 0,
     padding: 'var(--bk-spacing-1)',
     border: 'var(--bk-border-width-1) solid var(--bk-color-input-border)',
