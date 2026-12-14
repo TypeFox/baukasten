@@ -3,15 +3,21 @@ import { useCallback, useRef } from 'react';
 /**
  * Keeps focus somewhere sensible when the focused control disappears.
  *
- * The sweep found the same failure in three places — approval options on
- * decide, attachment chips on remove, the elicitation form on submit — and one
- * cause: there was no `.focus()` call anywhere in the directory. When a control
- * removes itself, the browser drops focus to `<body>`, and a keyboard user
- * loses their place in a transcript that may be hundreds of entries long. It is
- * silent, so it reads as the page having jumped.
+ * A control that removes itself — an approval's options on deciding, a form on
+ * submitting, an attachment's chip on removing it — takes focus with it, and
+ * the browser drops it to `<body>`. A keyboard user loses their place in a
+ * transcript that may be hundreds of entries long. It is silent, so it reads
+ * as the page having jumped.
  *
- * The retention target is captured *before* the action, because by the time the
- * element is gone there is nothing left to ask.
+ * **When it disappears is not ours to know.** An answer may settle in the same
+ * render, or travel to an agent in another process and come back as state. So
+ * this does not look once, after a moment: it waits until the control has left
+ * the page, for as long as the user stays on it.
+ *
+ * **Nor is what disappears with it.** An application often replaces a whole
+ * form with a line saying it was answered, so the element that was meant to
+ * take focus may be gone too. Focus then goes to the nearest element around it
+ * that is still there: in a transcript, the entry's row.
  *
  * @example
  * ```tsx
@@ -23,54 +29,81 @@ import { useCallback, useRef } from 'react';
  * ```
  */
 export interface UseFocusRetentionReturn {
-    /** Attach to the element that survives the action. */
+    /**
+     * Attach to the element that should take focus, when there is a better one
+     * than the nearest that survives.
+     */
     readonly containerRef: React.RefCallback<HTMLElement>;
     /** Call before the action that removes the focused control. */
     readonly capture: () => void;
 }
 
+/** Focuses `element`, which need not be focusable, for as long as focus stays on it. */
+function focusInPlace(element: HTMLElement): void {
+    // Focusable by script only, and only until focus moves on: a tab stop on
+    // something that has none would be one more stop on every card on screen,
+    // and one left behind would take focus from a click on the text inside.
+    if (!element.hasAttribute('tabindex') && element.tabIndex < 0) {
+        element.setAttribute('tabindex', '-1');
+        element.addEventListener('blur', () => element.removeAttribute('tabindex'), { once: true });
+    }
+    // The control was in view, so where it was is too. Scrolling would take a
+    // transcript that is following its output away from the end.
+    element.focus({ preventScroll: true });
+}
+
 export function useFocusRetention(): UseFocusRetentionReturn {
     const container = useRef<HTMLElement | null>(null);
-    const armed = useRef(false);
+    /** Stops waiting on the last control captured. */
+    const release = useRef<(() => void) | undefined>(undefined);
 
     const containerRef = useCallback((node: HTMLElement | null) => {
         container.current = node;
-
-        // The element arrived or changed; if something asked us to retain
-        // focus, this is the moment it became possible.
-        if (node && armed.current) {
-            armed.current = false;
-            if (!node.contains(node.ownerDocument.activeElement)) {
-                node.focus?.();
-            }
-        }
     }, []);
 
     const capture = useCallback(() => {
-        const node = container.current;
-        if (!node) return;
+        release.current?.();
 
-        armed.current = true;
+        const preferred = container.current;
+        const { activeElement: control, body } =
+            preferred?.ownerDocument ?? (typeof document === 'undefined' ? {} : document);
+        // Focus was nowhere: an approval answered by its shortcut, say. There
+        // is no place to keep, and the user may be about to choose one.
+        if (!control || !body || control === body) return;
+        // Focus was on something else that this action does not remove.
+        if (preferred && !preferred.contains(control)) return;
 
-        // Made focusable only if it is not already: adding a tab stop to
-        // something that has one would put an extra stop in the sequence for
-        // every card on screen.
-        if (!node.hasAttribute('tabindex') && node.tabIndex < 0) {
-            node.setAttribute('tabindex', '-1');
+        // Taken now, because once the control is gone it has no parents to ask.
+        const around: Element[] = [];
+        for (let at = control.parentElement; at && at !== body; at = at.parentElement) {
+            around.push(at);
         }
 
-        // A microtask, not an effect: the control disappears during the same
-        // commit, and waiting for a later render means a frame with focus on
-        // `<body>` — which some screen readers announce.
-        queueMicrotask(() => {
-            if (!armed.current) return;
-            armed.current = false;
-
-            const current = container.current;
-            if (current && !current.contains(current.ownerDocument.activeElement)) {
-                current.focus?.();
-            }
+        const stop = () => {
+            removals.disconnect();
+            control.removeEventListener('blur', onBlur);
+            if (release.current === stop) release.current = undefined;
+        };
+        // Runs after the change and before the browser paints it, so no frame
+        // has focus on `<body>`, which some screen readers announce.
+        const removals = new MutationObserver(() => {
+            if (control.isConnected) return;
+            stop();
+            const { activeElement } = control.ownerDocument;
+            if (activeElement && activeElement !== body) return;
+            const next = preferred?.isConnected ? preferred : around.find((at) => at.isConnected);
+            if (next) focusInPlace(next as HTMLElement);
         });
+        // The user moved on. Removing a focused element blurs it as well, but
+        // by the time this has run the element is no longer on the page.
+        const onBlur = () =>
+            queueMicrotask(() => {
+                if (control.isConnected) stop();
+            });
+
+        control.addEventListener('blur', onBlur);
+        removals.observe(body, { childList: true, subtree: true });
+        release.current = stop;
     }, []);
 
     return { containerRef, capture };

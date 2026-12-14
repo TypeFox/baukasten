@@ -5,6 +5,7 @@ import { AttachmentList } from '../Attachment';
 import { Markdown } from '../Markdown';
 import { StreamingText } from '../StreamingText';
 import type { MessageEntry, PromptValue } from '../../types';
+import { useFocusRetention } from '../../useFocusRetention';
 import * as styles from './Message.css';
 
 export interface MessageProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -88,6 +89,9 @@ export const Message: React.FC<MessageProps> = ({
     className,
     ...props
 }) => {
+    // Retrying takes the failure away, and the button that was pressed with it.
+    const retain = useFocusRetention();
+
     // `MessageRole` is an open string, so a role we have no styling for has to
     // land somewhere rather than being a type error. The explicit annotation is
     // needed because narrowing an open union by equality still leaves the
@@ -159,7 +163,10 @@ export const Message: React.FC<MessageProps> = ({
                             <button
                                 type="button"
                                 className={styles.retry}
-                                onClick={() => onRetry(entry.id)}
+                                onClick={() => {
+                                    retain.capture();
+                                    onRetry(entry.id);
+                                }}
                             >
                                 <Icon name="refresh" size="xs" />
                                 {retryLabel}

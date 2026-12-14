@@ -4,6 +4,7 @@ import { Button } from '../../../components/Button';
 import { Icon } from '../../../components/Icon';
 import { useDensity, type Density } from '../../density';
 import { TailText } from '../../tailText';
+import { useFocusRetention } from '../../useFocusRetention';
 import type { ApprovalDecision, SessionChange } from '../../types';
 import { DiffStatText, DiffView } from './DiffView';
 import { diffLines, diffStats, type DiffStats } from './diff';
@@ -84,6 +85,8 @@ export const SessionChanges: React.FC<SessionChangesProps> = ({
 }) => {
     const density = useDensity(densityProp);
     const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+    // A decision replaces its buttons with the outcome, once it is recorded.
+    const retain = useFocusRetention();
 
     const stats = useMemo(() => {
         const perFile = new Map<string, DiffStats>();
@@ -123,7 +126,10 @@ export const SessionChanges: React.FC<SessionChangesProps> = ({
                     <Button
                         size="sm"
                         variant="primary"
-                        onClick={() => onDecideAll(decide('allow'))}
+                        onClick={() => {
+                            retain.capture();
+                            onDecideAll(decide('allow'));
+                        }}
                     >
                         <Icon name="check" size="xs" />
                         {acceptLabel} all ({undecided.length})
@@ -131,7 +137,10 @@ export const SessionChanges: React.FC<SessionChangesProps> = ({
                     <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => onDecideAll(decide('deny'))}
+                        onClick={() => {
+                            retain.capture();
+                            onDecideAll(decide('deny'));
+                        }}
                     >
                         <Icon name="discard" size="xs" />
                         {rejectLabel} all
@@ -187,9 +196,10 @@ export const SessionChanges: React.FC<SessionChangesProps> = ({
                                                 type="button"
                                                 className={styles.fileAction}
                                                 aria-label={`${acceptLabel} ${change.path}`}
-                                                onClick={() =>
-                                                    onDecide(change.path, decide('allow'))
-                                                }
+                                                onClick={() => {
+                                                    retain.capture();
+                                                    onDecide(change.path, decide('allow'));
+                                                }}
                                             >
                                                 <Icon name="check" size="xs" />
                                             </button>
@@ -197,9 +207,10 @@ export const SessionChanges: React.FC<SessionChangesProps> = ({
                                                 type="button"
                                                 className={styles.fileAction}
                                                 aria-label={`${rejectLabel} ${change.path}`}
-                                                onClick={() =>
-                                                    onDecide(change.path, decide('deny'))
-                                                }
+                                                onClick={() => {
+                                                    retain.capture();
+                                                    onDecide(change.path, decide('deny'));
+                                                }}
                                             >
                                                 <Icon name="close" size="xs" />
                                             </button>

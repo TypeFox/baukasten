@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import clsx from 'clsx';
 import { Button } from '../../../components/Button';
 import { Icon } from '../../../components/Icon';
@@ -80,6 +80,20 @@ export interface ComposerProps extends Omit<React.HTMLAttributes<HTMLDivElement>
     stopLabel?: string;
 }
 
+/** Focuses whatever the composer holds to write in, with the caret after the draft. */
+function focusEditor(composer: HTMLElement | null): void {
+    const editor = composer?.querySelector<HTMLElement>(
+        '[contenteditable="true"], textarea, input:not([type="file"])',
+    );
+    if (!editor) return;
+    editor.focus({ preventScroll: true });
+
+    if (!editor.isContentEditable) return;
+    const selection = editor.ownerDocument.getSelection();
+    selection?.selectAllChildren(editor);
+    selection?.collapseToEnd();
+}
+
 /**
  * The box around the editor.
  *
@@ -87,6 +101,11 @@ export interface ComposerProps extends Omit<React.HTMLAttributes<HTMLDivElement>
  * knows which it is. Two controls in the same place means a run ending under
  * the pointer turns a stop into a send, which is the worst possible misfire in
  * an agent UI.
+ *
+ * For the same reason the button does not keep focus once it stops being Stop,
+ * or once there is nothing to send: focus goes to the editor. Left there, a
+ * second Enter would send the draft the first one was not about, and a disabled
+ * button drops focus to `<body>`.
  *
  * The footer owns its own layout. `Select`'s recipe sets a 200px minimum,
  * which two-up in a docked panel overflows the row and pushes the second
@@ -134,8 +153,29 @@ export const Composer: React.FC<ComposerProps> = ({
     const hasAttachments = (attachments?.length ?? 0) > 0;
     const canSend = hasAttachments || value === undefined || !isPromptEmpty(value);
 
+    const composerRef = useRef<HTMLDivElement>(null);
+    const actionsRef = useRef<HTMLDivElement>(null);
+    const wasRunning = useRef(running);
+
+    // Before the paint, which is when a browser takes focus off a button that
+    // has been disabled.
+    useLayoutEffect(() => {
+        const stopped = wasRunning.current && !running;
+        wasRunning.current = running;
+
+        // Always the last one: `actions` come before it.
+        const primary = actionsRef.current?.lastElementChild;
+        if (!primary || primary.ownerDocument.activeElement !== primary) return;
+        if (stopped || (!running && !canSend)) focusEditor(composerRef.current);
+    }, [running, canSend]);
+
     return (
-        <div className={clsx(styles.composer, className)} {...dropProps} {...props}>
+        <div
+            ref={composerRef}
+            className={clsx(styles.composer, className)}
+            {...dropProps}
+            {...props}
+        >
             {isDraggingOver && (
                 <div className={dropOverlay}>
                     <Icon name="cloud-upload" size="sm" />
@@ -160,7 +200,7 @@ export const Composer: React.FC<ComposerProps> = ({
             <div className={styles.footer}>
                 {footer && <div className={styles.footerSlot}>{footer}</div>}
 
-                <div className={styles.footerActions}>
+                <div ref={actionsRef} className={styles.footerActions}>
                     {actions}
 
                     {running ? (

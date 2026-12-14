@@ -272,7 +272,14 @@ export const InputRequired: React.FC<InputRequiredProps> = ({
 
             {onCancel && !done && (
                 <div className={styles.actions}>
-                    <Button size="sm" variant="ghost" onClick={onCancel}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                            retain.capture();
+                            onCancel();
+                        }}
+                    >
                         {cancelLabel}
                     </Button>
                 </div>
