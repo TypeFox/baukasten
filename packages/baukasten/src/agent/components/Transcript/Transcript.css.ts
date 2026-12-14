@@ -138,17 +138,20 @@ export const row = style({
  * Rows are absolutely positioned inside a spacer of the full scroll height, so
  * the `gap` the flow layout uses does not apply — spacing moves onto the rows
  * themselves below.
+ *
+ * Everything sits where the flow layout put it, so nothing moves when a
+ * conversation outgrows the one and goes on in the other. The padding is added
+ * to the height the rows need, not taken out of it.
  */
 export const virtualContent = style({
     position: 'relative',
-    width: '100%',
     padding: 'var(--bk-transcript-padding, var(--bk-spacing-4))',
-    boxSizing: 'border-box',
+    boxSizing: 'content-box',
 });
 
 export const virtualRow = style({
     position: 'absolute',
-    top: 0,
+    top: 'var(--bk-transcript-padding, var(--bk-spacing-4))',
     left: 0,
     width: '100%',
     paddingLeft: 'var(--bk-transcript-padding, var(--bk-spacing-4))',

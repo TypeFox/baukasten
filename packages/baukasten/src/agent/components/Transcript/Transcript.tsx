@@ -92,6 +92,32 @@ export interface TranscriptProps extends Omit<React.HTMLAttributes<HTMLDivElemen
     density?: Density;
 }
 
+/** What the virtualizer has to know of a transcript it takes over. */
+interface FlowLayout {
+    /** Each row's height and the gap after it, by entry id. */
+    readonly heights: ReadonlyMap<string, number>;
+    readonly viewport: { readonly width: number; readonly height: number };
+}
+
+const NOT_LAID_OUT: FlowLayout = { heights: new Map(), viewport: { width: 0, height: 0 } };
+
+/** Measures the transcript in `container` while every row is still on the page. */
+function measureFlow(container: HTMLElement | null): FlowLayout {
+    const rows = container?.querySelectorAll<HTMLElement>('[data-entry-id]');
+    if (!container || !rows?.length) return NOT_LAID_OUT;
+
+    const gap = parseFloat(getComputedStyle(rows[0].parentElement ?? container).rowGap) || 0;
+    const heights = new Map<string, number>();
+    for (const row of rows) {
+        const { height } = row.getBoundingClientRect();
+        if (height > 0) heights.set(row.dataset.entryId ?? '', height + gap);
+    }
+    return {
+        heights,
+        viewport: { width: container.clientWidth, height: container.clientHeight },
+    };
+}
+
 /**
  * The scrolling conversation.
  *
@@ -220,13 +246,41 @@ export const Transcript: React.FC<TranscriptProps> = ({
 
     const windowed = entries.length > virtualizeThreshold;
 
-    // Hooks cannot be called conditionally, so the virtualizer always exists
-    // and is simply given nothing to do below the threshold.
+    // Measured as windowing takes over, in the render that does it: the rows are
+    // about to be unmounted, all but those in view. Without their heights, the
+    // ones above would be guessed and move what the reader is looking at;
+    // without the viewport's, the first windowed render would have no rows at
+    // all, and each would come back having lost its state.
+    const flow = useRef({ windowed: false, layout: NOT_LAID_OUT });
+    if (windowed !== flow.current.windowed) {
+        flow.current = {
+            windowed,
+            layout: windowed ? measureFlow(containerRef.current) : NOT_LAID_OUT,
+        };
+    }
+    const { heights, viewport } = flow.current.layout;
+
+    // Hooks cannot be called conditionally, so the virtualizer always exists.
+    // Below the threshold it is disabled rather than only given no rows: on
+    // attaching to the scroll element it scrolls it to its initial offset,
+    // which undid the scroll to the latest entry that mounting had just made.
     const virtualizer = useVirtualizer({
+        enabled: windowed,
         count: windowed ? entries.length : 0,
         getScrollElement: () => containerRef.current,
-        estimateSize: () => estimatedEntryHeight,
+        estimateSize: (index) => heights.get(entries[index].id) ?? estimatedEntryHeight,
         getItemKey: (index) => entries[index].id,
+        // The end for a reader who is following, and otherwise where they are.
+        // The end is every row's height, which is past the furthest the element
+        // can scroll, and the browser stops there.
+        initialOffset: () =>
+            isPinned || !containerRef.current
+                ? entries.reduce(
+                      (end, { id }) => end + (heights.get(id) ?? estimatedEntryHeight),
+                      0,
+                  )
+                : containerRef.current.scrollTop,
+        initialRect: viewport,
         overscan: 8,
     });
 
