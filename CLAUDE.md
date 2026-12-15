@@ -287,7 +287,8 @@ the adapters that map one onto its types live in their own subpaths:
 - `baukasten-ui/agent/acp` — Agent Client Protocol adapter
 - `baukasten-ui/agent/acp/node` — Node only: `spawnAcpAgent` runs an ACP agent as a child
   process (spawn, `initialize`, `session/new`, sign-in, start timeout, stderr on a crash,
-  files through app callbacks, app-declared MCP servers and extension methods) behind
+  files through app callbacks, app-declared MCP servers, extension methods and the agent's own
+  settings as `sessionMeta`) behind
   `createAcpConnection`; `createAcpAgent` is that plus the connection, with start/restart.
   For an extension host or a web server
 - `baukasten-ui/agent/testing` — `createMockAgent` for stories, tests and demos

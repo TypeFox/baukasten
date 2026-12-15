@@ -7,6 +7,7 @@
 //   hang     never answers initialize
 //   outside  tries to write outside the workspace, and reports the error
 //   read     reads lines 2–3 of a file and reports them
+//   session  reports what session/new was asked for
 //   ext      takes MCP over ACP; sends mcp/message to the declared server, and
 //            reports the answer and the notification that came before it
 import { Readable, Writable } from 'node:stream';
@@ -21,6 +22,7 @@ import {
 const mode = process.argv[2];
 let cwd = process.cwd();
 let mcpServers = [];
+let asked;
 const notifications = [];
 
 const say = (conn, sessionId, text) =>
@@ -46,6 +48,7 @@ new AgentSideConnection(
             if (mode === 'auth') throw RequestError.authRequired();
             cwd = params.cwd;
             mcpServers = params.mcpServers;
+            asked = params;
             if (mode === 'quit') setTimeout(() => process.exit(0), 50);
             return { sessionId: 'session-1' };
         },
@@ -105,6 +108,9 @@ new AgentSideConnection(
                     await say(conn, sessionId, content);
                     return { stopReason: 'end_turn' };
                 }
+                case 'session':
+                    await say(conn, sessionId, JSON.stringify(asked));
+                    return { stopReason: 'end_turn' };
                 case 'ext': {
                     const [server] = mcpServers;
                     const answer = await conn.extMethod('mcp/message', {

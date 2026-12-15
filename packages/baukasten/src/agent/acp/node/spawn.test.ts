@@ -316,6 +316,42 @@ describe('spawnAcpAgent', () => {
     });
 });
 
+describe('sessionMeta', () => {
+    const sessionMeta = {
+        systemPrompt: { append: 'Be brief.' },
+        claudeCode: { options: { maxTurns: 3 } },
+    };
+
+    test('is sent as the _meta of session/new', async () => {
+        const session = wired({ sessionMeta });
+        await session.start('session');
+        await session.turn(text('What were you asked for?'));
+
+        expect(JSON.parse(session.texts().join(''))).toMatchObject({ _meta: sessionMeta });
+    });
+
+    test('is left out when there is none', async () => {
+        const session = wired();
+        await session.start('session');
+        await session.turn(text('What were you asked for?'));
+
+        expect(Object.keys(JSON.parse(session.texts().join(''))).sort()).toEqual([
+            'cwd',
+            'mcpServers',
+        ]);
+    });
+
+    test('goes through createAcpAgent', async () => {
+        const agent = createAcpAgent({ command: fake('session'), cwd: workspace(), sessionMeta });
+        spawned.push({ dispose: agent.stop });
+        const session = recorded(agent.connection);
+        await agent.start();
+        await session.turn(text('What were you asked for?'));
+
+        expect(JSON.parse(session.texts().join(''))).toMatchObject({ _meta: sessionMeta });
+    });
+});
+
 describe('createAcpAgent', () => {
     function created(mode: string) {
         const agent: AcpAgent = createAcpAgent({

@@ -98,6 +98,24 @@ export interface SpawnAcpAgentOptions {
         | readonly AcpMcpServer[]
         | ((setup: AcpAgentSetup) => readonly AcpMcpServer[] | Promise<readonly AcpMcpServer[]>);
     /**
+     * What this agent takes beyond the protocol, sent as `session/new`'s
+     * `_meta`. Each agent defines its own keys, and ignores those it does not
+     * know: its documentation says what they are.
+     *
+     * Claude's agent takes a system prompt and most of the Claude Agent SDK's
+     * options this way. It is JSON, so options that are functions or live
+     * objects, such as hooks, cannot be among them.
+     *
+     * @example
+     * ```ts
+     * sessionMeta: {
+     *     systemPrompt: { append: 'Answer in the voice of the product.' },
+     *     claudeCode: { options: { model: 'opus', maxTurns: 20 } },
+     * }
+     * ```
+     */
+    readonly sessionMeta?: Readonly<Record<string, unknown>>;
+    /**
      * A request the protocol has no method for, such as `mcp/message` for a
      * server on this connection. Returns the result, or `undefined` for a
      * method it doesn't answer, which the agent hears as "method not found".
@@ -368,7 +386,11 @@ export async function spawnAcpAgent(options: SpawnAcpAgentOptions): Promise<AcpA
                   })
                 : (options.mcpServers ?? []);
         try {
-            const opened = await connection.newSession({ cwd, mcpServers: [...servers] });
+            const opened = await connection.newSession({
+                cwd,
+                mcpServers: [...servers],
+                ...(options.sessionMeta && { _meta: options.sessionMeta }),
+            });
             // What the prompt may hold — embedded resources, images — is the
             // connection's to keep to, so it is told what initialize said. An
             // agent that said nothing takes only what every agent must: text
