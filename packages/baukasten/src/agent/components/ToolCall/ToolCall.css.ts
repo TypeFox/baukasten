@@ -180,7 +180,7 @@ export const errorRow = recipe({
             execution: { color: 'var(--bk-color-foreground-muted)' },
             /** The agent cannot handle this. Someone has to look. */
             protocol: {
-                color: 'var(--bk-color-danger)',
+                color: 'var(--bk-color-danger-text)',
                 backgroundColor: 'color-mix(in srgb, var(--bk-color-danger) 10%, transparent)',
             },
         },

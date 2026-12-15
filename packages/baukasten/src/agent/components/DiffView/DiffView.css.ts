@@ -39,10 +39,7 @@ export const stat = style({
 export const added = style({ color: 'var(--bk-color-diff-inserted-foreground)' });
 export const removed = style({ color: 'var(--bk-color-diff-removed-foreground)' });
 
-export const scroll = style({
-    overflow: 'auto',
-    maxHeight: '420px',
-});
+export const scroll = style({ maxHeight: '420px' });
 
 export const hunkHeader = style({
     display: 'flex',

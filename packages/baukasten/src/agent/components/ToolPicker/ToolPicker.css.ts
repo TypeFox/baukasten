@@ -117,5 +117,5 @@ export const unavailable = style({
     alignItems: 'center',
     gap: 'var(--bk-spacing-1)',
     fontSize: 'var(--bk-font-size-xs)',
-    color: 'var(--bk-color-warning)',
+    color: 'var(--bk-color-warning-text)',
 });

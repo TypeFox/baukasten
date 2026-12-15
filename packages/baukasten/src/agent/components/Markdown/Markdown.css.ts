@@ -39,10 +39,7 @@ export const inlineCode = style({
 });
 
 /** Holds a table, scrolling sideways when it is wider than the transcript. */
-export const tableScroll = style({
-    overflowX: 'auto',
-    minWidth: 0,
-});
+export const tableScroll = style({ minWidth: 0 });
 
 export const table = style({
     borderCollapse: 'collapse',

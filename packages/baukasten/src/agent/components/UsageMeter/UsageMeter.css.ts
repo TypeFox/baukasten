@@ -44,8 +44,8 @@ export const percent = style({
     fontWeight: 'var(--bk-font-weight-semibold)',
 
     selectors: {
-        '[data-tone="warning"] &': { color: 'var(--bk-color-warning)' },
-        '[data-tone="danger"] &': { color: 'var(--bk-color-danger)' },
+        '[data-tone="warning"] &': { color: 'var(--bk-color-warning-text)' },
+        '[data-tone="danger"] &': { color: 'var(--bk-color-danger-text)' },
     },
 });
 

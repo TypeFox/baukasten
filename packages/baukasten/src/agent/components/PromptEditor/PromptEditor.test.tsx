@@ -346,3 +346,23 @@ describe('configurable trigger characters', () => {
         expect(screen.queryAllByRole('option')).toHaveLength(0);
     });
 });
+
+describe('the editor says what it is', () => {
+    const value: PromptValue = [];
+    const noop = () => undefined;
+
+    it('a textbox of several lines, when nothing can pop up', () => {
+        render(<PromptEditor value={value} onChange={noop} />);
+        const editor = screen.getByRole('textbox');
+        expect(editor).toHaveAttribute('aria-multiline', 'true');
+        expect(editor).not.toHaveAttribute('aria-expanded');
+        expect(editor).not.toHaveAttribute('aria-autocomplete');
+    });
+
+    it('a combobox with a trigger, which has no way to say it has several lines', () => {
+        render(<PromptEditor value={value} onChange={noop} triggers={[mentionTrigger(source)]} />);
+        const editor = screen.getByRole('combobox');
+        expect(editor).toHaveAttribute('aria-expanded', 'false');
+        expect(editor).not.toHaveAttribute('aria-multiline');
+    });
+});

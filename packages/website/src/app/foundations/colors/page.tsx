@@ -91,11 +91,31 @@ const semanticColors: ColorToken[] = [
         variable: '--bk-color-success-hover',
         description: 'Success hover state',
     },
+    {
+        name: 'Success Text',
+        variable: '--bk-color-success-text',
+        description: 'Success for text, readable on a light and a dark background',
+    },
+    {
+        name: 'Success Fill',
+        variable: '--bk-color-success-fill',
+        description: 'Success behind its foreground color, as in a badge',
+    },
     { name: 'Warning', variable: '--bk-color-warning', description: 'Warning state and caution' },
     {
         name: 'Warning Hover',
         variable: '--bk-color-warning-hover',
         description: 'Warning hover state',
+    },
+    {
+        name: 'Warning Text',
+        variable: '--bk-color-warning-text',
+        description: 'Warning for text, readable on a light and a dark background',
+    },
+    {
+        name: 'Warning Fill',
+        variable: '--bk-color-warning-fill',
+        description: 'Warning behind its foreground color, as in a badge',
     },
     { name: 'Danger', variable: '--bk-color-danger', description: 'Error/danger state' },
     {
@@ -103,8 +123,28 @@ const semanticColors: ColorToken[] = [
         variable: '--bk-color-danger-hover',
         description: 'Danger hover state',
     },
+    {
+        name: 'Danger Text',
+        variable: '--bk-color-danger-text',
+        description: 'Danger for text, readable on a light and a dark background',
+    },
+    {
+        name: 'Danger Fill',
+        variable: '--bk-color-danger-fill',
+        description: 'Danger behind its foreground color, as in a badge',
+    },
     { name: 'Info', variable: '--bk-color-info', description: 'Informational state' },
     { name: 'Info Hover', variable: '--bk-color-info-hover', description: 'Info hover state' },
+    {
+        name: 'Info Text',
+        variable: '--bk-color-info-text',
+        description: 'Info for text, readable on a light and a dark background',
+    },
+    {
+        name: 'Info Fill',
+        variable: '--bk-color-info-fill',
+        description: 'Info behind its foreground color, as in a badge',
+    },
 ];
 
 const neutralColors: ColorToken[] = [

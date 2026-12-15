@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import clsx from 'clsx';
 import { Icon } from '../../../components/Icon';
+import { ScrollBox } from '../../scrollBox';
 import { TailText } from '../../tailText';
 import { diffLines, diffStats, toHunks, type DiffLine, type DiffStats } from './diff';
 import * as styles from './DiffView.css';
@@ -106,7 +107,11 @@ export const DiffView: React.FC<DiffViewProps> = ({
             {hunks.length === 0 ? (
                 <div className={styles.empty}>No changes.</div>
             ) : (
-                <div className={styles.scroll}>
+                <ScrollBox
+                    className={styles.scroll}
+                    role="group"
+                    aria-label={path ? `Changes to ${path}` : 'Changes'}
+                >
                     {hunks.map((hunk, index) => (
                         <div key={index}>
                             <div className={styles.hunkHeader}>
@@ -137,7 +142,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
                             )}
                         </div>
                     ))}
-                </div>
+                </ScrollBox>
             )}
         </div>
     );

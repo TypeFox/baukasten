@@ -82,7 +82,7 @@ export const failure = style({
     flexWrap: 'wrap',
     gap: 'var(--bk-gap-sm)',
     fontSize: 'var(--bk-font-size-sm)',
-    color: 'var(--bk-color-danger)',
+    color: 'var(--bk-color-danger-text)',
 });
 
 export const retry = style({

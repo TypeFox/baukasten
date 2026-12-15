@@ -43,14 +43,16 @@ The following tokens are the authoritative list extracted from `packages/baukast
 - Primary: `--bk-color-primary`, `--bk-color-primary-hover`, `--bk-color-primary-active`, `--bk-color-primary-foreground`
 - Secondary: `--bk-color-secondary`, `--bk-color-secondary-hover`, `--bk-color-secondary-active`, `--bk-color-secondary-foreground`
 
-**Semantic** (each has `-hover` and `-foreground` variants):
+**Semantic** (each has `-hover`, `-foreground`, `-text` and `-fill` variants):
 
-- `--bk-color-success`, `--bk-color-success-hover`, `--bk-color-success-foreground`
-- `--bk-color-warning`, `--bk-color-warning-hover`, `--bk-color-warning-foreground`
-- `--bk-color-danger`, `--bk-color-danger-hover`, `--bk-color-danger-foreground`
-- `--bk-color-info`, `--bk-color-info-hover`, `--bk-color-info-foreground`
+- `--bk-color-success`, `--bk-color-success-hover`, `--bk-color-success-foreground`, `--bk-color-success-text`, `--bk-color-success-fill`
+- `--bk-color-warning`, `--bk-color-warning-hover`, `--bk-color-warning-foreground`, `--bk-color-warning-text`, `--bk-color-warning-fill`
+- `--bk-color-danger`, `--bk-color-danger-hover`, `--bk-color-danger-foreground`, `--bk-color-danger-text`, `--bk-color-danger-fill`
+- `--bk-color-info`, `--bk-color-info-hover`, `--bk-color-info-foreground`, `--bk-color-info-text`, `--bk-color-info-fill`
 
 Note: semantic colors do **not** have `-active` variants (only primary/secondary do).
+
+The plain color is for icons, borders and marks: the host's own is often too pale for words. Use `-text` for text on a background, and `-fill` for a background behind `-foreground` text; both reach 4.5:1 on a light and a dark theme.
 
 **Neutral - Backgrounds:**
 

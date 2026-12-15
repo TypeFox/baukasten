@@ -217,9 +217,17 @@ const colorTokens = {
     ],
     semantic: [
         { name: '--bk-color-success', description: 'Success state' },
+        { name: '--bk-color-success-text', description: 'Success as text' },
+        { name: '--bk-color-success-fill', description: 'Success behind text' },
         { name: '--bk-color-warning', description: 'Warning state' },
+        { name: '--bk-color-warning-text', description: 'Warning as text' },
+        { name: '--bk-color-warning-fill', description: 'Warning behind text' },
         { name: '--bk-color-danger', description: 'Error/danger state' },
+        { name: '--bk-color-danger-text', description: 'Danger as text' },
+        { name: '--bk-color-danger-fill', description: 'Danger behind text' },
         { name: '--bk-color-info', description: 'Info state' },
+        { name: '--bk-color-info-text', description: 'Info as text' },
+        { name: '--bk-color-info-fill', description: 'Info behind text' },
     ],
     neutral: [
         { name: '--bk-color-background', description: 'Primary background' },

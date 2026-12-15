@@ -130,8 +130,8 @@ export const reason = style({
     minWidth: 0,
 });
 
-export const outcomeAllowed = style({ color: 'var(--bk-color-success)' });
-export const outcomeDenied = style({ color: 'var(--bk-color-danger)' });
+export const outcomeAllowed = style({ color: 'var(--bk-color-success-text)' });
+export const outcomeDenied = style({ color: 'var(--bk-color-danger-text)' });
 
 // ─── Arguments ──────────────────────────────────────────────────────────────
 

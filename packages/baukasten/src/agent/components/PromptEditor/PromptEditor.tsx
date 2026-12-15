@@ -522,6 +522,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
     );
 
     const empty = isPromptEmpty(value);
+    const pops = triggers.length > 0;
 
     /**
      * Ids for the combobox relationship.
@@ -553,13 +554,16 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
                 // an editor configured with no triggers can never pop anything
                 // up, and calling it a combobox would promise a listbox that
                 // does not exist.
-                role={triggers.length > 0 ? 'combobox' : 'textbox'}
-                aria-multiline="true"
+                //
+                // The two roles take different attributes: a combobox cannot
+                // say it has several lines, and a textbox cannot be expanded.
+                role={pops ? 'combobox' : 'textbox'}
+                aria-multiline={pops ? undefined : 'true'}
                 aria-label={ariaLabel}
-                aria-expanded={active !== null}
+                aria-expanded={pops ? active !== null : undefined}
                 aria-controls={active !== null ? listId : undefined}
                 aria-activedescendant={activeOptionId}
-                aria-autocomplete="list"
+                aria-autocomplete={pops ? 'list' : undefined}
                 data-empty={empty}
                 data-placeholder={placeholder}
                 onInput={() => {

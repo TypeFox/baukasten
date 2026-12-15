@@ -67,7 +67,7 @@ export const error = style({
     alignItems: 'center',
     gap: 'var(--bk-spacing-1)',
     fontSize: 'var(--bk-font-size-xs)',
-    color: 'var(--bk-color-danger)',
+    color: 'var(--bk-color-danger-text)',
 });
 
 export const reveal = style({

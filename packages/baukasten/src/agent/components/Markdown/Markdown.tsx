@@ -1,5 +1,6 @@
 import React, { Fragment } from 'react';
 import clsx from 'clsx';
+import { ScrollBox } from '../../scrollBox';
 import { Caret } from '../StreamingText';
 import { useMarkdownOptions, type HighlightFn, type MarkdownRenderer } from './MarkdownProvider';
 import { parseInline, parseMarkdown, type InlineSpan, type MarkdownBlock } from './parse';
@@ -104,7 +105,7 @@ function renderBlock(
             return (
                 // Wide tables scroll inside their own box rather than widening
                 // the transcript, which in a side panel would push it off screen.
-                <div key={index} className={styles.tableScroll}>
+                <ScrollBox key={index} className={styles.tableScroll}>
                     <table className={styles.table}>
                         <thead>
                             <tr>
@@ -136,7 +137,7 @@ function renderBlock(
                             </tbody>
                         )}
                     </table>
-                </div>
+                </ScrollBox>
             );
         }
 

@@ -125,7 +125,7 @@ export const row = recipe({
             },
         },
         failed: {
-            true: { color: 'var(--bk-color-danger)' },
+            true: { color: 'var(--bk-color-danger-text)' },
             false: {},
         },
     },

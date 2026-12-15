@@ -84,7 +84,7 @@ export const badge = recipe({
         {
             variants: { variant: 'success', outline: false },
             style: {
-                backgroundColor: 'var(--bk-color-success)',
+                backgroundColor: 'var(--bk-color-success-fill)',
                 color: 'var(--bk-color-success-foreground)',
                 borderColor: 'transparent',
             },
@@ -92,7 +92,7 @@ export const badge = recipe({
         {
             variants: { variant: 'warning', outline: false },
             style: {
-                backgroundColor: 'var(--bk-color-warning)',
+                backgroundColor: 'var(--bk-color-warning-fill)',
                 color: 'var(--bk-color-warning-foreground)',
                 borderColor: 'transparent',
             },
@@ -100,7 +100,7 @@ export const badge = recipe({
         {
             variants: { variant: 'error', outline: false },
             style: {
-                backgroundColor: 'var(--bk-color-danger)',
+                backgroundColor: 'var(--bk-color-danger-fill)',
                 color: 'var(--bk-color-danger-foreground)',
                 borderColor: 'transparent',
             },
@@ -108,7 +108,7 @@ export const badge = recipe({
         {
             variants: { variant: 'info', outline: false },
             style: {
-                backgroundColor: 'var(--bk-color-info)',
+                backgroundColor: 'var(--bk-color-info-fill)',
                 color: 'var(--bk-color-info-foreground)',
                 borderColor: 'transparent',
             },
@@ -127,7 +127,7 @@ export const badge = recipe({
             variants: { variant: 'success', outline: true },
             style: {
                 backgroundColor: 'transparent',
-                color: 'var(--bk-color-success)',
+                color: 'var(--bk-color-success-text)',
                 borderColor: 'var(--bk-color-success)',
             },
         },
@@ -135,7 +135,7 @@ export const badge = recipe({
             variants: { variant: 'warning', outline: true },
             style: {
                 backgroundColor: 'transparent',
-                color: 'var(--bk-color-warning)',
+                color: 'var(--bk-color-warning-text)',
                 borderColor: 'var(--bk-color-warning)',
             },
         },
@@ -143,7 +143,7 @@ export const badge = recipe({
             variants: { variant: 'error', outline: true },
             style: {
                 backgroundColor: 'transparent',
-                color: 'var(--bk-color-danger)',
+                color: 'var(--bk-color-danger-text)',
                 borderColor: 'var(--bk-color-danger)',
             },
         },
@@ -151,7 +151,7 @@ export const badge = recipe({
             variants: { variant: 'info', outline: true },
             style: {
                 backgroundColor: 'transparent',
-                color: 'var(--bk-color-info)',
+                color: 'var(--bk-color-info-text)',
                 borderColor: 'var(--bk-color-info)',
             },
         },

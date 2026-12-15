@@ -118,7 +118,7 @@ export const warning = style({
     gap: 'var(--bk-gap-sm)',
     fontSize: 'var(--bk-font-size-sm)',
     lineHeight: 'var(--bk-line-height-relaxed)',
-    color: 'var(--bk-color-danger)',
+    color: 'var(--bk-color-danger-text)',
     minWidth: 0,
 });
 

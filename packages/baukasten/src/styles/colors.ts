@@ -30,22 +30,38 @@ export const colorTokens = `
     /* ========================================================================
      * SEMANTIC COLORS
      * Colors that convey meaning (success, warning, error, info)
+     *
+     * The host gives these for icons and underlines, where 3:1 is enough, and
+     * some are no more than 2:1 on its own background. So each has two more:
+     *
+     * -text  for words on a background: mixed with the text color, just far
+     *        enough to reach 4.5:1 on a light and a dark theme.
+     * -fill  for a background behind the -foreground color: darkened, just far
+     *        enough for white to reach 4.5:1 on it.
      * ======================================================================== */
     --bk-color-success: var(--vscode-testing-iconPassed, #4caf50);
     --bk-color-success-hover: var(--vscode-testing-iconPassed, #45a049);
     --bk-color-success-foreground: var(--vscode-button-foreground, #ffffff);
+    --bk-color-success-text: color-mix(in srgb, var(--bk-color-success) 40%, var(--bk-color-foreground));
+    --bk-color-success-fill: color-mix(in srgb, var(--bk-color-success) 60%, #000000);
 
     --bk-color-warning: var(--vscode-editorWarning-foreground, #ff9800);
     --bk-color-warning-hover: var(--vscode-editorWarning-foreground, #f57c00);
     --bk-color-warning-foreground: var(--vscode-button-foreground, #ffffff);
+    --bk-color-warning-text: color-mix(in srgb, var(--bk-color-warning) 50%, var(--bk-color-foreground));
+    --bk-color-warning-fill: color-mix(in srgb, var(--bk-color-warning) 65%, #000000);
 
     --bk-color-danger: var(--vscode-editorError-foreground, #f44336);
     --bk-color-danger-hover: var(--vscode-editorError-foreground, #d32f2f);
     --bk-color-danger-foreground: var(--vscode-button-foreground, #ffffff);
+    --bk-color-danger-text: color-mix(in srgb, var(--bk-color-danger) 70%, var(--bk-color-foreground));
+    --bk-color-danger-fill: color-mix(in srgb, var(--bk-color-danger) 85%, #000000);
 
     --bk-color-info: var(--vscode-editorInfo-foreground, #2196f3);
     --bk-color-info-hover: var(--vscode-editorInfo-foreground, #1976d2);
     --bk-color-info-foreground: var(--vscode-button-foreground, #ffffff);
+    --bk-color-info-text: color-mix(in srgb, var(--bk-color-info) 60%, var(--bk-color-foreground));
+    --bk-color-info-fill: color-mix(in srgb, var(--bk-color-info) 80%, #000000);
 
     /* ========================================================================
      * NEUTRAL COLORS
@@ -156,7 +172,7 @@ export const colorTokens = `
       --vscode-diffEditor-insertedTextBackground,
       rgba(76, 175, 80, 0.3)
     );
-    --bk-color-diff-inserted-foreground: var(--vscode-testing-iconPassed, #4caf50);
+    --bk-color-diff-inserted-foreground: var(--bk-color-success-text);
 
     --bk-color-diff-removed-background: var(
       --vscode-diffEditor-removedLineBackground,
@@ -166,7 +182,7 @@ export const colorTokens = `
       --vscode-diffEditor-removedTextBackground,
       rgba(244, 67, 54, 0.3)
     );
-    --bk-color-diff-removed-foreground: var(--vscode-editorError-foreground, #f44336);
+    --bk-color-diff-removed-foreground: var(--bk-color-danger-text);
 
     --bk-color-diff-gutter: var(--vscode-editorLineNumber-foreground, #858585);
 
@@ -251,15 +267,23 @@ export type ColorToken =
     | 'success'
     | 'success-hover'
     | 'success-foreground'
+    | 'success-text'
+    | 'success-fill'
     | 'warning'
     | 'warning-hover'
     | 'warning-foreground'
+    | 'warning-text'
+    | 'warning-fill'
     | 'danger'
     | 'danger-hover'
     | 'danger-foreground'
+    | 'danger-text'
+    | 'danger-fill'
     | 'info'
     | 'info-hover'
     | 'info-foreground'
+    | 'info-text'
+    | 'info-fill'
     // Neutral
     | 'background'
     | 'background-secondary'
