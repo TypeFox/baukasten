@@ -13,6 +13,7 @@
  */
 import {
     connectToAgent,
+    createAgentConnection,
     createPendingRequests,
     createSessionChanges,
     createAgentSession,
@@ -191,3 +192,20 @@ export const stopNodeServing: () => void = session.serveAgentSession(
     session.createAgentSession(session.withAppApprovals(nodeAgent.connection)),
     createChannelPair().host,
 );
+
+// An application's own adapter: made in the host from the session entry, with
+// another adapter's requests, and used by the core entry's session and UI.
+const adapted: AgentConnection = session.createAgentConnection({
+    agent: 'Helper',
+    async prompt(prompt, attachments, turn) {
+        const first: FileChange | undefined = undefined;
+        turn.report({ type: 'agent/message-chunk', text: `${prompt.length}${attachments.length}` });
+        const decision = await turn.requestApproval(
+            { ...approval, change: first },
+            { signal: turn.signal },
+        );
+        return decision?.outcome === 'allow' ? 'done' : 'refusal';
+    },
+});
+export const adaptedSession: AgentSession = createAgentSession(withAppApprovals(adapted));
+export const sameFactory: typeof session.createAgentConnection = createAgentConnection;

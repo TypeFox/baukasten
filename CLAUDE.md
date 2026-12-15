@@ -278,6 +278,7 @@ the adapters that map one onto its types live in their own subpaths:
 
 - `baukasten-ui/agent` — components, `transcriptReducer`/`useTranscript`, and the shared types
 - `baukasten-ui/agent/session` — the session layer alone, with no React: `AgentConnection`,
+  `createAgentConnection` (an adapter for any agent, from the function that runs a prompt),
   `createAgentSession` (the conversation's state, held beside the agent), the relay
   (`serveAgentSession`/`connectToAgent`), `withAppApprovals`, the services
   (`createSessionChanges`, `createServerStore`, …), `toPortableAttachment`, the transcript
@@ -294,13 +295,20 @@ the adapters that map one onto its types live in their own subpaths:
 - `baukasten-ui/agent/testing` — `createMockAgent` for stories, tests and demos
 
 The layers, from the agent to the screen: an adapter turns a protocol into an
-`AgentConnection` (`createAcpConnection`, `spawnAcpAgent`); an `AgentSession`
+`AgentConnection` (`createAcpConnection`, `spawnAcpAgent`, or the application's
+own); an `AgentSession`
 (`createAgentSession`) holds the conversation — transcript, open turn, pending
 requests, change decisions — as plain data changed only by the pure
 `agentSessionReducer`; the relay serves that session to views in other processes
 (the whole state once, then every update); `useAgentSession` projects a session,
 local or relayed, into what the components take. The session lives beside the
 agent, never in a view, so a reloaded or second view shows the same conversation.
+
+Every adapter is built on `createAgentConnection`, which keeps the contract
+`AgentConnection` documents: one turn at a time, when a prompt counts as
+delivered, requests answered once, what stopping and losing the agent withdraw.
+An adapter only maps. Do not implement `AgentConnection` by hand, and put a new
+rule of the contract in the core with a test in `createAgentConnection.test.ts`.
 
 `src/agent/acp/conformance.test.ts` checks the hand-written ACP types against
 `@agentclientprotocol/sdk`. The SDK is a devDependency, and an optional peer

@@ -15,25 +15,11 @@
  * the UI.
  */
 
-import {
-    createPendingRequests,
-    type AgentConnection,
-    type AgentFailureReason,
-    type AgentModes,
-    type AgentSessionEvent,
-    type AgentSessionListener,
-    type AgentStatus,
-    type AgentTranscriptAction,
-} from '../connection';
+import type { AgentConnection, AgentFailureReason, AgentModes } from '../connection';
+import { createAgentConnection, type AgentTurn } from '../createAgentConnection';
 import { promptToText } from '../prompt';
 import type { UsageReadout } from '../servers';
-import type {
-    ApprovalDecision,
-    CommandItem,
-    InputResponse,
-    PromptAttachment,
-    PromptValue,
-} from '../types';
+import type { CommandItem, PromptAttachment, PromptValue } from '../types';
 import type { MockStep } from './createMockAgent';
 
 export interface MockConnectionOptions {
@@ -98,80 +84,84 @@ const echo = (prompt: PromptValue): readonly MockStep[] => [
     },
 ];
 
-/** Waits on one blocking request, resolved by its answer or by its withdrawal. */
-type Waiter<T> = (answer: T | 'withdrawn') => void;
-
 export function createMockConnection(options: MockConnectionOptions = {}): MockConnection {
     const agent = options.agent ?? 'Mock agent';
-    const listeners = new Set<AgentSessionListener>();
-    const timers = new Set<ReturnType<typeof setTimeout>>();
-    const approvals = createPendingRequests<Waiter<ApprovalDecision>>();
-    const inputs = createPendingRequests<Waiter<InputResponse>>();
-
-    let status: AgentStatus =
-        options.status === 'stopped' ? { state: 'stopped' } : { state: 'ready', agent };
-    let modes: AgentModes = options.modes ?? { available: [] };
-    const commands = options.commands ?? [];
-    let usage = options.usage?.(0);
     let speed = options.speed ?? 1;
     let starts = 0;
     let turns = 0;
-    // Bumped whenever a turn is abandoned, so a walk still awaiting a timer
-    // finds out and stops instead of talking over the next turn.
-    let runId = 0;
-    let inTurn = false;
     let messages = 0;
+    let listening = 0;
+    let running = false;
 
-    function emit(event: AgentSessionEvent): void {
-        for (const listener of [...listeners]) listener(event);
+    const connection = createAgentConnection({
+        agent,
+        status: options.status === 'stopped' ? { state: 'stopped' } : { state: 'ready', agent },
+        start,
+        setMode: () => undefined,
+
+        async prompt(prompt, attachments, turn) {
+            const number = ++turns;
+            const steps =
+                typeof options.reply === 'function'
+                    ? options.reply(prompt, number, attachments)
+                    : (options.reply ?? echo(prompt));
+
+            // The agent has the prompt before it says anything.
+            turn.received();
+            running = true;
+            try {
+                await Promise.resolve();
+                for (const step of steps) {
+                    if (step.kind === 'user') continue;
+                    await wait(step.delay ?? DEFAULT_STEP_DELAY, turn.signal);
+                    if (turn.signal.aborted) return;
+                    await play(step, number, turn);
+                    if (turn.signal.aborted) return;
+                }
+                reportUsage(number);
+            } finally {
+                running = false;
+            }
+        },
+    });
+
+    let ready = options.status !== 'stopped';
+    connection.subscribe((event) => {
+        if (event.type !== 'status') return;
+        ready = event.status.state === 'ready' || event.status.state === 'working';
+    });
+
+    if (options.modes) connection.reportModes(options.modes);
+    if (options.commands) connection.reportCommands(options.commands);
+    reportUsage(0);
+
+    function reportUsage(completed: number): void {
+        const usage = options.usage?.(completed);
+        if (usage) connection.reportUsage(usage);
     }
 
-    function setStatus(next: AgentStatus): void {
-        status = next;
-        emit({ type: 'status', status });
-    }
-
-    function transcript(action: AgentTranscriptAction): void {
-        emit({ type: 'transcript', action });
-    }
-
-    function wait(ms: number): Promise<void> {
+    /** Waits, or stops waiting as soon as the turn is stopped. */
+    function wait(ms: number, signal?: AbortSignal): Promise<void> {
         if (options.wait) return options.wait(ms);
-        if (ms <= 0) return Promise.resolve();
+        if (ms <= 0 || signal?.aborted) return Promise.resolve();
         return new Promise((resolve) => {
-            const timer = setTimeout(() => {
-                timers.delete(timer);
+            const done = () => {
+                clearTimeout(timer);
+                signal?.removeEventListener('abort', done);
                 resolve();
-            }, ms / speed);
-            timers.add(timer);
+            };
+            const timer = setTimeout(done, ms / speed);
+            signal?.addEventListener('abort', done);
         });
-    }
-
-    /** Settles everything still waiting as withdrawn, oldest first. */
-    function withdrawAll(reason?: string): void {
-        for (const [id, waiter] of approvals.withdrawAll()) {
-            emit({ type: 'withdrawn', kind: 'approval', id, reason });
-            waiter('withdrawn');
-        }
-        for (const [key, waiter] of inputs.withdrawAll()) {
-            emit({ type: 'withdrawn', kind: 'input', id: key, reason });
-            waiter('withdrawn');
-        }
-    }
-
-    function abandon(): void {
-        runId++;
-        timers.forEach(clearTimeout);
-        timers.clear();
-        inTurn = false;
     }
 
     /**
      * Plays one step. Ids are scoped to the turn, so a script replayed every
      * turn asks new questions rather than re-asking answered ones.
      */
-    async function play(step: MockStep, turn: number, alive: () => boolean): Promise<void> {
-        const scoped = (id: string) => `${turn}:${id}`;
+    async function play(step: MockStep, number: number, turn: AgentTurn): Promise<void> {
+        const { signal } = turn;
+        const scoped = (id: string) => `${number}:${id}`;
 
         switch (step.kind) {
             case 'user':
@@ -181,30 +171,30 @@ export function createMockConnection(options: MockConnectionOptions = {}): MockC
                 const messageId = scoped(`message-${messages++}`);
                 const chunk = step.typing === false ? step.text.length : TYPING_CHUNK;
                 for (let at = 0; at < step.text.length; at += chunk) {
-                    if (step.typing !== false) await wait(TYPING_INTERVAL_MS);
-                    if (!alive()) return;
-                    transcript({
+                    if (step.typing !== false) await wait(TYPING_INTERVAL_MS, signal);
+                    if (signal.aborted) return;
+                    turn.report({
                         type: 'agent/message-chunk',
                         text: step.text.slice(at, at + chunk),
                         messageId,
                     });
                 }
-                transcript({ type: 'agent/message-end' });
+                turn.report({ type: 'agent/message-end' });
                 return;
             }
 
             case 'thought': {
                 const duration = step.duration ?? DEFAULT_DURATION;
-                transcript({ type: 'agent/thought-chunk', text: step.text });
-                await wait(duration);
-                if (!alive()) return;
-                transcript({ type: 'agent/thought-end', durationMs: duration });
+                turn.report({ type: 'agent/thought-chunk', text: step.text });
+                await wait(duration, signal);
+                if (signal.aborted) return;
+                turn.report({ type: 'agent/thought-end', durationMs: duration });
                 return;
             }
 
             case 'tool': {
                 const correlationId = scoped(step.correlationId ?? step.title);
-                transcript({
+                turn.report({
                     type: 'agent/tool-call',
                     tool: {
                         correlationId,
@@ -215,9 +205,9 @@ export function createMockConnection(options: MockConnectionOptions = {}): MockC
                         arguments: step.arguments,
                     },
                 });
-                await wait(step.duration ?? DEFAULT_DURATION);
-                if (!alive()) return;
-                transcript({
+                await wait(step.duration ?? DEFAULT_DURATION, signal);
+                if (signal.aborted) return;
+                turn.report({
                     type: 'agent/tool-update',
                     correlationId,
                     patch: step.error
@@ -228,149 +218,56 @@ export function createMockConnection(options: MockConnectionOptions = {}): MockC
             }
 
             case 'plan':
-                transcript({ type: 'agent/plan', items: step.items });
+                turn.report({ type: 'agent/plan', items: step.items });
                 return;
 
-            case 'approval': {
-                const request = {
+            case 'approval':
+                await turn.requestApproval({
                     ...step.request,
                     id: scoped(step.request.id),
                     tool: step.request.tool && {
                         ...step.request.tool,
                         correlationId: scoped(step.request.tool.correlationId),
                     },
-                };
-                const answered = new Promise<unknown>((resolve) =>
-                    approvals.add(request.id, resolve),
-                );
-                transcript({ type: 'agent/approval', request });
-                await answered;
-                return;
-            }
-
-            case 'input-required': {
-                const requests = step.requests.map((request) => ({
-                    ...request,
-                    key: scoped(request.key),
-                }));
-                const answered = Promise.all(
-                    requests.map(
-                        ({ key }) => new Promise<unknown>((resolve) => inputs.add(key, resolve)),
-                    ),
-                );
-                transcript({
-                    type: 'agent/input-required',
-                    requests,
-                    correlationId: step.correlationId && scoped(step.correlationId),
                 });
-                await answered;
                 return;
-            }
+
+            case 'input-required':
+                await turn.requestInputs(
+                    step.requests.map((request) => ({ ...request, key: scoped(request.key) })),
+                    { correlationId: step.correlationId && scoped(step.correlationId) },
+                );
+                return;
         }
     }
 
-    async function runTurn(steps: readonly MockStep[], turn: number): Promise<void> {
-        const id = ++runId;
-        const alive = () => id === runId;
+    function start(): void {
+        const attempt = ++starts;
+        // What the last run was in the middle of goes with it.
+        if (running) connection.reportStatus({ state: 'stopped' });
+        connection.reportStatus({ state: 'starting', agent });
 
-        for (const step of steps) {
-            if (step.kind === 'user') continue;
-            await wait(step.delay ?? DEFAULT_STEP_DELAY);
-            if (!alive()) return;
-            await play(step, turn, alive);
-            if (!alive()) return;
-        }
-
-        inTurn = false;
-        turns = turn;
-        emit({ type: 'turn-end', reason: 'done' });
-        reportUsage();
-        setStatus({ state: 'ready', agent });
-    }
-
-    function reportUsage(): void {
-        const next = options.usage?.(turns);
-        if (!next) return;
-        usage = next;
-        emit({ type: 'usage', usage });
+        void wait(options.startDelay ?? 600).then(() => {
+            // A later start superseded this one.
+            if (attempt !== starts) return;
+            const failure = attempt === 1 ? options.startFailure : undefined;
+            connection.reportStatus(
+                failure ? { state: 'failed', agent, ...failure } : { state: 'ready', agent },
+            );
+        });
     }
 
     return {
-        get listenerCount() {
-            return listeners.size;
-        },
-
-        subscribe(listener) {
-            listeners.add(listener);
-            listener({ type: 'status', status });
-            listener({ type: 'modes', modes });
-            listener({ type: 'commands', commands });
-            if (usage) listener({ type: 'usage', usage });
-            return () => {
-                listeners.delete(listener);
-            };
-        },
+        ...connection,
+        start,
 
         async sendPrompt(prompt, attachments) {
-            if (status.state !== 'ready') {
-                throw new Error(
-                    status.state === 'working'
-                        ? `${agent} is still working on the last prompt.`
-                        : `${agent} is not running.`,
-                );
-            }
-            const turn = turns + 1;
-            const refused = options.refuse?.(prompt, turn);
+            // Said before a turn opens, as an agent that is not there would be
+            // found out.
+            if (!ready) throw new Error(`${agent} is not running.`);
+            const refused = options.refuse?.(prompt, turns + 1);
             if (refused) throw new Error(refused);
-
-            const steps =
-                typeof options.reply === 'function'
-                    ? options.reply(prompt, turn, attachments)
-                    : (options.reply ?? echo(prompt));
-
-            inTurn = true;
-            setStatus({ state: 'working', agent });
-            // Started after this resolves: the agent has the prompt first.
-            void Promise.resolve().then(() => runTurn(steps, turn));
-        },
-
-        cancel() {
-            if (!inTurn) return;
-            abandon();
-            turns++;
-            withdrawAll('The turn was stopped.');
-            emit({ type: 'turn-end', reason: 'cancelled' });
-            setStatus({ state: 'ready', agent });
-        },
-
-        setMode(modeId) {
-            if (!modes.available.some((mode) => mode.id === modeId)) return;
-            modes = { ...modes, current: modeId };
-            emit({ type: 'modes', modes });
-        },
-
-        answerApproval(id, decision) {
-            approvals.settle(id)?.(decision);
-        },
-
-        answerInput(response) {
-            inputs.settle(response.key)?.(response);
-        },
-
-        start() {
-            const attempt = ++starts;
-            abandon();
-            withdrawAll('The agent restarted.');
-            setStatus({ state: 'starting', agent });
-
-            void wait(options.startDelay ?? 600).then(() => {
-                // A later start superseded this one.
-                if (attempt !== starts) return;
-                const failure = attempt === 1 ? options.startFailure : undefined;
-                setStatus(
-                    failure ? { state: 'failed', agent, ...failure } : { state: 'ready', agent },
-                );
-            });
+            return connection.sendPrompt(prompt, attachments);
         },
 
         setSpeed(next) {
@@ -378,9 +275,22 @@ export function createMockConnection(options: MockConnectionOptions = {}): MockC
         },
 
         crash(message = `${agent} exited unexpectedly.`) {
-            abandon();
-            withdrawAll('The agent stopped.');
-            setStatus({ state: 'failed', agent, reason: 'stopped', message });
+            connection.reportStatus({ state: 'failed', agent, reason: 'stopped', message });
+        },
+
+        get listenerCount() {
+            return listening;
+        },
+
+        subscribe(listener) {
+            const unsubscribe = connection.subscribe(listener);
+            listening++;
+            let subscribed = true;
+            return () => {
+                if (subscribed) listening--;
+                subscribed = false;
+                unsubscribe();
+            };
         },
     };
 }

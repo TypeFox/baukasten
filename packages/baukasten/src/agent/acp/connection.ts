@@ -3,9 +3,9 @@
  *
  * What an ACP client does between the wire and the screen is the same in every
  * application: map each `session/update` onto the transcript or onto the
- * session state around it, park each permission request and elicitation until
- * the user answers, answer them all as cancelled when the turn is stopped,
- * word the stop reason. This is that part, once.
+ * session state around it, answer each permission request and elicitation as
+ * the user did, word the stop reason. This is that part, once, on top of what
+ * every agent's connection does (`createAgentConnection`).
  *
  * **It does not own the transport.** Spawning the agent, framing JSON-RPC,
  * `initialize` and `session/new` stay with the application, which already has
@@ -32,28 +32,18 @@
  * agent's messages relayed.
  */
 
-import { createPendingRequests } from '../connection';
 import type {
     AgentConnection,
     AgentModes,
-    AgentSessionEvent,
-    AgentSessionListener,
     AgentStatus,
     AgentTranscriptAction,
     TurnStopReason,
 } from '../connection';
+import { createAgentConnection } from '../createAgentConnection';
 import type { SessionChangeStore } from '../services';
 import type { TranscriptAction } from '../transcript';
 import type { UsageReadout } from '../servers';
-import type {
-    ApprovalDecision,
-    CommandItem,
-    FileChange,
-    InputResponse,
-    PromptAttachment,
-    PromptValue,
-    ServerId,
-} from '../types';
+import type { FileChange, InputResponse, ServerId } from '../types';
 import {
     elicitationToolCall,
     toApprovalRequest,
@@ -255,88 +245,68 @@ function isReportable(action: TranscriptAction): action is AgentTranscriptAction
     return !NOT_REPORTED.has(action.type);
 }
 
-/** Words the user can read, from whatever a transport rejected with. */
-function readable(error: unknown, fallback: string): Error {
-    if (error instanceof Error && error.message) return new Error(error.message);
-    if (typeof error === 'object' && error !== null) {
-        const message = (error as { message?: unknown }).message;
-        if (typeof message === 'string' && message) return new Error(message);
-    }
-    if (typeof error === 'string' && error) return new Error(error);
-    return new Error(fallback);
+/** What the user gave a form, as ACP answers an elicitation. */
+function toElicitationResponse(response: InputResponse | undefined): AcpElicitationResponse {
+    if (!response) return { action: 'cancel' };
+    if (response.action !== 'accept') return { action: response.action };
+    const { content } = response;
+    return typeof content === 'object' && content !== null && !Array.isArray(content)
+        ? { action: 'accept', content: content as Record<string, unknown> }
+        : { action: 'accept' };
 }
 
 // ─── The connection ─────────────────────────────────────────────────────────
 
-/** A reply owed to the agent, and when it was asked, to answer a cancelled turn in order. */
-interface Pending<TResponse> {
-    readonly asked: number;
-    readonly reply: (response: TResponse) => void;
-}
-
-interface Turn {
-    /** Whether the agent has shown it has the prompt, so `sendPrompt` has resolved. */
-    acknowledged: boolean;
-    cancelled: boolean;
-    readonly acknowledge: () => void;
-    readonly refuse: (error: Error) => void;
-}
-
 export function createAcpConnection(options: AcpConnectionOptions): AcpConnection {
     const { serverId } = options;
-    const now = options.now ?? Date.now;
     const port = (): AcpPort | undefined =>
         typeof options.port === 'function' ? options.port() : options.port;
 
-    const listeners = new Set<AgentSessionListener>();
-    // One registry per kind, so that answering a request as the wrong kind —
-    // an input key passed to answerApproval — finds nothing, rather than
-    // taking the request out and leaving the agent waiting for a reply that
-    // can now never be sent.
-    const approvals = createPendingRequests<Pending<AcpRequestPermissionResponse>>();
-    const inputs = createPendingRequests<Pending<AcpElicitationResponse>>();
-    let nextRequest = 1;
-    let nextNotice = 1;
-
-    let status: AgentStatus = options.status ?? { state: 'stopped' };
-    let modes: AgentModes = { available: [] };
-    let commands: readonly CommandItem[] = [];
-    let usage: UsageReadout = {};
     let sessionId: string | undefined;
     let capabilities: AcpPromptCapabilities | undefined;
-    let turn: Turn | undefined;
+    let usage: UsageReadout = {};
+    let nextRequest = 1;
     // A call's diffs, by call, until it completes: an agent usually shows the
     // diff while the call is pending and only then says it is done.
     const diffs = new Map<string, readonly FileChange[]>();
 
-    function trackChanges(update: AcpSessionNotification['update']) {
-        const store = options.changes;
-        if (!store || !(isAcpToolCall(update) || isAcpToolCallProgress(update))) return;
-        const shown = toSessionChanges(update);
-        if (shown.length > 0) diffs.set(update.toolCallId, shown);
-        if (update.status === 'failed') diffs.delete(update.toolCallId);
-        if (update.status !== 'completed') return;
-        for (const change of diffs.get(update.toolCallId) ?? []) store.addReported(change);
-        diffs.delete(update.toolCallId);
-    }
+    const agent = createAgentConnection({
+        agent: options.agent ?? 'The agent',
+        status: options.status ?? { state: 'stopped' },
+        now: options.now,
+        start: options.start,
+        // The session being open is what makes a prompt possible, whatever the
+        // application has reported the agent to be.
+        ready: () => sessionId !== undefined && port() !== undefined,
 
-    function emit(event: AgentSessionEvent) {
-        for (const listener of [...listeners]) listener(event);
-    }
+        async prompt(prompt, attachments, { signal }) {
+            const blocks = await toAcpPrompt(prompt, attachments, {
+                ...options.prompt,
+                capabilities,
+            });
+            // Stopped, or the session gone, while the attachments were read.
+            const target = port();
+            const session = sessionId;
+            if (signal.aborted || session === undefined || !target) return 'cancelled';
 
-    function setStatus(next: AgentStatus) {
-        status = next;
-        emit({ type: 'status', status });
-    }
+            signal.addEventListener('abort', () => {
+                if (sessionId === undefined) return;
+                // Nothing to report if this fails: the turn's own reply says
+                // how it ended, and a dead agent is reported by its status.
+                Promise.resolve(target.cancel({ sessionId: session })).catch(() => undefined);
+            });
+            const { stopReason } = await target.prompt({ sessionId: session, prompt: blocks });
+            return toTurnStopReason(stopReason);
+        },
 
-    function setModes(next: AgentModes) {
-        modes = next;
-        emit({ type: 'modes', modes });
-    }
-
-    function agentName(): string {
-        return 'agent' in status ? status.agent : (options.agent ?? 'The agent');
-    }
+        async setMode(modeId) {
+            const target = port();
+            if (sessionId === undefined || !target?.setSessionMode) {
+                throw new Error('The agent has no session to switch.');
+            }
+            await target.setSessionMode({ sessionId, modeId });
+        },
+    });
 
     /**
      * Whether something from the agent is about this session.
@@ -349,323 +319,82 @@ export function createAcpConnection(options: AcpConnectionOptions): AcpConnectio
         return sessionId === undefined || id === undefined || id === sessionId;
     }
 
-    /** The agent has shown it has the prompt: it is speaking or asking. */
-    function heardFromAgent() {
-        if (turn && !turn.acknowledged) {
-            turn.acknowledged = true;
-            turn.acknowledge();
-        }
+    function trackChanges(update: AcpSessionNotification['update']) {
+        const store = options.changes;
+        if (!store || !(isAcpToolCall(update) || isAcpToolCallProgress(update))) return;
+        const shown = toSessionChanges(update);
+        if (shown.length > 0) diffs.set(update.toolCallId, shown);
+        if (update.status === 'failed') diffs.delete(update.toolCallId);
+        if (update.status !== 'completed') return;
+        for (const change of diffs.get(update.toolCallId) ?? []) store.addReported(change);
+        diffs.delete(update.toolCallId);
     }
 
-    function withdrawAll(reason?: string) {
-        const withdrawn = [
-            ...approvals.withdrawAll().map(([id, request]) => ({
-                kind: 'approval' as const,
-                id,
-                asked: request.asked,
-                answer: () => request.reply(toPermissionResponse('cancelled')),
-            })),
-            ...inputs.withdrawAll().map(([id, request]) => ({
-                kind: 'input' as const,
-                id,
-                asked: request.asked,
-                answer: () => request.reply({ action: 'cancel' }),
-            })),
-        ];
-        // Answered in the order they were asked, whatever their kind.
-        withdrawn.sort((a, b) => a.asked - b.asked);
-        for (const { kind, id, answer } of withdrawn) {
-            answer();
-            emit({ type: 'withdrawn', kind, id, ...(reason ? { reason } : {}) });
-        }
-    }
-
-    function endTurn(ended: Turn, reason: TurnStopReason) {
-        if (turn !== ended) return;
-        turn = undefined;
-        if (!ended.acknowledged) {
-            ended.acknowledged = true;
-            ended.acknowledge();
-        }
-        if (status.state === 'working') setStatus({ state: 'ready', agent: status.agent });
-        emit({ type: 'turn-end', reason });
-    }
-
-    function failTurn(failed: Turn, error: unknown) {
-        if (turn !== failed) return;
-
-        // An agent that dies or errors while being cancelled has still been
-        // cancelled, which is all the user asked for.
-        if (failed.cancelled) {
-            endTurn(failed, 'cancelled');
-            return;
-        }
-
-        const problem = readable(error, `${agentName()} couldn't finish.`);
-        if (!failed.acknowledged) {
-            // Never got going: the prompt is what failed, and the UI marks
-            // the message so and offers it back.
-            turn = undefined;
-            failed.acknowledged = true;
-            failed.refuse(problem);
-            if (status.state === 'working') setStatus({ state: 'ready', agent: status.agent });
-            return;
-        }
-
-        // Failed partway: the message was delivered, so the failure is the
-        // turn's. Said in the transcript, under an id of its own so it cannot
-        // run on from the agent's last sentence.
-        emit({
-            type: 'transcript',
-            action: {
-                type: 'agent/message-chunk',
-                role: 'system',
-                text: problem.message,
-                messageId: `acp-error-${nextNotice++}`,
-                at: now(),
-            },
-        });
-        endTurn(failed, 'error');
-    }
-
-    const connection: AcpConnection = {
-        subscribe(listener) {
-            listeners.add(listener);
-            listener({ type: 'status', status });
-            listener({ type: 'modes', modes });
-            listener({ type: 'commands', commands });
-            listener({ type: 'usage', usage });
-            return () => {
-                listeners.delete(listener);
-            };
-        },
-
-        async sendPrompt(prompt: PromptValue, attachments: readonly PromptAttachment[]) {
-            const target = port();
-            if (sessionId === undefined || !target) {
-                throw new Error(`${agentName()} isn't ready for a prompt yet.`);
-            }
-            if (turn) {
-                throw new Error(
-                    `${agentName()} is still working. Stop it, or wait for it to finish.`,
-                );
-            }
-
-            let blocks: AcpPromptRequest['prompt'];
-            try {
-                blocks = await toAcpPrompt(prompt, attachments, {
-                    ...options.prompt,
-                    capabilities,
-                });
-            } catch (error) {
-                throw readable(error, "Couldn't put the prompt together.");
-            }
-            // The session may have gone, or another prompt started, while the
-            // attachments were being read.
-            if (sessionId === undefined) {
-                throw new Error(`${agentName()} stopped before the prompt could be sent.`);
-            }
-            if (turn) {
-                throw new Error(
-                    `${agentName()} is still working. Stop it, or wait for it to finish.`,
-                );
-            }
-
-            return new Promise<void>((resolve, reject) => {
-                const started: Turn = {
-                    acknowledged: false,
-                    cancelled: false,
-                    acknowledge: resolve,
-                    refuse: reject,
-                };
-                turn = started;
-                if (status.state === 'ready' || status.state === 'starting') {
-                    setStatus({ state: 'working', agent: status.agent });
-                } else if (status.state === 'stopped') {
-                    setStatus({ state: 'working', agent: agentName() });
-                }
-
-                let response: Promise<AcpPromptResponse>;
-                try {
-                    response = target.prompt({ sessionId: sessionId as string, prompt: blocks });
-                } catch (error) {
-                    failTurn(started, error);
-                    return;
-                }
-                response.then(
-                    (result) => endTurn(started, toTurnStopReason(result.stopReason)),
-                    (error: unknown) => failTurn(started, error),
-                );
-            });
-        },
-
-        cancel() {
-            const hadPending = approvals.size + inputs.size > 0;
-            withdrawAll();
-
-            const running = turn;
-            const target = port();
-            if (!running || sessionId === undefined || !target) return;
-            running.cancelled = true;
-
-            const params = { sessionId };
-            const send = () => {
-                // Nothing to report if this fails: the turn's own reply says
-                // how it ended, and a dead agent is reported by its status.
-                Promise.resolve()
-                    .then(() => target.cancel(params))
-                    .catch(() => undefined);
-            };
-            // ACP wants every open request answered before the turn is
-            // cancelled. The answers above only resolve promises; the
-            // transport writes them a few ticks later, so the cancellation
-            // waits a task behind them rather than overtaking them.
-            if (hadPending) setTimeout(send, 0);
-            else send();
-        },
-
-        setMode(modeId) {
-            const target = port();
-            if (sessionId === undefined || !target?.setSessionMode) return;
-            if (!modes.available.some((mode) => mode.id === modeId)) return;
-            if (modes.current === modeId) return;
-
-            target.setSessionMode({ sessionId, modeId }).then(
-                () => {
-                    // Agents need not echo the switch as `current_mode_update`,
-                    // so success is taken as the switch. An echo that follows
-                    // finds nothing changed and says nothing.
-                    if (modes.current !== modeId) setModes({ ...modes, current: modeId });
-                },
-                () => {
-                    // Refused: a picker that moved ahead of the agent moves
-                    // back to the mode actually in force.
-                    emit({ type: 'modes', modes });
-                },
-            );
-        },
-
-        answerApproval(id: string, decision: ApprovalDecision) {
-            approvals.settle(id)?.reply(toPermissionResponse(decision));
-        },
-
-        answerInput(response: InputResponse) {
-            const request = inputs.settle(response.key);
-            if (!request) return;
-            if (response.action === 'accept') {
-                const content = response.content;
-                request.reply(
-                    typeof content === 'object' && content !== null && !Array.isArray(content)
-                        ? { action: 'accept', content: content as Record<string, unknown> }
-                        : { action: 'accept' },
-                );
-            } else {
-                request.reply({ action: response.action });
-            }
-        },
-
-        ...(options.start ? { start: options.start } : {}),
+    return {
+        subscribe: agent.subscribe,
+        sendPrompt: agent.sendPrompt,
+        cancel: agent.cancel,
+        setMode: agent.setMode,
+        answerApproval: agent.answerApproval,
+        answerInput: agent.answerInput,
+        ...(agent.start ? { start: agent.start } : {}),
 
         async sessionUpdate({ sessionId: about, update }) {
             if (!isOurs(about)) return;
-            heardFromAgent();
+            // Any update is the agent working on the prompt, one this version
+            // has nothing to show for included.
+            agent.promptReceived();
 
             if (isAcpAvailableCommands(update)) {
-                commands = toCommandItems(update, { serverId });
-                emit({ type: 'commands', commands });
+                agent.reportCommands(toCommandItems(update, { serverId }));
                 return;
             }
             if (isAcpCurrentMode(update)) {
-                if (modes.current !== update.currentModeId) {
-                    setModes({ ...modes, current: update.currentModeId });
-                }
+                agent.reportMode(update.currentModeId);
                 return;
             }
             if (isAcpUsage(update)) {
                 usage = toUsageReadout(update, usage);
-                emit({ type: 'usage', usage });
+                agent.reportUsage(usage);
                 return;
             }
 
             trackChanges(update);
-            const action = toTranscriptAction(update, { serverId, at: now() });
-            if (action && isReportable(action)) emit({ type: 'transcript', action });
+            const action = toTranscriptAction(update, { serverId });
+            if (action && isReportable(action)) agent.report(action);
         },
 
-        requestPermission(params) {
+        async requestPermission(params) {
             // Another session's request is not this one's to answer, and an
             // agent blocked on it must hear something.
-            if (!isOurs(params.sessionId)) {
-                return Promise.resolve(toPermissionResponse('cancelled'));
-            }
-            heardFromAgent();
+            if (!isOurs(params.sessionId)) return toPermissionResponse('cancelled');
 
-            const asked = nextRequest++;
-            const id = `permission-${asked}`;
-            return new Promise((resolve) => {
-                approvals.add(id, { asked, reply: resolve });
-                emit({
-                    type: 'transcript',
-                    action: {
-                        type: 'agent/approval',
-                        request: toApprovalRequest(params, id, { serverId }),
-                        at: now(),
-                    },
-                });
-            });
+            const request = toApprovalRequest(params, `permission-${nextRequest++}`, { serverId });
+            return toPermissionResponse((await agent.requestApproval(request)) ?? 'cancelled');
         },
 
-        createElicitation(params) {
-            if (!isOurs(params.sessionId ?? undefined)) {
-                return Promise.resolve({ action: 'cancel' } as const);
-            }
-            heardFromAgent();
+        async createElicitation(params) {
+            if (!isOurs(params.sessionId ?? undefined)) return { action: 'cancel' };
 
-            const asked = nextRequest++;
-            const key = `elicitation-${asked}`;
-            const correlationId = elicitationToolCall(params);
-            return new Promise((resolve) => {
-                inputs.add(key, { asked, reply: resolve });
-                emit({
-                    type: 'transcript',
-                    action: {
-                        type: 'agent/input-required',
-                        requests: [toInputRequest(params, key, { serverId })],
-                        ...(correlationId !== undefined ? { correlationId } : {}),
-                        at: now(),
-                    },
-                });
-            });
+            const request = toInputRequest(params, `elicitation-${nextRequest++}`, { serverId });
+            return toElicitationResponse(
+                await agent.requestInput(request, { correlationId: elicitationToolCall(params) }),
+            );
         },
 
         reportStatus(next) {
-            setStatus(next);
-            if (next.state !== 'stopped' && next.state !== 'failed') return;
-
-            sessionId = undefined;
-            diffs.clear();
-            const reason = next.state === 'failed' ? next.message : `${agentName()} stopped.`;
-            withdrawAll(reason);
-
-            // Nothing more will come from a turn the agent was in the middle
-            // of, and a transport that dies may never reject its prompt.
-            const running = turn;
-            if (!running) return;
-            if (!running.acknowledged) {
-                turn = undefined;
-                running.acknowledged = true;
-                running.refuse(new Error(reason));
-            } else {
-                endTurn(running, running.cancelled ? 'cancelled' : 'error');
+            // Forgotten first: nothing more is sent to an agent that has gone.
+            if (next.state === 'stopped' || next.state === 'failed') {
+                sessionId = undefined;
+                diffs.clear();
             }
+            agent.reportStatus(next);
         },
 
         sessionOpened(session, promptCapabilities) {
             sessionId = session.sessionId;
             capabilities = promptCapabilities;
-            setModes(toAgentModes(session.modes));
+            agent.reportModes(toAgentModes(session.modes));
         },
     };
-
-    return connection;
 }

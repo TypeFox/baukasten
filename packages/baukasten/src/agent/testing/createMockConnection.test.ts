@@ -59,8 +59,10 @@ describe('createMockConnection', () => {
             )
             .join('');
         expect(text).toBe('You said: hello');
-        expect(types().slice(-2)).toEqual(['turn-end', 'status']);
-        expect(events[events.length - 1]).toEqual({
+        // Ready first, as with a real agent: whoever hears the turn end can
+        // send the next prompt.
+        expect(types().slice(-2)).toEqual(['status', 'turn-end']);
+        expect(events[events.length - 2]).toEqual({
             type: 'status',
             status: { state: 'ready', agent: 'Mock agent' },
         });
@@ -101,9 +103,9 @@ describe('createMockConnection', () => {
         await settle();
 
         expect(events.filter((event) => event.type === 'withdrawn')).toEqual([
-            { type: 'withdrawn', kind: 'approval', id: '1:run', reason: 'The turn was stopped.' },
+            { type: 'withdrawn', kind: 'approval', id: '1:run' },
         ]);
-        expect(events[events.length - 2]).toEqual({ type: 'turn-end', reason: 'cancelled' });
+        expect(events[events.length - 1]).toEqual({ type: 'turn-end', reason: 'cancelled' });
         // The form was never asked: the turn stopped at the approval.
         expect(
             events.some(

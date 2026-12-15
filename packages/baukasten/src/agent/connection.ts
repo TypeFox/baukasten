@@ -228,7 +228,9 @@ export type AgentSessionListener = (event: AgentSessionEvent) => void;
  * A live session with one agent, as the UI drives it.
  *
  * Implemented by an adapter over a wire, or by the view half of a relay over a
- * message channel, and consumed by the UI without knowing which. The methods
+ * message channel, and consumed by the UI without knowing which. An adapter
+ * gets all of the below from `createAgentConnection`, for the one function that
+ * runs a prompt. The methods
  * are the UI's requests; everything the agent says comes back through
  * {@link AgentConnection.subscribe}.
  *

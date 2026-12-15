@@ -46,6 +46,16 @@ export type {
     TurnStopReason,
 } from './connection';
 
+export { createAgentConnection } from './createAgentConnection';
+export type {
+    AdapterConnection,
+    AgentInputRequestOptions,
+    AgentReporter,
+    AgentRequestOptions,
+    AgentTurn,
+    CreateAgentConnectionOptions,
+} from './createAgentConnection';
+
 export { agentSessionReducer, createAgentSession, createAgentSessionState } from './agentSession';
 export type {
     AgentSession,
