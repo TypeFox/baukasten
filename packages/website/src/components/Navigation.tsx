@@ -18,6 +18,7 @@ const coreComponents = [
     { name: 'Dropdown', path: '/components/dropdown' },
     { name: 'Forms', path: '/components/forms' },
     { name: 'Icon', path: '/components/icon' },
+    { name: 'IconButton', path: '/components/iconbutton' },
     { name: 'Input', path: '/components/input' },
     { name: 'Label', path: '/components/label' },
     { name: 'Modal', path: '/components/modal' },
@@ -64,6 +65,11 @@ const guides = [
     { name: 'Usage in Eclipse Theia', path: '/guides/theia' },
 ];
 
+const agent = [
+    { name: 'Overview', path: '/agent' },
+    { name: 'Agent Components', path: '/agent/components' },
+];
+
 const demos = [{ name: 'All Demos', path: '/demos' }];
 
 const recipes = [
@@ -76,6 +82,17 @@ const gettingStarted = [
     { name: 'Installation', path: '/installation' },
     { name: 'Quick Start', path: '/quickstart' },
     { name: 'AI Integration', path: '/ai-integration' },
+];
+
+const sections = [
+    { title: 'Getting Started', items: gettingStarted },
+    { title: 'Foundations', items: foundations },
+    { title: 'Agent UI', items: agent },
+    { title: 'Demos', items: demos },
+    { title: 'Guides', items: guides },
+    { title: 'Recipes', items: recipes },
+    { title: `Core Components (${coreComponents.length})`, items: coreComponents },
+    { title: `Extra Components (${extraComponents.length})`, items: extraComponents },
 ];
 
 export default function Navigation() {
@@ -227,215 +244,41 @@ export default function Navigation() {
 
                 {/* Navigation Sections */}
                 <div style={{ padding: 'var(--bk-spacing-5)', flex: 1 }}>
-                    <div className="nav-section" style={{ marginBottom: 'var(--bk-spacing-6)' }}>
-                        <Text
-                            style={{
-                                display: 'block',
-                                fontSize: 'calc(var(--vscode-font-size) * 0.85)',
-                                fontWeight: 600,
-                                color: 'var(--vscode-descriptionForeground)',
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.05em',
-                                marginBottom: 'var(--bk-spacing-3)',
-                                paddingLeft: 'var(--bk-spacing-4)',
-                            }}
+                    {sections.map(({ title, items }) => (
+                        <div
+                            key={title}
+                            className="nav-section"
+                            style={{ marginBottom: 'var(--bk-spacing-6)' }}
                         >
-                            Getting Started
-                        </Text>
-                        <Menu size="md">
-                            {gettingStarted.map((item) => (
-                                <Link
-                                    key={item.path}
-                                    href={item.path}
-                                    style={{ textDecoration: 'none', color: 'inherit' }}
-                                >
-                                    <MenuItem selected={pathname === item.path}>
-                                        {item.name}
-                                    </MenuItem>
-                                </Link>
-                            ))}
-                        </Menu>
-                    </div>
-
-                    <div className="nav-section" style={{ marginBottom: 'var(--bk-spacing-6)' }}>
-                        <Text
-                            style={{
-                                display: 'block',
-                                fontSize: 'calc(var(--vscode-font-size) * 0.85)',
-                                fontWeight: 600,
-                                color: 'var(--vscode-descriptionForeground)',
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.05em',
-                                marginBottom: 'var(--bk-spacing-3)',
-                                paddingLeft: 'var(--bk-spacing-4)',
-                            }}
-                        >
-                            Foundations
-                        </Text>
-                        <Menu size="md">
-                            {foundations.map((item) => (
-                                <Link
-                                    key={item.path}
-                                    href={item.path}
-                                    style={{ textDecoration: 'none', color: 'inherit' }}
-                                >
-                                    <MenuItem selected={pathname === item.path}>
-                                        {item.name}
-                                    </MenuItem>
-                                </Link>
-                            ))}
-                        </Menu>
-                    </div>
-
-                    <div className="nav-section" style={{ marginBottom: 'var(--bk-spacing-6)' }}>
-                        <Text
-                            style={{
-                                display: 'block',
-                                fontSize: 'calc(var(--vscode-font-size) * 0.85)',
-                                fontWeight: 600,
-                                color: 'var(--vscode-descriptionForeground)',
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.05em',
-                                marginBottom: 'var(--bk-spacing-3)',
-                                paddingLeft: 'var(--bk-spacing-4)',
-                            }}
-                        >
-                            Demos
-                        </Text>
-                        <Menu size="md">
-                            {demos.map((item) => (
-                                <Link
-                                    key={item.path}
-                                    href={item.path}
-                                    style={{ textDecoration: 'none', color: 'inherit' }}
-                                >
-                                    <MenuItem selected={pathname === item.path}>
-                                        {item.name}
-                                    </MenuItem>
-                                </Link>
-                            ))}
-                        </Menu>
-                    </div>
-
-                    <div className="nav-section" style={{ marginBottom: 'var(--bk-spacing-6)' }}>
-                        <Text
-                            style={{
-                                display: 'block',
-                                fontSize: 'calc(var(--vscode-font-size) * 0.85)',
-                                fontWeight: 600,
-                                color: 'var(--vscode-descriptionForeground)',
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.05em',
-                                marginBottom: 'var(--bk-spacing-3)',
-                                paddingLeft: 'var(--bk-spacing-4)',
-                            }}
-                        >
-                            Guides
-                        </Text>
-                        <Menu size="md">
-                            {guides.map((item) => (
-                                <Link
-                                    key={item.path}
-                                    href={item.path}
-                                    style={{ textDecoration: 'none', color: 'inherit' }}
-                                >
-                                    <MenuItem selected={pathname === item.path}>
-                                        {item.name}
-                                    </MenuItem>
-                                </Link>
-                            ))}
-                        </Menu>
-                    </div>
-
-                    <div className="nav-section" style={{ marginBottom: 'var(--bk-spacing-6)' }}>
-                        <Text
-                            style={{
-                                display: 'block',
-                                fontSize: 'calc(var(--vscode-font-size) * 0.85)',
-                                fontWeight: 600,
-                                color: 'var(--vscode-descriptionForeground)',
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.05em',
-                                marginBottom: 'var(--bk-spacing-3)',
-                                paddingLeft: 'var(--bk-spacing-4)',
-                            }}
-                        >
-                            Recipes
-                        </Text>
-                        <Menu size="md">
-                            {recipes.map((item) => (
-                                <Link
-                                    key={item.path}
-                                    href={item.path}
-                                    style={{ textDecoration: 'none', color: 'inherit' }}
-                                >
-                                    <MenuItem selected={pathname === item.path}>
-                                        {item.name}
-                                    </MenuItem>
-                                </Link>
-                            ))}
-                        </Menu>
-                    </div>
-
-                    <div className="nav-section" style={{ marginBottom: 'var(--bk-spacing-6)' }}>
-                        <Text
-                            style={{
-                                display: 'block',
-                                fontSize: 'calc(var(--vscode-font-size) * 0.85)',
-                                fontWeight: 600,
-                                color: 'var(--vscode-descriptionForeground)',
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.05em',
-                                marginBottom: 'var(--bk-spacing-3)',
-                                paddingLeft: 'var(--bk-spacing-4)',
-                            }}
-                        >
-                            Core Components ({coreComponents.length})
-                        </Text>
-                        <Menu size="md">
-                            {coreComponents.map((component) => (
-                                <Link
-                                    key={component.path}
-                                    href={component.path}
-                                    style={{ textDecoration: 'none', color: 'inherit' }}
-                                >
-                                    <MenuItem selected={pathname === component.path}>
-                                        {component.name}
-                                    </MenuItem>
-                                </Link>
-                            ))}
-                        </Menu>
-                    </div>
-
-                    <div className="nav-section" style={{ marginBottom: 'var(--bk-spacing-6)' }}>
-                        <Text
-                            style={{
-                                display: 'block',
-                                fontSize: 'calc(var(--vscode-font-size) * 0.85)',
-                                fontWeight: 600,
-                                color: 'var(--vscode-descriptionForeground)',
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.05em',
-                                marginBottom: 'var(--bk-spacing-3)',
-                                paddingLeft: 'var(--bk-spacing-4)',
-                            }}
-                        >
-                            Extra Components ({extraComponents.length})
-                        </Text>
-                        <Menu size="md">
-                            {extraComponents.map((component) => (
-                                <Link
-                                    key={component.path}
-                                    href={component.path}
-                                    style={{ textDecoration: 'none', color: 'inherit' }}
-                                >
-                                    <MenuItem selected={pathname === component.path}>
-                                        {component.name}
-                                    </MenuItem>
-                                </Link>
-                            ))}
-                        </Menu>
-                    </div>
+                            <Text
+                                style={{
+                                    display: 'block',
+                                    fontSize: 'calc(var(--vscode-font-size) * 0.85)',
+                                    fontWeight: 600,
+                                    color: 'var(--vscode-descriptionForeground)',
+                                    textTransform: 'uppercase',
+                                    letterSpacing: '0.05em',
+                                    marginBottom: 'var(--bk-spacing-3)',
+                                    paddingLeft: 'var(--bk-spacing-4)',
+                                }}
+                            >
+                                {title}
+                            </Text>
+                            <Menu size="md">
+                                {items.map((item) => (
+                                    <Link
+                                        key={item.path}
+                                        href={item.path}
+                                        style={{ textDecoration: 'none', color: 'inherit' }}
+                                    >
+                                        <MenuItem selected={pathname === item.path}>
+                                            {item.name}
+                                        </MenuItem>
+                                    </Link>
+                                ))}
+                            </Menu>
+                        </div>
+                    ))}
                 </div>
 
                 {/* Footer */}

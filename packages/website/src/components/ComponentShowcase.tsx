@@ -18,12 +18,24 @@ interface ShowcaseProps {
     preview: React.ReactNode;
     code: string;
     props?: PropDefinition[];
+    /** The heading's level, for a showcase inside a titled section. */
+    level?: 2 | 3;
+    /** Below the example: where to read more. */
+    footer?: React.ReactNode;
 }
 
-export function Showcase({ title, description, preview, code, props }: ShowcaseProps) {
+export function Showcase({
+    title,
+    description,
+    preview,
+    code,
+    props,
+    level = 2,
+    footer,
+}: ShowcaseProps) {
     return (
         <section style={{ marginBottom: 'var(--bk-padding-2xl)' }}>
-            <Heading level={2}>{title}</Heading>
+            <Heading level={level}>{title}</Heading>
             {description && <Paragraph>{description}</Paragraph>}
 
             <div style={{ marginBottom: 'var(--bk-padding-md)' }}>
@@ -59,6 +71,7 @@ export function Showcase({ title, description, preview, code, props }: ShowcaseP
                         </TabPanel>
                     </TabPanels>
                 </Tabs>
+                {footer}
             </div>
 
             {props && props.length > 0 && (

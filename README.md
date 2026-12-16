@@ -129,6 +129,7 @@ The main UI component library with VSCode-inspired components. All components us
 - **Button**: Versatile button component with variants and sizes
 - **Input**: Text input with label and error state support
 - **Badge**: Status indicator component
+- **Agent UI** (`baukasten-ui/agent`): transcripts, tool calls, approvals and a prompt editor for AI agents
 - ... etc
 
 [View Package Documentation](./packages/baukasten/README.md)

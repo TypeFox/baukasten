@@ -5,7 +5,7 @@ A webview UI toolkit for Eclipse Theia and VSCode extensions, built with React a
 ## Installation
 
 ```bash
-npm install baukasten react react-dom
+npm install baukasten-ui react react-dom
 ```
 
 ## Usage
@@ -29,6 +29,10 @@ function App() {
     );
 }
 ```
+
+### Agent UIs
+
+`baukasten-ui/agent` has components for AI agents — transcripts, tool calls, approvals, diffs, a prompt editor — and the session behind them. It works with any agent: one that speaks the Agent Client Protocol, or your own. See [Agent UI](https://typefox.dev/baukasten/agent).
 
 ### In Browser (Storybook, demos, etc.)
 

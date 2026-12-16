@@ -59,6 +59,8 @@ function extractTextFromJSX(content: string): string {
 
 // Get category from path
 function getCategoryFromPath(filePath: string): string {
+    // Before components: the agent section has a components page of its own.
+    if (filePath.includes('/app/agent/')) return 'Agent UI';
     if (filePath.includes('/components/')) return 'Components';
     if (filePath.includes('/foundations/')) return 'Foundations';
     if (filePath.includes('/guides/')) return 'Guides';
@@ -74,10 +76,12 @@ function getTitleFromPath(filePath: string): string {
     const lastSegment = path.basename(path.dirname(filePath)); // page.tsx's parent folder
 
     if (lastSegment === 'app') return 'Introduction';
+    if (filePath.endsWith('/agent/components/page.tsx')) return 'Agent Components';
 
     // Capitalize and handle special cases
     const titleMap: Record<string, string> = {
         accordion: 'Accordion',
+        agent: 'Agent UI',
         alert: 'Alert',
         avatar: 'Avatar',
         badge: 'Badge',
@@ -95,6 +99,7 @@ function getTitleFromPath(filePath: string): string {
         forms: 'Forms',
         hero: 'Hero',
         icon: 'Icon',
+        iconbutton: 'IconButton',
         input: 'Input',
         label: 'Label',
         menu: 'Menu',
@@ -144,6 +149,7 @@ function extractKeywords(content: string, category: string): string[] {
     // Common keywords by category
     const categoryKeywords: Record<string, string[]> = {
         Components: ['react', 'component', 'ui', 'widget'],
+        'Agent UI': ['agent', 'ai', 'chat', 'acp', 'mcp', 'llm'],
         Foundations: ['design', 'tokens', 'system'],
         Guides: ['guide', 'tutorial', 'howto'],
         Recipes: ['example', 'template', 'pattern'],
