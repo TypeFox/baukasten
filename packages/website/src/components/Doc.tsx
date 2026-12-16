@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Code, Heading, Paragraph, Table } from 'baukasten-ui/core';
+import CodeBlock from './CodeBlock';
 
 /** A titled part of a page. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -83,5 +84,16 @@ export function Rows({ head, rows }: { head: readonly string[]; rows: readonly R
                 ))}
             </Table.Body>
         </Table>
+    );
+}
+
+/** A file to create: its name above its contents. */
+export function File({ name, code }: { name: string; code: string }) {
+    const language = name.split('.').pop() ?? 'text';
+    return (
+        <>
+            <Code>{name}</Code>
+            <CodeBlock code={code} language={language} />
+        </>
     );
 }

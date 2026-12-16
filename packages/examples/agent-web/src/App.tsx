@@ -4,6 +4,7 @@ import {
     Approval,
     Composer,
     DiffReview,
+    InputRequired,
     PromptEditor,
     Transcript,
     connectToAgent,
@@ -11,6 +12,7 @@ import {
     mergeRenderers,
     useAgentSession,
     type AgentRelayChannel,
+    type InputEntry,
     type PromptValue,
     type RelayedAgentSession,
 } from 'baukasten-ui/agent';
@@ -89,23 +91,30 @@ function Chat({ relayed }: { readonly relayed: RelayedAgentSession }) {
     // A copy of the server's conversation: every tab shows the same one.
     const session = useAgentSession(relayed);
     const [draft, setDraft] = useState<PromptValue>([]);
-    const { answerApproval, entries, status, start } = session;
+    const { answerApproval, answerInput, cancelInput, entries, status, start } = session;
 
-    // Approvals need the app's answer, so the defaults leave them out.
-    const renderers = useMemo(
-        () =>
-            mergeRenderers(defaultRenderers(), {
-                approval: ({ entry }) => {
-                    const decide = answerApproval.bind(null, entry.request.id);
-                    return entry.request.change ? (
-                        <DiffReview entry={entry} {...entry.request.change} onDecide={decide} />
-                    ) : (
-                        <Approval entry={entry} onDecide={decide} />
-                    );
-                },
-            }),
-        [answerApproval],
-    );
+    // Approvals and forms need the app's answer, so the defaults leave them out.
+    const renderers = useMemo(() => {
+        const form = (entry: InputEntry) => (
+            <InputRequired
+                requests={(entry.kind === 'tool' ? entry.inputRequests : entry.requests) ?? []}
+                onComplete={(responses) => answerInput(entry, responses)}
+                onCancel={() => cancelInput(entry)}
+            />
+        );
+        return mergeRenderers(defaultRenderers({ toolInput: form }), {
+            approval: ({ entry }) => {
+                const decide = answerApproval.bind(null, entry.request.id);
+                return entry.request.change ? (
+                    <DiffReview entry={entry} {...entry.request.change} onDecide={decide} />
+                ) : (
+                    <Approval entry={entry} onDecide={decide} />
+                );
+            },
+            'input-required': ({ entry }) =>
+                entry.responses ? <Text color="muted">Answered.</Text> : form(entry),
+        });
+    }, [answerApproval, answerInput, cancelInput]);
 
     const submit = (value: PromptValue) => {
         if (!session.canSend) return;

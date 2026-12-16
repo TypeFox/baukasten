@@ -93,7 +93,11 @@ export default function AgentOverviewPage() {
 
             <Section title="Next">
                 <P>
-                    See <A href="/agent/components">the components</A>, each with a small example.
+                    Start with <A href="/agent/tutorials/chat-panel">Build a Chat Panel</A>, then
+                    connect an agent from <A href="/agent/tutorials/web-server">a web server</A> or{' '}
+                    <A href="/agent/tutorials/vscode-extension">a VS Code extension</A>.{' '}
+                    <A href="/agent/components">Agent Components</A> has a small example of each
+                    part.
                 </P>
             </Section>
         </PageLayout>

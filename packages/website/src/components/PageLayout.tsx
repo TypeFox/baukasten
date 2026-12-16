@@ -17,6 +17,8 @@ export default function PageLayout({ children, title, description }: PageLayoutP
                 style={{
                     marginLeft: '280px',
                     flex: 1,
+                    // Lets a long line of code scroll in its own box.
+                    minWidth: 0,
                     padding: 'var(--bk-spacing-8)',
                     backgroundColor: 'var(--vscode-editor-background)',
                 }}
