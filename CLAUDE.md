@@ -318,6 +318,12 @@ via `npm run check:protocol`, because vitest transpiles without typechecking.
 When the SDK adds a session update or content block, that check fails until the
 new variant has an entry saying whether it is mapped, routed or ignored.
 
+The website's Agent UI pages show code read from `packages/website/src/examples/agent`,
+so what is shown is what runs; edit it there. `tutorials/claudeConnection.ts` is the
+exception: it is left out of the website's typecheck, because its SDK is too large to
+install for one example. Check it against `@anthropic-ai/claude-agent-sdk` when you
+change it, and update the version the tutorial names.
+
 Each agent entry ships its own rolled-up `.d.ts`, so every shared type exists
 once per entry. Keep those types structural: brand with a string-keyed
 property (`{ readonly __brand: 'ServerId' }`), never a `unique symbol` or a

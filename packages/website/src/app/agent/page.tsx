@@ -94,8 +94,9 @@ export default function AgentOverviewPage() {
             <Section title="Next">
                 <P>
                     Start with <A href="/agent/tutorials/chat-panel">Build a Chat Panel</A>, then
-                    connect an agent from <A href="/agent/tutorials/web-server">a web server</A> or{' '}
-                    <A href="/agent/tutorials/vscode-extension">a VS Code extension</A>.{' '}
+                    connect an agent from <A href="/agent/tutorials/web-server">a web server</A>,{' '}
+                    <A href="/agent/tutorials/vscode-extension">a VS Code extension</A>, or{' '}
+                    <A href="/agent/tutorials/your-own-agent">bring your own</A>.{' '}
                     <A href="/agent/components">Agent Components</A> has a small example of each
                     part.
                 </P>

@@ -60,8 +60,9 @@ export default function ChatPanelTutorial() {
             <Section title="Next">
                 <P>
                     <C>Chat</C> works with any agent. Give it a real one:{' '}
-                    <A href="/agent/tutorials/web-server">Claude on a web server</A> or{' '}
-                    <A href="/agent/tutorials/vscode-extension">in a VS Code extension</A>.
+                    <A href="/agent/tutorials/web-server">Claude on a web server</A>,{' '}
+                    <A href="/agent/tutorials/vscode-extension">in a VS Code extension</A>, or{' '}
+                    <A href="/agent/tutorials/your-own-agent">one of your own</A>.
                 </P>
             </Section>
         </PageLayout>

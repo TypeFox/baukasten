@@ -71,6 +71,7 @@ const agent = [
     { name: 'Build a Chat Panel', path: '/agent/tutorials/chat-panel' },
     { name: 'Claude on a Web Server', path: '/agent/tutorials/web-server' },
     { name: 'In a VS Code Extension', path: '/agent/tutorials/vscode-extension' },
+    { name: 'Bring Your Own Agent', path: '/agent/tutorials/your-own-agent' },
 ];
 
 const demos = [{ name: 'All Demos', path: '/demos' }];
