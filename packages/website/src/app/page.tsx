@@ -67,7 +67,8 @@ export default function Home() {
                     textAlign: 'center',
                     padding:
                         'calc(var(--bk-spacing-12) * 1.5) var(--bk-spacing-8) var(--bk-spacing-12)',
-                    margin: 'calc(var(--bk-spacing-8) * -1) calc(var(--bk-spacing-8) * -1) var(--bk-spacing-12)',
+                    // Out to the edges of the page, whatever its padding.
+                    margin: 'calc(var(--page-padding) * -1) calc(var(--page-padding) * -1) var(--bk-spacing-12)',
                     background:
                         'linear-gradient(180deg, var(--vscode-editor-background) 0%, var(--vscode-sideBar-background) 100%)',
                     borderRadius: '0 0 var(--bk-radius-lg) var(--bk-radius-lg)',
@@ -126,7 +127,7 @@ export default function Home() {
                     <div
                         style={{
                             display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))',
                             gap: 'var(--bk-spacing-4)',
                             maxWidth: '900px',
                             margin: '0 auto var(--bk-spacing-8)',
@@ -326,7 +327,7 @@ export default function Home() {
             <div
                 style={{
                     display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
                     gap: 'var(--bk-spacing-4)',
                     marginBottom: 'var(--bk-spacing-12)',
                 }}
@@ -409,7 +410,7 @@ export default function Home() {
                     <div
                         style={{
                             display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
                             gap: 'var(--bk-spacing-6)',
                             marginBottom: 'var(--bk-spacing-6)',
                         }}
@@ -621,7 +622,7 @@ export default function Home() {
                 <div
                     style={{
                         display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))',
                         gap: 'var(--bk-spacing-5)',
                         marginBottom: 'var(--bk-spacing-8)',
                     }}
@@ -737,7 +738,7 @@ export default function Home() {
                 <div
                     style={{
                         display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))',
                         gap: 'var(--bk-spacing-6)',
                         alignItems: 'stretch',
                     }}

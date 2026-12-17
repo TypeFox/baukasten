@@ -64,6 +64,7 @@ export default function ThemingGuidePage() {
                 <div
                     style={{
                         display: 'grid',
+                        gridTemplateColumns: 'minmax(0, 1fr)',
                         gap: 'var(--bk-spacing-5)',
                         marginBottom: 'var(--bk-spacing-6)',
                     }}
@@ -466,6 +467,7 @@ applyTheme(darkModern);`}
                         style={{
                             display: 'grid',
                             gridTemplateColumns: 'auto 1fr',
+                            overflowX: 'auto',
                             gap: 'var(--bk-spacing-3) var(--bk-spacing-6)',
                             fontSize: 'var(--bk-font-size-sm)',
                         }}
@@ -511,6 +513,7 @@ applyTheme(darkModern);`}
                         style={{
                             display: 'grid',
                             gridTemplateColumns: 'auto 1fr',
+                            overflowX: 'auto',
                             gap: 'var(--bk-spacing-3) var(--bk-spacing-6)',
                             fontSize: 'var(--bk-font-size-sm)',
                         }}
@@ -556,6 +559,7 @@ applyTheme(darkModern);`}
                         style={{
                             display: 'grid',
                             gridTemplateColumns: 'auto 1fr',
+                            overflowX: 'auto',
                             gap: 'var(--bk-spacing-3) var(--bk-spacing-6)',
                             fontSize: 'var(--bk-font-size-sm)',
                         }}
@@ -605,6 +609,7 @@ applyTheme(darkModern);`}
                         style={{
                             display: 'grid',
                             gridTemplateColumns: 'auto 1fr',
+                            overflowX: 'auto',
                             gap: 'var(--bk-spacing-3) var(--bk-spacing-6)',
                             fontSize: 'var(--bk-font-size-sm)',
                         }}
@@ -649,6 +654,7 @@ applyTheme(darkModern);`}
                         style={{
                             display: 'grid',
                             gridTemplateColumns: 'auto 1fr',
+                            overflowX: 'auto',
                             gap: 'var(--bk-spacing-3) var(--bk-spacing-6)',
                             fontSize: 'var(--bk-font-size-sm)',
                         }}

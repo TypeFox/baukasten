@@ -66,24 +66,26 @@ export function StorybookLink({ id, children }: { id: string; children: ReactNod
 
 export function Rows({ head, rows }: { head: readonly string[]; rows: readonly ReactNode[][] }) {
     return (
-        <Table variant="default" size="sm" bordered style={{ marginBottom: 'var(--bk-spacing-4)' }}>
-            <Table.Head>
-                <Table.Row>
-                    {head.map((cell) => (
-                        <Table.HeaderCell key={cell}>{cell}</Table.HeaderCell>
-                    ))}
-                </Table.Row>
-            </Table.Head>
-            <Table.Body>
-                {rows.map((row, at) => (
-                    <Table.Row key={at}>
-                        {row.map((cell, column) => (
-                            <Table.Cell key={column}>{cell}</Table.Cell>
+        <div style={{ overflowX: 'auto', marginBottom: 'var(--bk-spacing-4)' }}>
+            <Table variant="default" size="sm" bordered>
+                <Table.Head>
+                    <Table.Row>
+                        {head.map((cell) => (
+                            <Table.HeaderCell key={cell}>{cell}</Table.HeaderCell>
                         ))}
                     </Table.Row>
-                ))}
-            </Table.Body>
-        </Table>
+                </Table.Head>
+                <Table.Body>
+                    {rows.map((row, at) => (
+                        <Table.Row key={at}>
+                            {row.map((cell, column) => (
+                                <Table.Cell key={column}>{cell}</Table.Cell>
+                            ))}
+                        </Table.Row>
+                    ))}
+                </Table.Body>
+            </Table>
+        </div>
     );
 }
 

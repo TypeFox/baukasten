@@ -3,10 +3,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Icon, Text, Paragraph, Button } from 'baukasten-ui/core';
+import { Icon, IconButton, Text, Paragraph, Button } from 'baukasten-ui/core';
 import { Menu, MenuItem } from 'baukasten-ui/extra';
 import ThemePicker from './ThemePicker';
 import SearchModal from './SearchModal';
+import styles from './layout.module.css';
 
 const coreComponents = [
     { name: 'Alert', path: '/components/alert' },
@@ -102,7 +103,10 @@ const sections = [
 export default function Navigation() {
     const pathname = usePathname();
     const [searchOpen, setSearchOpen] = useState(false);
+    // On a narrow screen, where the navigation is over the page.
+    const [navOpen, setNavOpen] = useState(false);
     const navRef = useRef<HTMLElement>(null);
+    const barRef = useRef<HTMLElement>(null);
 
     // Persist sidebar scroll position across navigation
     useEffect(() => {
@@ -122,6 +126,19 @@ export default function Navigation() {
         nav.addEventListener('scroll', handleScroll, { passive: true });
         return () => nav.removeEventListener('scroll', handleScroll);
     }, [pathname]);
+
+    useEffect(() => {
+        if (!navOpen) return;
+        navRef.current?.focus();
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            setNavOpen(false);
+            // Back to the button that opened it.
+            barRef.current?.querySelector('button')?.focus();
+        };
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [navOpen]);
 
     // Handle Cmd/Ctrl + K keyboard shortcut
     useEffect(() => {
@@ -151,21 +168,38 @@ export default function Navigation() {
         }
         .nav-section:last-child { margin-bottom: 0; }
       `}</style>
+            <header ref={barRef} className={styles.bar}>
+                <IconButton
+                    icon="menu"
+                    variant="ghost"
+                    aria-label="Open navigation"
+                    aria-expanded={navOpen}
+                    aria-controls="site-navigation"
+                    onClick={() => setNavOpen(true)}
+                />
+                <Link href="/" style={{ flex: 1, minWidth: 0 }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                        src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/baukasten.min.svg`}
+                        alt="Baukasten"
+                        style={{ display: 'block', height: 24 }}
+                    />
+                </Link>
+                <IconButton
+                    icon="search"
+                    variant="ghost"
+                    aria-label="Search"
+                    onClick={() => setSearchOpen(true)}
+                />
+            </header>
+            {navOpen && <div className={styles.backdrop} onClick={() => setNavOpen(false)} />}
             <nav
                 ref={navRef}
-                className="nav-scrollbar"
-                style={{
-                    width: '280px',
-                    height: '100vh',
-                    position: 'fixed',
-                    left: 0,
-                    top: 0,
-                    backgroundColor: 'var(--vscode-sideBar-background)',
-                    borderRight: '1px solid var(--vscode-sideBar-border)',
-                    overflowY: 'auto',
-                    display: 'flex',
-                    flexDirection: 'column',
-                }}
+                id="site-navigation"
+                aria-label="Site"
+                tabIndex={-1}
+                className={`nav-scrollbar ${styles.nav} ${navOpen ? styles.open : ''}`}
+                style={{ outline: 'none' }}
             >
                 {/* Logo Header */}
                 <div
@@ -206,7 +240,10 @@ export default function Navigation() {
 
                     {/* Search Button */}
                     <Button
-                        onClick={() => setSearchOpen(true)}
+                        onClick={() => {
+                            setNavOpen(false);
+                            setSearchOpen(true);
+                        }}
                         width="block"
                         style={{
                             display: 'flex',
@@ -273,6 +310,7 @@ export default function Navigation() {
                                     <Link
                                         key={item.path}
                                         href={item.path}
+                                        onClick={() => setNavOpen(false)}
                                         style={{ textDecoration: 'none', color: 'inherit' }}
                                     >
                                         <MenuItem selected={pathname === item.path}>

@@ -2,6 +2,7 @@
 
 import Navigation from './Navigation';
 import { Heading, Paragraph } from 'baukasten-ui/core';
+import styles from './layout.module.css';
 
 interface PageLayoutProps {
     children: React.ReactNode;
@@ -11,18 +12,9 @@ interface PageLayoutProps {
 
 export default function PageLayout({ children, title, description }: PageLayoutProps) {
     return (
-        <div style={{ display: 'flex', minHeight: '100vh' }}>
+        <div className={styles.page}>
             <Navigation />
-            <main
-                style={{
-                    marginLeft: '280px',
-                    flex: 1,
-                    // Lets a long line of code scroll in its own box.
-                    minWidth: 0,
-                    padding: 'var(--bk-spacing-8)',
-                    backgroundColor: 'var(--vscode-editor-background)',
-                }}
-            >
+            <main className={styles.main}>
                 {(title || description) && (
                     <div
                         style={{

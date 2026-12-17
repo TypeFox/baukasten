@@ -79,35 +79,40 @@ export function Showcase({
                     <Heading level={2} style={{ marginBottom: 'var(--bk-padding-md)' }}>
                         Props
                     </Heading>
-                    <Table variant="default" size="sm" bordered>
-                        <Table.Head>
-                            <Table.Row>
-                                <Table.HeaderCell>Name</Table.HeaderCell>
-                                <Table.HeaderCell>Type</Table.HeaderCell>
-                                <Table.HeaderCell>Default</Table.HeaderCell>
-                                <Table.HeaderCell>Description</Table.HeaderCell>
-                            </Table.Row>
-                        </Table.Head>
-                        <Table.Body>
-                            {props.map((prop, i) => (
-                                <Table.Row key={`${prop.name}-${i}`}>
-                                    <Table.Cell>
-                                        <Code>{prop.name}</Code>
-                                        {prop.required && (
-                                            <Badge variant="error" style={{ marginLeft: '4px' }}>
-                                                *
-                                            </Badge>
-                                        )}
-                                    </Table.Cell>
-                                    <Table.Cell>
-                                        <Code>{prop.type}</Code>
-                                    </Table.Cell>
-                                    <Table.Cell>{prop.default || '—'}</Table.Cell>
-                                    <Table.Cell>{prop.description}</Table.Cell>
+                    <div style={{ overflowX: 'auto' }}>
+                        <Table variant="default" size="sm" bordered>
+                            <Table.Head>
+                                <Table.Row>
+                                    <Table.HeaderCell>Name</Table.HeaderCell>
+                                    <Table.HeaderCell>Type</Table.HeaderCell>
+                                    <Table.HeaderCell>Default</Table.HeaderCell>
+                                    <Table.HeaderCell>Description</Table.HeaderCell>
                                 </Table.Row>
-                            ))}
-                        </Table.Body>
-                    </Table>
+                            </Table.Head>
+                            <Table.Body>
+                                {props.map((prop, i) => (
+                                    <Table.Row key={`${prop.name}-${i}`}>
+                                        <Table.Cell>
+                                            <Code>{prop.name}</Code>
+                                            {prop.required && (
+                                                <Badge
+                                                    variant="error"
+                                                    style={{ marginLeft: '4px' }}
+                                                >
+                                                    *
+                                                </Badge>
+                                            )}
+                                        </Table.Cell>
+                                        <Table.Cell>
+                                            <Code>{prop.type}</Code>
+                                        </Table.Cell>
+                                        <Table.Cell>{prop.default || '—'}</Table.Cell>
+                                        <Table.Cell>{prop.description}</Table.Cell>
+                                    </Table.Row>
+                                ))}
+                            </Table.Body>
+                        </Table>
+                    </div>
                 </>
             )}
         </section>

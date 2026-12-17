@@ -1,0 +1,99 @@
+/*
+ * The site's frame: the navigation beside the page, and on a narrow screen
+ * over it, opened from a bar at the top.
+ *
+ * The navigation is always above the page. Code blocks and the like are
+ * positioned, so without an order of its own it was painted under them.
+ */
+.page {
+    display: flex;
+    min-height: 100vh;
+}
+
+.main {
+    flex: 1;
+    /* Lets wide content scroll in its own box instead of widening the page. */
+    min-width: 0;
+    margin-left: 280px;
+    --page-padding: var(--bk-spacing-8);
+    padding: var(--page-padding);
+    background-color: var(--vscode-editor-background);
+}
+
+.nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--bk-z-index-fixed);
+    display: flex;
+    flex-direction: column;
+    width: 280px;
+    height: 100vh;
+    /* Without the browser's own bars, where that is known. */
+    height: 100dvh;
+    overflow-y: auto;
+    background-color: var(--vscode-sideBar-background);
+    border-right: 1px solid var(--vscode-sideBar-border);
+}
+
+.bar,
+.backdrop {
+    display: none;
+}
+
+@media (max-width: 860px) {
+    .page {
+        flex-direction: column;
+    }
+
+    .main {
+        margin-left: 0;
+        --page-padding: var(--bk-spacing-4);
+    }
+
+    .bar {
+        position: sticky;
+        top: 0;
+        z-index: var(--bk-z-index-sticky);
+        display: flex;
+        align-items: center;
+        gap: var(--bk-gap-md);
+        padding: var(--bk-spacing-2) var(--bk-spacing-4);
+        background-color: var(--vscode-sideBar-background);
+        border-bottom: 1px solid var(--vscode-panel-border);
+    }
+
+    .nav {
+        max-width: 85vw;
+        /* Hidden, not only moved away, so its links cannot be tabbed to. */
+        visibility: hidden;
+        transform: translateX(-100%);
+        overscroll-behavior: contain;
+        transition:
+            transform 0.2s ease,
+            visibility 0.2s;
+    }
+
+    .nav.open {
+        visibility: visible;
+        transform: none;
+        /* Visible at once when opening, so it can take focus. */
+        transition: transform 0.2s ease;
+    }
+
+    /* Before the navigation in the page, so on the same level it is under it. */
+    .backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: var(--bk-z-index-fixed);
+        display: block;
+        background-color: var(--bk-color-overlay);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nav,
+    .nav.open {
+        transition: none;
+    }
+}

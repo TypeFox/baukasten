@@ -70,6 +70,7 @@ export default function InstallationPage() {
                         borderRadius: 'var(--bk-radius-lg)',
                         padding: 'var(--bk-spacing-6)',
                         marginBottom: 'var(--bk-spacing-6)',
+                        overflowX: 'auto',
                     }}
                 >
                     <table
