@@ -8,7 +8,7 @@ export default function YourOwnAgentTutorial() {
     return (
         <PageLayout
             title="Bring Your Own Agent"
-            description="Connect an agent that does not speak ACP by writing one function. The Claude Agent SDK is the worked example."
+            description="Connect an agent that does not speak ACP by writing one function."
         >
             <Section title="The smallest adapter">
                 <P>
@@ -63,45 +63,50 @@ export default function YourOwnAgentTutorial() {
                 </P>
             </Section>
 
-            <Section title="Example: the Claude Agent SDK">
+            <Section title="A complete example">
                 <P>
-                    Claude also speaks ACP, which needs{' '}
-                    <A href="/agent/tutorials/web-server">no adapter</A>. Use the SDK directly when
-                    you want what ACP cannot carry, such as hooks or tools that run in your own
-                    process.
+                    An adapter for an agent SDK: text, tool calls, approvals, Stop, and a
+                    conversation that goes on from one prompt to the next. This one is for the
+                    Claude Agent SDK. For another SDK, the messages have other names and the shape
+                    stays the same.
                 </P>
                 <CodeBlock code="npm install @anthropic-ai/claude-agent-sdk" language="bash" />
                 <File
-                    name="claudeConnection.ts"
-                    code={readExample('agent/tutorials/claudeConnection.ts')}
+                    name="sdkConnection.ts"
+                    code={readExample('agent/tutorials/sdkConnection.ts')}
                 />
                 <P>
                     It runs in Node.js. In the server from{' '}
-                    <A href="/agent/tutorials/web-server">Connect Claude from a Web Server</A>,
+                    <A href="/agent/tutorials/web-server">Connect an Agent from a Web Server</A>,
                     replace <C>createAcpAgent</C> with it and drop the calls to <C>agent.start</C>{' '}
                     and <C>agent.stop</C>:
                 </P>
                 <CodeBlock
-                    code={`import { createClaudeConnection } from './claudeConnection.ts';
+                    code={`import { createSdkConnection } from './sdkConnection.ts';
 
-const session = createAgentSession(createClaudeConnection(process.cwd()));`}
+const session = createAgentSession(createSdkConnection(process.cwd()));`}
                     language="ts"
                 />
             </Section>
 
             <Section title="Good to know">
                 <P>
-                    <strong>It is yours to keep up to date.</strong> The SDK changes often. This was
-                    written against version 0.3.351.
+                    <strong>Use ACP if the agent speaks it.</strong> It needs{' '}
+                    <A href="/agent/tutorials/web-server">no adapter</A>. An SDK is for what ACP
+                    cannot carry, such as hooks or tools that run in your own process.
                 </P>
                 <P>
-                    <strong>Questions from Claude</strong> are turned off here with{' '}
+                    <strong>The adapter is yours to keep up to date.</strong> SDKs change often.
+                    This one was written against version 0.3.351.
+                </P>
+                <P>
+                    <strong>Questions from the agent</strong> are turned off here with{' '}
                     <C>disallowedTools</C>. To support them, answer the <C>AskUserQuestion</C> tool
                     with <C>turn.requestInput</C>.
                 </P>
                 <P>
-                    <strong>Signing in:</strong> on your own machine the SDK uses your Claude login.
-                    For a product, use an API key: Anthropic{' '}
+                    <strong>Signing in:</strong> check what the SDK&apos;s provider allows. This one
+                    uses your own login on your machine, but a product needs an API key: Anthropic{' '}
                     <A href="https://code.claude.com/docs/en/agent-sdk/overview">does not allow</A>{' '}
                     others to offer claude.ai login without approval.
                 </P>

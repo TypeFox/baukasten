@@ -6,15 +6,18 @@ import { readExample } from '@/lib/readExample';
 export default function WebServerTutorial() {
     return (
         <PageLayout
-            title="Connect Claude from a Web Server"
+            title="Connect an Agent from a Web Server"
             description="Run an agent beside a Node.js server and chat with it from the browser, over the Agent Client Protocol (ACP)."
         >
             <Section title="Before you start">
                 <P>
                     You need the <C>Chat</C> component from{' '}
-                    <A href="/agent/tutorials/chat-panel">Build a Chat Panel</A>, Node.js 22.18 or
-                    later, and Claude signed in: run <C>claude</C> once in a terminal, or set{' '}
-                    <C>ANTHROPIC_API_KEY</C>.
+                    <A href="/agent/tutorials/chat-panel">Build a Chat Panel</A>, and Node.js 22.18
+                    or later.
+                </P>
+                <P>
+                    You also need an agent that speaks ACP, signed in on your machine. The code uses{' '}
+                    <C>claude-agent-acp</C>: run <C>claude</C> once in a terminal to sign in.
                 </P>
                 <CodeBlock
                     code="npm install baukasten-ui @agentclientprotocol/sdk ws react react-dom"
@@ -26,7 +29,7 @@ export default function WebServerTutorial() {
                 <P>
                     The server starts the agent, keeps the conversation, and sends it to every page
                     that connects. The agent works in the directory you start the server in. Unless
-                    you have set Claude up differently, it asks before it edits or runs anything.
+                    you have set it up differently, it asks before it edits or runs anything.
                 </P>
                 <File name="server.ts" code={readExample('agent/tutorials/server.ts')} />
             </Section>
@@ -50,8 +53,12 @@ export default function WebServerTutorial() {
 
             <Section title="Good to know">
                 <P>
-                    <strong>Another agent:</strong> change <C>command</C>. Any ACP agent works, such
-                    as Codex with <C>@agentclientprotocol/codex-acp</C>.
+                    <strong>Another agent:</strong> change <C>command</C>, for example to{' '}
+                    <C>@agentclientprotocol/codex-acp</C>. Nothing else changes.
+                </P>
+                <P>
+                    <strong>The agent&apos;s own settings</strong>, such as a system prompt, go in{' '}
+                    <C>sessionMeta</C>. What it accepts is in that agent&apos;s documentation.
                 </P>
                 <P>
                     <strong>More than one user:</strong> this server is for one person on their own

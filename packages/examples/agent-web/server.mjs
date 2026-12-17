@@ -1,5 +1,5 @@
 /**
- * Runs Claude over ACP, holds the conversation, and serves it to every open
+ * Runs an ACP agent, holds the conversation, and serves it to every open
  * page over a WebSocket: the host half of the relay that Signalium runs in
  * its extension host.
  *
@@ -17,7 +17,7 @@ const cwd = path.resolve(process.argv[2] ?? process.env.AGENT_CWD ?? process.env
 
 const agent = createAcpAgent({
     command: {
-        label: 'Claude',
+        label: 'Agent',
         command: 'npx',
         args: ['-y', '@agentclientprotocol/claude-agent-acp@0.90.0'],
     },
@@ -70,7 +70,7 @@ serveAgentSession(session, {
     },
 });
 
-console.log(`Serving Claude in ${cwd} on ws://127.0.0.1:${PORT}/agent`);
+console.log(`Serving the agent in ${cwd} on ws://127.0.0.1:${PORT}/agent`);
 // A failure is reported to the page as the agent's status, with a retry.
 agent.start().catch((error) => console.error(error.message));
 

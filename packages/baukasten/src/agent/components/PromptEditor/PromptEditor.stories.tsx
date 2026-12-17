@@ -245,8 +245,8 @@ function Harness({
                                 size="xs"
                                 fullWidth
                                 options={[
-                                    { value: 'opus', label: 'Claude Opus 5' },
-                                    { value: 'sonnet', label: 'Claude Sonnet 5' },
+                                    { value: 'large', label: 'Large model' },
+                                    { value: 'fast', label: 'Fast model' },
                                 ]}
                                 value="opus"
                             />

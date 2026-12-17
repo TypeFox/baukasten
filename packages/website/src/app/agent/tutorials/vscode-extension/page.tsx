@@ -28,8 +28,9 @@ export default function VSCodeTutorial() {
             <Section title="Before you start">
                 <P>
                     You need the <C>Chat</C> component from{' '}
-                    <A href="/agent/tutorials/chat-panel">Build a Chat Panel</A>, and Claude signed
-                    in: run <C>claude</C> once in a terminal.
+                    <A href="/agent/tutorials/chat-panel">Build a Chat Panel</A>, and an agent that
+                    speaks ACP, signed in on your machine. The code uses <C>claude-agent-acp</C>:
+                    run <C>claude</C> once in a terminal to sign in.
                 </P>
                 <CodeBlock
                     code={`npm install baukasten-ui @agentclientprotocol/sdk react react-dom

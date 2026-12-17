@@ -319,7 +319,7 @@ When the SDK adds a session update or content block, that check fails until the
 new variant has an entry saying whether it is mapped, routed or ignored.
 
 The website's Agent UI pages show code read from `packages/website/src/examples/agent`,
-so what is shown is what runs; edit it there. `tutorials/claudeConnection.ts` is the
+so what is shown is what runs; edit it there. `tutorials/sdkConnection.ts` is the
 exception: it is left out of the website's typecheck, because its SDK is too large to
 install for one example. Check it against `@anthropic-ai/claude-agent-sdk` when you
 change it, and update the version the tutorial names.

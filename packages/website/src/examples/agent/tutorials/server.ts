@@ -2,16 +2,15 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { createAcpAgent } from 'baukasten-ui/agent/acp/node';
 import { createAgentSession, serveAgentSession } from 'baukasten-ui/agent/session';
 
-// Starts Claude's agent as a child process, working in this directory.
+// Starts the agent as a child process, working in this directory. Any agent that
+// speaks ACP will do: change the command for another.
 const agent = createAcpAgent({
     command: {
-        label: 'Claude',
+        label: 'Agent',
         command: 'npx',
         args: ['-y', '@agentclientprotocol/claude-agent-acp'],
     },
     cwd: process.cwd(),
-    // Optional: what Claude takes beyond the protocol.
-    sessionMeta: { systemPrompt: { append: 'Keep answers short.' } },
 });
 
 // The conversation lives here, so every page that connects sees the same one.

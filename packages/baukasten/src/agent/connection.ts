@@ -74,7 +74,7 @@ export function isKnownAgentFailureReason(
  * the composer — it means a turn is running and can be cancelled.
  *
  * `agent` is the agent's display name, not an identity: it is for a sentence
- * like "Claude is starting", and nothing should be keyed off it.
+ * like "Helper is starting", and nothing should be keyed off it.
  */
 export type AgentStatus =
     | { readonly state: 'stopped' }

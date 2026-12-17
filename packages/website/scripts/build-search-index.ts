@@ -88,7 +88,7 @@ function getTitleFromPath(filePath: string): string {
         breadcrumbs: 'Breadcrumbs',
         button: 'Button',
         'chat-panel': 'Build a Chat Panel',
-        'web-server': 'Connect Claude from a Web Server',
+        'web-server': 'Connect an Agent from a Web Server',
         'vscode-extension': 'Agent Chat in a VS Code Extension',
         'your-own-agent': 'Bring Your Own Agent',
         buttongroup: 'ButtonGroup',

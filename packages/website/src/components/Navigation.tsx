@@ -69,7 +69,7 @@ const agent = [
     { name: 'Overview', path: '/agent' },
     { name: 'Agent Components', path: '/agent/components' },
     { name: 'Build a Chat Panel', path: '/agent/tutorials/chat-panel' },
-    { name: 'Claude on a Web Server', path: '/agent/tutorials/web-server' },
+    { name: 'On a Web Server', path: '/agent/tutorials/web-server' },
     { name: 'In a VS Code Extension', path: '/agent/tutorials/vscode-extension' },
     { name: 'Bring Your Own Agent', path: '/agent/tutorials/your-own-agent' },
 ];

@@ -18,7 +18,7 @@
  *
  * ```ts
  * let agent: ClientSideConnection | undefined;
- * const acp = createAcpConnection({ port: () => agent, agent: 'Claude' });
+ * const acp = createAcpConnection({ port: () => agent, agent: 'Helper' });
  * agent = new ClientSideConnection(() => ({
  *     sessionUpdate: acp.sessionUpdate,
  *     requestPermission: acp.requestPermission,

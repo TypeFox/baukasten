@@ -6,7 +6,7 @@
  *
  * ```ts
  * const agent = createAcpAgent({
- *     command: { label: 'Claude', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'] },
+ *     command: { label: 'Agent', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'] },
  *     cwd: workspace,
  *     files: { readTextFile, writeTextFile },
  * });

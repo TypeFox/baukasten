@@ -883,7 +883,7 @@ export default function Home() {
                                 color="muted"
                                 style={{ marginLeft: 'var(--bk-spacing-2)' }}
                             >
-                                claude — baukasten
+                                agent — baukasten
                             </Text>
                         </div>
                         <pre

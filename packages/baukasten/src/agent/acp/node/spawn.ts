@@ -42,7 +42,7 @@ import type { AcpMcpCapabilities, AcpMcpServer } from '../protocol';
 
 /** How to run an agent. */
 export interface AcpAgentCommand {
-    /** Shown to the user, "Claude" or "Codex", and the status's `agent`. */
+    /** The agent's name, as shown to the user, and the status's `agent`. */
     readonly label: string;
     readonly command: string;
     readonly args?: readonly string[];
@@ -102,12 +102,13 @@ export interface SpawnAcpAgentOptions {
      * `_meta`. Each agent defines its own keys, and ignores those it does not
      * know: its documentation says what they are.
      *
-     * Claude's agent takes a system prompt and most of the Claude Agent SDK's
-     * options this way. It is JSON, so options that are functions or live
-     * objects, such as hooks, cannot be among them.
+     * Usually a system prompt, a model, or the options of an SDK the agent is
+     * built on. It is JSON, so functions and live objects, such as hooks,
+     * cannot be among them.
      *
      * @example
      * ```ts
+     * // For `@agentclientprotocol/claude-agent-acp`.
      * sessionMeta: {
      *     systemPrompt: { append: 'Answer in the voice of the product.' },
      *     claudeCode: { options: { model: 'opus', maxTurns: 20 } },

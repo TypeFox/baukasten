@@ -21,9 +21,10 @@ function openChat(extensionUri: vscode.Uri) {
         localResourceRoots: [dist],
     });
 
+    // Any agent that speaks ACP will do: change the command for another.
     const agent = createAcpAgent({
         command: {
-            label: 'Claude',
+            label: 'Agent',
             command: 'npx',
             args: ['-y', '@agentclientprotocol/claude-agent-acp'],
         },

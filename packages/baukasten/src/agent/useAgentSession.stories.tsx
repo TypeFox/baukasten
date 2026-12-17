@@ -661,7 +661,7 @@ export const ApplicationServices: Story = {
  * Everything at once, at full size.
  */
 export const Showcase: Story = {
-    args: { agent: 'Claude', speed: 2, height: 760 },
+    args: { agent: 'Agent', speed: 2, height: 760 },
     parameters: {
         layout: 'fullscreen',
         docs: {

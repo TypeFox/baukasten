@@ -153,7 +153,7 @@ export interface AgentTurn extends AgentReporter {
 // ─── The adapter ────────────────────────────────────────────────────────────
 
 export interface CreateAgentConnectionOptions {
-    /** The agent's display name, "Claude", for its status and for error messages. */
+    /** The agent's display name, for its status and for error messages. */
     readonly agent: string;
     /**
      * Runs one turn: sends the prompt, reports what comes back, and resolves

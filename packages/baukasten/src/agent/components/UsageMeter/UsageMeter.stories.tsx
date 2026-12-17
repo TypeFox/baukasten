@@ -134,7 +134,7 @@ export const WithChildren: Story = {
         <Stack>
             <UsageMeter usage={{ used: 48_000, total: 200_000, toolTokens: 12_000, toolCount: 47 }}>
                 <Badge size="xs" variant="info">
-                    Opus 5
+                    Large model
                 </Badge>
             </UsageMeter>
         </Stack>
@@ -159,7 +159,7 @@ export const Showcase: Story = {
                     showCost
                 >
                     <Badge size="xs" variant="info">
-                        Opus 5
+                        Large model
                     </Badge>
                 </UsageMeter>
                 <UsageMeter usage={{ used: 186_000, total: 200_000 }} label="Nearly out" />

@@ -16,11 +16,11 @@ const KINDS: Record<string, ToolKind> = {
     WebFetch: 'fetch',
 };
 
-export function createClaudeConnection(cwd: string) {
+export function createSdkConnection(cwd: string) {
     let sessionId: string | undefined;
 
     return createAgentConnection({
-        agent: 'Claude',
+        agent: 'Agent',
         async prompt(prompt, _attachments, turn) {
             const stop = new AbortController();
             turn.signal.addEventListener('abort', () => stop.abort());
@@ -83,7 +83,7 @@ export function createClaudeConnection(cwd: string) {
     });
 }
 
-/** Shows Claude's permission requests as approvals. */
+/** Shows the agent's permission requests as approvals. */
 function askUser(turn: AgentTurn): CanUseTool {
     return async (name, input, { toolUseID, title, signal }) => {
         const decision = await turn.requestApproval(

@@ -134,7 +134,7 @@ function Chat({ relayed }: { readonly relayed: RelayedAgentSession }) {
                     borderBottom: 'var(--bk-border-width-1) solid var(--bk-color-border)',
                 }}
             >
-                <Text weight="semibold">Claude</Text>
+                <Text weight="semibold">Agent</Text>
                 <Badge variant={badge.variant} size="sm">
                     {badge.label}
                 </Badge>
@@ -156,8 +156,8 @@ function Chat({ relayed }: { readonly relayed: RelayedAgentSession }) {
                 <Transcript
                     entries={entries}
                     renderers={renderers}
-                    label="Conversation with Claude"
-                    empty={<Text color="muted">Ask Claude something about the project.</Text>}
+                    label="Conversation with the agent"
+                    empty={<Text color="muted">Ask the agent something about the project.</Text>}
                 />
             </div>
 
@@ -172,7 +172,7 @@ function Chat({ relayed }: { readonly relayed: RelayedAgentSession }) {
                     onChange={setDraft}
                     onSubmit={submit}
                     disabled={status.state === 'starting'}
-                    placeholder="Ask Claude…"
+                    placeholder="Ask the agent…"
                 />
             </Composer>
         </div>
