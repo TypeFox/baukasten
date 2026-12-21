@@ -22,6 +22,7 @@ import type {
     InputRequiredEntry,
     MessageEntry,
     MessageRole,
+    MessageSource,
     PlanEntry,
     PlanItem,
     PromptAttachment,
@@ -118,6 +119,8 @@ export type TranscriptAction =
           readonly text: string;
           /** Files sent with the message. See {@link MessageEntry.attachments}. */
           readonly attachments?: readonly PromptAttachment[];
+          /** See {@link MessageEntry.source}. */
+          readonly source?: MessageSource;
           readonly at?: number;
       }
     | { readonly type: 'user/sent'; readonly id: string }
@@ -669,6 +672,7 @@ export function transcriptReducer(
                 // Only when there are some, so a message without files keeps
                 // exactly the shape it always had.
                 ...(action.attachments?.length && { attachments: action.attachments }),
+                ...(action.source && { source: action.source }),
             };
 
             return { ...settled, entries: [...settled.entries, entry] };

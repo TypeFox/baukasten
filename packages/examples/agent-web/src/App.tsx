@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Code, Paragraph, Spinner, Text } from 'baukasten-ui/core';
 import {
     Approval,
@@ -16,6 +16,55 @@ import {
     type PromptValue,
     type RelayedAgentSession,
 } from 'baukasten-ui/agent';
+import {
+    WidgetProvider,
+    isWidgetEntry,
+    widgetEntryRenderer,
+    type ViewActionHandler,
+    type WidgetLibraries,
+} from 'baukasten-ui/widgets';
+import {
+    connectToWidgetHub,
+    type RelayedWidgetHub,
+    type WidgetRelayChannel,
+} from 'baukasten-ui/widgets/hub';
+import { FileDrawer, type OpenedFile } from './FileDrawer';
+
+/**
+ * Where `server.mjs` serves the widgets' runtime: another origin than this
+ * page, so a widget's frame can't reach it.
+ */
+const RUNTIME_ORIGIN = 'http://127.0.0.1:3102';
+
+/** As `widget-libraries.mjs` names the files: `react-dom/client` → `react-dom-client.mjs`. */
+const libraryFile = (specifier: string) => `${specifier.replace(/^@/, '').replace(/\//g, '-')}.mjs`;
+
+/**
+ * Every library the hub declares, fetched once by this page and handed to
+ * each frame as a Blob: a browser doesn't cache what a sandboxed frame
+ * fetches itself, so each widget would load React again.
+ */
+function libraryLoaders(widgets: RelayedWidgetHub): WidgetLibraries {
+    return Object.fromEntries(
+        widgets.state.libraries.map(({ specifier }) => [
+            specifier,
+            {
+                load: async () => {
+                    const response = await fetch(
+                        `${RUNTIME_ORIGIN}/libs/${libraryFile(specifier)}`,
+                    );
+                    if (!response.ok) throw new Error(`${specifier}: ${response.status}`);
+                    return response.blob();
+                },
+            },
+        ]),
+    );
+}
+
+interface Relayed {
+    readonly agent: RelayedAgentSession;
+    readonly widgets: RelayedWidgetHub;
+}
 
 const BADGES = {
     stopped: { label: 'Not started', variant: 'default' },
@@ -33,28 +82,32 @@ const centered = {
     gap: 'var(--bk-gap-sm)',
 } as const;
 
-/** The view half of the relay, over a WebSocket where Signalium uses postMessage. */
+/** The view half of both relays, over one WebSocket where Signalium uses postMessage. */
 export function App() {
-    const [relayed, setRelayed] = useState<RelayedAgentSession>();
+    const [relayed, setRelayed] = useState<Relayed>();
     const [closed, setClosed] = useState(false);
 
     useEffect(() => {
         const controller = new AbortController();
         const socket = new WebSocket(`ws://${location.host}/agent`);
-        const channel: AgentRelayChannel = {
-            send: (message) => socket.send(JSON.stringify(message)),
+        // Both relays' messages: each relay ignores the other's.
+        const channel: AgentRelayChannel & WidgetRelayChannel = {
+            send: (message: unknown) => socket.send(JSON.stringify(message)),
             onMessage: (listener) => {
                 const handle = (event: MessageEvent) => listener(JSON.parse(event.data));
                 socket.addEventListener('message', handle);
                 return () => socket.removeEventListener('message', handle);
             },
         };
-        let connected: RelayedAgentSession | undefined;
+        let connected: Relayed | undefined;
         socket.addEventListener('open', () =>
-            connectToAgent(channel, { signal: controller.signal }).then(
-                (made) => {
-                    connected = made;
-                    setRelayed(made);
+            Promise.all([
+                connectToAgent(channel, { signal: controller.signal }),
+                connectToWidgetHub(channel, { signal: controller.signal }),
+            ]).then(
+                ([agent, widgets]) => {
+                    connected = { agent, widgets };
+                    setRelayed(connected);
                 },
                 () => undefined,
             ),
@@ -64,7 +117,8 @@ export function App() {
         });
         return () => {
             controller.abort();
-            connected?.dispose();
+            connected?.agent.dispose();
+            connected?.widgets.dispose();
             socket.close();
         };
     }, []);
@@ -87,9 +141,36 @@ export function App() {
     return <Chat relayed={relayed} />;
 }
 
-function Chat({ relayed }: { readonly relayed: RelayedAgentSession }) {
+function Chat({ relayed }: { readonly relayed: Relayed }) {
     // A copy of the server's conversation: every tab shows the same one.
-    const session = useAgentSession(relayed);
+    const session = useAgentSession(relayed.agent);
+    const { widgets } = relayed;
+    const libraries = useMemo(() => libraryLoaders(widgets), [widgets]);
+
+    // What a widget's ctx.actions.openFile asks for: the file, read by the hub's readFile.
+    const [file, setFile] = useState<OpenedFile>();
+    const openFile = useCallback<ViewActionHandler>(
+        async (args, { widgetId }) => {
+            const { path, line } = args as { path: string; line?: number };
+            setFile({ path, line });
+            try {
+                const read = await widgets.invokeAction(widgetId, 'readFile', { path });
+                const { text, truncated } = (
+                    read as { result: { text: string; truncated?: boolean } }
+                ).result;
+                setFile({ path, line, text, truncated });
+            } catch (error) {
+                setFile({
+                    path,
+                    line,
+                    error: error instanceof Error ? error.message : String(error),
+                });
+            }
+            return { opened: path };
+        },
+        [widgets],
+    );
+    const actions = useMemo(() => ({ openFile }), [openFile]);
     const [draft, setDraft] = useState<PromptValue>([]);
     const { answerApproval, answerInput, cancelInput, entries, status, start } = session;
 
@@ -113,6 +194,8 @@ function Chat({ relayed }: { readonly relayed: RelayedAgentSession }) {
             },
             'input-required': ({ entry }) =>
                 entry.responses ? <Text color="muted">Answered.</Text> : form(entry),
+            // Each widget the agent shows is an entry of its own.
+            custom: { widget: widgetEntryRenderer() },
         });
     }, [answerApproval, answerInput, cancelInput]);
 
@@ -153,13 +236,27 @@ function Chat({ relayed }: { readonly relayed: RelayedAgentSession }) {
             )}
 
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-                <Transcript
-                    entries={entries}
-                    renderers={renderers}
-                    label="Conversation with the agent"
-                    empty={<Text color="muted">Ask the agent something about the project.</Text>}
-                />
+                <WidgetProvider
+                    hub={widgets}
+                    runtimeUrl={`${RUNTIME_ORIGIN}/`}
+                    libraries={libraries}
+                    actions={actions}
+                >
+                    <Transcript
+                        entries={entries}
+                        renderers={renderers}
+                        // A widget scrolled out of view keeps its state and its place.
+                        keepMounted={isWidgetEntry}
+                        label="Conversation with the agent"
+                        empty={
+                            <Text color="muted">
+                                Ask the agent something about the project, or to show you something.
+                            </Text>
+                        }
+                    />
+                </WidgetProvider>
             </div>
+            <FileDrawer file={file} onClose={() => setFile(undefined)} />
 
             <Composer
                 value={draft}

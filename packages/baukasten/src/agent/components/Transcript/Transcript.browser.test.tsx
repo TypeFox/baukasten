@@ -111,3 +111,31 @@ describe('a long transcript', () => {
         expect(log.scrollHeight).toBeGreaterThan(300 * 20);
     });
 });
+
+describe('keepMounted', () => {
+    it('keeps the rows it names mounted, the same element, wherever the reader scrolls', async () => {
+        const entries = messages(300);
+        const keep = (entry: TranscriptEntry) => entry.id === 'm5';
+        render(
+            <div style={{ height: 400, display: 'flex' }}>
+                <GlobalStyles />
+                <Transcript entries={entries} renderers={renderers} keepMounted={keep} />
+            </div>,
+        );
+        await settle();
+
+        // Far above the window, and still there.
+        const kept = screen.getByText('entry 5');
+        expect(screen.queryByText('entry 6')).not.toBeInTheDocument();
+
+        const log = screen.getByRole('log');
+        log.scrollTop = log.scrollHeight / 2;
+        await settle();
+        expect(screen.getByText('entry 5')).toBe(kept);
+
+        log.scrollTop = 0;
+        await settle();
+        expect(screen.getByText('entry 5')).toBe(kept);
+        expectInView('entry 5');
+    });
+});

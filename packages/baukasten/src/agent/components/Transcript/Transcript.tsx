@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
 import { Icon } from '../../../components/Icon';
 import { renderEntry, type TranscriptRenderers } from '../../renderers';
 import type { TranscriptEntry } from '../../types';
@@ -89,6 +89,15 @@ export interface TranscriptProps extends Omit<React.HTMLAttributes<HTMLDivElemen
      * undone entry has nothing left to act on.
      */
     checkpointId?: string | null;
+    /**
+     * Entries whose rows stay mounted while windowing would take them off the
+     * page: a row holding an iframe, which would load again from scratch and
+     * lose whatever it held.
+     *
+     * Only matters above {@link virtualizeThreshold}; below it every row is
+     * mounted. A kept row costs what any row on the page costs, so keep few.
+     */
+    keepMounted?: (entry: TranscriptEntry) => boolean;
     density?: Density;
 }
 
@@ -192,6 +201,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
     activeEntryId: activeEntryIdProp,
     navigableKinds = DEFAULT_NAVIGABLE_KINDS,
     checkpointId,
+    keepMounted,
     density: densityProp,
     className,
     onKeyDown,
@@ -260,6 +270,27 @@ export const Transcript: React.FC<TranscriptProps> = ({
     }
     const { heights, viewport } = flow.current.layout;
 
+    // The rows windowing must leave mounted, by index.
+    const kept = useMemo(
+        () =>
+            keepMounted && windowed
+                ? entries.flatMap((entry, index) => (keepMounted(entry) ? [index] : []))
+                : [],
+        [entries, keepMounted, windowed],
+    );
+    const rangeExtractor = useMemo(
+        () =>
+            kept.length === 0
+                ? defaultRangeExtractor
+                : (range: Range) => {
+                      const indexes = new Set(defaultRangeExtractor(range));
+                      for (const index of kept) if (index < range.count) indexes.add(index);
+                      // In order, so React moves no row: moving an iframe reloads it.
+                      return [...indexes].sort((a, b) => a - b);
+                  },
+        [kept],
+    );
+
     // Hooks cannot be called conditionally, so the virtualizer always exists.
     // Below the threshold it is disabled rather than only given no rows: on
     // attaching to the scroll element it scrolls it to its initial offset,
@@ -282,6 +313,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
                 : containerRef.current.scrollTop,
         initialRect: viewport,
         overscan: 8,
+        rangeExtractor,
     });
 
     /**

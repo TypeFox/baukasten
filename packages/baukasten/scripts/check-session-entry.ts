@@ -1,19 +1,20 @@
 /**
- * Session Entry Check Script
+ * React-free Entry Check Script
  *
  * `baukasten-ui/agent/session` exists so a Node host beside the agent — an
  * editor's extension host — can drive a session without bundling React,
- * react-dom and every component. Nothing about the source keeps it that way:
- * one import of a hook or a component into the connection, the relay or the
- * services, and Rollup quietly puts React back into the entry or into a
- * chunk it shares with `baukasten-ui/agent`. The library's tests import from
- * source and would never notice; the host's bundle would just grow by
- * megabytes again.
+ * react-dom and every component; `baukasten-ui/widgets/hub` does the same for
+ * the widgets' hub. Nothing about the source keeps them that way: one import
+ * of a hook or a component into the connection, the relay or the services,
+ * and Rollup quietly puts React back into the entry or into a chunk it shares
+ * with `baukasten-ui/agent`. The library's tests import from source and would
+ * never notice; the host's bundle would just grow by megabytes again.
  *
- * So this walks the built entry, ESM and CommonJS, through every chunk it
+ * So this walks each built entry, ESM and CommonJS, through every chunk it
  * loads, and fails if any of them
  *   - imports a dependency of the component layer (React, react-dom, the
- *     package's own `dependencies` and `peerDependencies`) or a stylesheet,
+ *     package's own `dependencies` and `peerDependencies`, but for those the
+ *     entry is allowed) or a stylesheet,
  *   - is a component's chunk (named after a component, as Rollup names them),
  *   - or is another entry, which would bring that entry's whole graph along.
  *
@@ -23,13 +24,19 @@
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { basename, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import { moduleImports } from './module-imports';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const rootDir = join(__dirname, '..');
 const distDir = join(rootDir, 'dist');
 
-const ENTRY = 'agent-session';
+/** Each React-free entry, with the packages it may import all the same. */
+const ENTRIES: Readonly<Record<string, readonly string[]>> = {
+    'agent-session': [],
+    // Its schema validator, and the transpiler it loads on the first save.
+    'widgets-hub': ['@cfworker/json-schema', 'sucrase'],
+};
 
 const pkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8')) as {
     exports: Record<string, unknown>;
@@ -54,23 +61,22 @@ const componentNames = new Set([
     ...readdirSync(join(rootDir, 'src/agent/components')),
 ]);
 
-/** The other entries' built files, as `exports` names them: reaching one pulls in its whole graph. */
-const otherEntries = new Set(
+/** Every entry's built files, as `exports` names them: reaching another pulls in its whole graph. */
+const entryFiles = new Set(
     JSON.stringify(pkg.exports)
         .match(/"\.\/dist\/[^"]+\.(?:mjs|cjs)"/g)!
-        .map((target) => target.slice('"./dist/'.length, -1))
-        .filter((file) => file.replace(/\.(mjs|cjs)$/, '') !== ENTRY),
+        .map((target) => target.slice('"./dist/'.length, -1)),
 );
 
-/** Static imports, re-exports, side-effect imports, dynamic imports and requires. */
-const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
-
-function specifiers(source: string): string[] {
-    return [...source.matchAll(SPECIFIER)].map((match) => match[1]);
+function isPackage(specifier: string, name: string): boolean {
+    return specifier === name || specifier.startsWith(`${name}/`);
 }
 
-function isForbiddenPackage(specifier: string): boolean {
-    return forbiddenPackages.some((name) => specifier === name || specifier.startsWith(`${name}/`));
+function isForbiddenPackage(specifier: string, allowed: readonly string[]): boolean {
+    return (
+        forbiddenPackages.some((name) => isPackage(specifier, name)) &&
+        !allowed.some((name) => isPackage(specifier, name))
+    );
 }
 
 /** `Select-5fhp1_au.js` → `Select`. */
@@ -78,7 +84,7 @@ function chunkName(file: string): string {
     return basename(file).replace(/-[A-Za-z0-9_-]{8}\.(js|cjs|mjs)$/, '');
 }
 
-function check(entryFile: string): string[] {
+function check(entryFile: string, allowed: readonly string[]): string[] {
     const problems: string[] = [];
     const seen = new Set<string>();
     const queue: [file: string, via: string][] = [[entryFile, entryFile]];
@@ -93,7 +99,7 @@ function check(entryFile: string): string[] {
             problems.push(`${via} imports ${file}, which is not in dist`);
             continue;
         }
-        if (file !== entryFile && otherEntries.has(file)) {
+        if (file !== entryFile && entryFiles.has(file)) {
             problems.push(`${via} imports the entry ${file}`);
             continue;
         }
@@ -101,12 +107,12 @@ function check(entryFile: string): string[] {
             problems.push(`${via} imports ${file}, a component's chunk`);
         }
 
-        for (const specifier of specifiers(readFileSync(path, 'utf8'))) {
+        for (const specifier of moduleImports(readFileSync(path, 'utf8'), file)) {
             if (specifier.endsWith('.css')) {
                 problems.push(`${file} imports a stylesheet: ${specifier}`);
             } else if (specifier.startsWith('./')) {
                 queue.push([specifier.slice(2), file]);
-            } else if (isForbiddenPackage(specifier)) {
+            } else if (isForbiddenPackage(specifier, allowed)) {
                 problems.push(`${file} imports ${specifier}`);
             }
         }
@@ -116,12 +122,15 @@ function check(entryFile: string): string[] {
     return problems;
 }
 
-const problems = [`${ENTRY}.mjs`, `${ENTRY}.cjs`].flatMap(check);
+const problems = Object.entries(ENTRIES).flatMap(([entry, allowed]) =>
+    [`${entry}.mjs`, `${entry}.cjs`].flatMap((file) => check(file, allowed)),
+);
 
+const names = Object.keys(ENTRIES).join(', ');
 if (problems.length > 0) {
-    console.error('baukasten-ui/agent/session must not reach React, a component or CSS:');
+    console.error(`${names} must not reach React, a component or CSS:`);
     for (const line of problems) console.error(`  ✗ ${line}`);
     process.exit(1);
 }
 
-console.log('✓ baukasten-ui/agent/session reaches no React, component or stylesheet');
+console.log(`✓ ${names} reach no React, component or stylesheet`);

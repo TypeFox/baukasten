@@ -11,7 +11,7 @@ export default defineConfig({
         setupFiles: './src/test-setup.ts',
         css: true,
         // Run in Chromium instead, by vitest.browser.config.ts.
-        exclude: [...configDefaults.exclude, '**/*.browser.test.tsx'],
+        exclude: [...configDefaults.exclude, '**/*.browser.test.{ts,tsx}'],
         coverage: {
             provider: 'v8',
             reporter: ['text', 'json', 'html'],

@@ -70,6 +70,19 @@ export interface AcpAgentFiles {
 }
 
 /**
+ * An application's error as the agent hears it: with its JSON-RPC code when
+ * it has one. The SDK keeps the code only of its own error class, and the
+ * application's handlers should not need the SDK to say "invalid params".
+ */
+function withCode(error: unknown): unknown {
+    if (error instanceof RequestError) return error;
+    const { code, message, data } = (error ?? {}) as Record<string, unknown>;
+    return typeof code === 'number' && Number.isInteger(code) && typeof message === 'string'
+        ? new RequestError(code, message, data)
+        : error;
+}
+
+/**
  * What declaring an MCP server may need to know, after `initialize` and
  * before `session/new`: the agent may call a server as soon as it is
  * declared, so one carried over this connection is readied here.
@@ -120,12 +133,21 @@ export interface SpawnAcpAgentOptions {
      * A request the protocol has no method for, such as `mcp/message` for a
      * server on this connection. Returns the result, or `undefined` for a
      * method it doesn't answer, which the agent hears as "method not found".
-     * A thrown error is the agent's error reply.
+     * A thrown error is the agent's error reply, with its `code` when it has
+     * a numeric one, and its `data`.
      */
     readonly extMethod?: (
         method: string,
         params: Record<string, unknown>,
     ) => Record<string, unknown> | undefined | Promise<Record<string, unknown> | undefined>;
+    /**
+     * A notification the protocol has no method for, such as an
+     * `mcp/message` cancelling a request to a server on this connection.
+     */
+    readonly extNotification?: (
+        method: string,
+        params: Record<string, unknown>,
+    ) => void | Promise<void>;
     /** Every JSON-RPC message on the connection, as it goes by. */
     readonly onTraffic?: (direction: 'outgoing' | 'incoming', message: unknown) => void;
     /** Who the client is, as `initialize` tells the agent. */
@@ -354,9 +376,18 @@ export async function spawnAcpAgent(options: SpawnAcpAgentOptions): Promise<AcpA
             }),
 
             extMethod: async (method, params) => {
-                const result = await options.extMethod?.(method, params);
+                let result: Record<string, unknown> | undefined;
+                try {
+                    result = await options.extMethod?.(method, params);
+                } catch (error) {
+                    throw withCode(error);
+                }
                 if (result === undefined) throw RequestError.methodNotFound(method);
                 return result;
+            },
+
+            extNotification: async (method, params) => {
+                await options.extNotification?.(method, params);
             },
         };
     }

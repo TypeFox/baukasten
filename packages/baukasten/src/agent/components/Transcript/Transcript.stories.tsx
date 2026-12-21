@@ -102,6 +102,11 @@ const meta = {
             description: 'Entry count above which the list is windowed',
             table: { defaultValue: { summary: '80' } },
         },
+        keepMounted: {
+            control: false,
+            description:
+                'Entries whose rows stay mounted while windowing would remove them — a row holding an iframe, such as a widget',
+        },
         empty: { control: 'text', description: 'Shown when there is nothing yet' },
         marks: {
             control: false,

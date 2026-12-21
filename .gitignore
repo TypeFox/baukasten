@@ -34,3 +34,8 @@ storybook-static/
 .temp/
 .cache/
 packages/website/public/search-index.json
+
+# Widget runtime and libraries for Storybook (npm run build:widget-assets)
+.widget-assets/
+# The agent-web example's widget libraries (npm run build:widget-libraries)
+.widget-libraries/

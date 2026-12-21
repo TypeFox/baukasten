@@ -118,6 +118,37 @@
                 "default": "./dist/agent-testing.cjs"
             }
         },
+        "./widgets": {
+            "import": {
+                "types": "./dist/widgets.d.ts",
+                "default": "./dist/widgets.mjs"
+            },
+            "require": {
+                "types": "./dist/widgets.d.cts",
+                "default": "./dist/widgets.cjs"
+            }
+        },
+        "./widgets/hub": {
+            "import": {
+                "types": "./dist/widgets-hub.d.ts",
+                "default": "./dist/widgets-hub.mjs"
+            },
+            "require": {
+                "types": "./dist/widgets-hub.d.cts",
+                "default": "./dist/widgets-hub.cjs"
+            }
+        },
+        "./widgets/node": {
+            "import": {
+                "types": "./dist/widgets-node.d.ts",
+                "default": "./dist/widgets-node.mjs"
+            },
+            "require": {
+                "types": "./dist/widgets-node.d.cts",
+                "default": "./dist/widgets-node.cjs"
+            }
+        },
+        "./widgets/runtime/index.html": "./dist/widget-runtime/index.html",
         "./dist/baukasten-base.css": "./dist/baukasten-base.css",
         "./dist/baukasten-vscode.css": "./dist/baukasten-vscode.css",
         "./dist/baukasten-theia.css": "./dist/baukasten-theia.css",
@@ -130,9 +161,13 @@
     "sideEffects": false,
     "scripts": {
         "dev": "vite",
-        "build": "tsc --project tsconfig.build.json && vite build && npm run build:css && npm run build:cjs-types && npm run check:package-types && npm run check:consumer-types && npm run check:session-entry && npm run check:node-imports",
+        "build": "tsc --project tsconfig.build.json && vite build && npm run build:widget-runtime && npm run build:css && npm run build:cjs-types && npm run check:package-types && npm run check:consumer-types && npm run check:session-entry && npm run check:node-imports",
         "prepare:next": "npm --workspaces-update false --no-git-tag-version version \"$(semver $npm_package_version)-next.$(git rev-parse --short HEAD)\"",
         "build:css": "npx tsx scripts/generate-css.ts",
+        "build:widget-runtime": "npx tsx scripts/build-widget-runtime.ts",
+        "build:widget-assets": "npx tsx scripts/build-widget-assets.ts",
+        "generate:widget-skill": "npx tsx scripts/generate-widget-skill.ts",
+        "generate:core-reference": "npx tsx scripts/generate-core-reference.ts",
         "build:cjs-types": "npx tsx scripts/emit-cjs-types.ts",
         "check:package-types": "npx tsx scripts/check-package-types.ts",
         "check:consumer-types": "tsc -p tsconfig.consumer.json",
@@ -142,8 +177,8 @@
         "check:protocol": "tsc --noEmit -p tsconfig.conformance.json",
         "preview": "vite preview",
         "watch": "vite build --watch --mode development",
-        "storybook": "storybook dev -p 6006",
-        "build-storybook": "storybook build",
+        "storybook": "npm run build:widget-assets && storybook dev -p 6006",
+        "build-storybook": "npm run build:widget-assets && storybook build",
         "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
         "test": "npm run check:protocol && vitest run",
         "test:browser": "vitest run --config vitest.browser.config.ts",
@@ -153,19 +188,28 @@
     },
     "peerDependencies": {
         "@agentclientprotocol/sdk": "^1.8.0",
+        "@modelcontextprotocol/sdk": "^1.32.3",
         "@tanstack/react-table": "^8.21.3",
         "react": "^18.0.0 || ^19.0.0",
-        "react-dom": "^18.0.0 || ^19.0.0"
+        "react-dom": "^18.0.0 || ^19.0.0",
+        "sucrase": "^3.35.1"
     },
     "peerDependenciesMeta": {
         "@agentclientprotocol/sdk": {
             "optional": true
         },
+        "@modelcontextprotocol/sdk": {
+            "optional": true
+        },
         "@tanstack/react-table": {
+            "optional": true
+        },
+        "sucrase": {
             "optional": true
         }
     },
     "dependencies": {
+        "@cfworker/json-schema": "^4.1.9",
         "@floating-ui/react": "^0.27.20",
         "@tanstack/react-virtual": "^3.14.28",
         "@vscode/codicons": "^0.0.45",
@@ -175,6 +219,8 @@
         "@agentclientprotocol/sdk": "^1.8.0",
         "@eslint/js": "^10.0.1",
         "@microsoft/api-extractor": "^7.60.2",
+        "@modelcontextprotocol/ext-apps": "^2.2.0",
+        "@modelcontextprotocol/sdk": "^1.32.3",
         "@storybook/addon-docs": "^10.6.9",
         "@storybook/addon-links": "^10.6.9",
         "@storybook/react-vite": "^10.6.9",
@@ -191,6 +237,8 @@
         "@vitejs/plugin-react": "^6.3.0",
         "@vitest/browser-playwright": "^5.1.2",
         "@vitest/coverage-v8": "^5.1.2",
+        "acorn": "^8.19.2",
+        "acorn-walk": "^8.3.5",
         "baukasten-ui-web-wrapper": "*",
         "eslint": "^10.16.0",
         "eslint-plugin-react-hooks": "^7.1.1",
@@ -202,6 +250,7 @@
         "react-docgen": "^8.0.4",
         "react-dom": "^18.0.0 || ^19.0.0",
         "storybook": "^10.6.9",
+        "sucrase": "^3.35.1",
         "tsconfig-paths": "^4.2.0",
         "typescript": "^6.0.3",
         "typescript-eslint": "^8.74.0",

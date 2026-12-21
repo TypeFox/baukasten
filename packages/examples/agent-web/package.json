@@ -4,13 +4,17 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "concurrently -n server,vite -c yellow,green \"node server.mjs\" \"vite\"",
-        "build": "tsc && vite build"
+        "dev": "npm run build:widget-libraries && concurrently -n server,vite -c yellow,green \"node server.mjs\" \"vite\"",
+        "build": "tsc && vite build",
+        "build:widget-libraries": "node build-widget-libraries.mjs"
     },
     "dependencies": {
         "@agentclientprotocol/sdk": "^1.8.0",
+        "@modelcontextprotocol/sdk": "^1.32.3",
+        "@xyflow/react": "^12.12.1",
         "baukasten-ui": "*",
         "baukasten-ui-web-wrapper": "*",
+        "elkjs": "^0.10.2",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
         "ws": "^8.19.0"
@@ -18,9 +22,9 @@
     "devDependencies": {
         "@types/react": "^19.0.0",
         "@types/react-dom": "^19.0.0",
-        "@vitejs/plugin-react": "^4.2.1",
+        "@vitejs/plugin-react": "^6.3.1",
         "concurrently": "~8.2.1",
         "typescript": "^5.3.3",
-        "vite": "^7.2.7"
+        "vite": "^8.4.5"
     }
 }
