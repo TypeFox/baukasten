@@ -32,8 +32,10 @@ export default defineConfig({
         ],
     },
     test: {
-        include: ['src/**/*.browser.test.tsx'],
+        include: ['src/**/*.browser.test.{ts,tsx}'],
         setupFiles: './vitest.browser.setup.ts',
+        // Serves the widget runtime and its libraries from a second origin.
+        globalSetup: './vitest.browser.global.ts',
         browser: {
             enabled: true,
             headless: true,

@@ -496,7 +496,10 @@ describe('saving renderers', () => {
                 kind: 'dom',
                 source: "import * as d3 from 'd3';\nimport x from './x';\nexport default { render() { d3.select(x); } };",
             })
-            .catch((e: Error) => e);
+            .then(
+                () => new Error('saved'),
+                (e: Error) => e,
+            );
         expect(error.message).toContain('"d3" is not a library this application provides.');
         expect(error.message).toContain('"./x" is a path or a URL.');
         expect(error.message).toContain(

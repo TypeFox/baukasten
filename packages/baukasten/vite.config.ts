@@ -59,6 +59,9 @@ export default defineConfig({
                 // `scripts/check-session-entry.ts` holds it to that, as it does the agent's
                 // session entry.
                 'widgets-hub': resolve(import.meta.dirname, 'src/widgets/hub.ts'),
+                // Node only: serves the widget runtime and the application's libraries.
+                // `scripts/check-node-imports.ts` allows it the builtins and nothing else.
+                'widgets-node': resolve(import.meta.dirname, 'src/widgets/node/index.ts'),
                 /**
                  * DataTable is the only code that touches @tanstack/react-table, and is
                  * deliberately NOT re-exported from `extra` or the root barrel: Rollup

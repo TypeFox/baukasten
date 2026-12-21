@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Widget</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                background: transparent;
+            }
+            body {
+                font-family: var(--bk-font-family, system-ui, sans-serif);
+                font-size: var(--bk-font-size-md, 13px);
+                line-height: var(--bk-line-height-normal, 1.4);
+                color: var(--bk-color-foreground, CanvasText);
+            }
+            #root {
+                display: flow-root;
+            }
+            html[data-display-mode='fullscreen'],
+            html[data-display-mode='fullscreen'] body,
+            html[data-display-mode='fullscreen'] #root {
+                height: 100%;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="root"></div>
+        <!-- runtime -->
+    </body>
+</html>

@@ -128,6 +128,17 @@
                 "default": "./dist/widgets-hub.cjs"
             }
         },
+        "./widgets/node": {
+            "import": {
+                "types": "./dist/widgets-node.d.ts",
+                "default": "./dist/widgets-node.mjs"
+            },
+            "require": {
+                "types": "./dist/widgets-node.d.cts",
+                "default": "./dist/widgets-node.cjs"
+            }
+        },
+        "./widgets/runtime/index.html": "./dist/widget-runtime/index.html",
         "./dist/baukasten-base.css": "./dist/baukasten-base.css",
         "./dist/baukasten-vscode.css": "./dist/baukasten-vscode.css",
         "./dist/baukasten-theia.css": "./dist/baukasten-theia.css",
@@ -140,9 +151,10 @@
     "sideEffects": false,
     "scripts": {
         "dev": "vite",
-        "build": "tsc --project tsconfig.build.json && vite build && npm run build:css && npm run build:cjs-types && npm run check:package-types && npm run check:consumer-types && npm run check:session-entry && npm run check:node-imports",
+        "build": "tsc --project tsconfig.build.json && vite build && npm run build:widget-runtime && npm run build:css && npm run build:cjs-types && npm run check:package-types && npm run check:consumer-types && npm run check:session-entry && npm run check:node-imports",
         "prepare:next": "npm --workspaces-update false --no-git-tag-version version \"$(semver $npm_package_version)-next.$(git rev-parse --short HEAD)\"",
         "build:css": "npx tsx scripts/generate-css.ts",
+        "build:widget-runtime": "npx tsx scripts/build-widget-runtime.ts",
         "build:cjs-types": "npx tsx scripts/emit-cjs-types.ts",
         "check:package-types": "npx tsx scripts/check-package-types.ts",
         "check:consumer-types": "tsc -p tsconfig.consumer.json",
