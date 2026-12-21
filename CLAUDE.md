@@ -338,10 +338,52 @@ runs `check:session-entry` last, which walks the built `agent-session` entry
 react-dom, any other component-layer dependency, a stylesheet, a component's
 chunk or another entry.
 
-Only `src/agent/acp/node/` may import `node:*` builtins or `@agentclientprotocol/sdk`;
-every other entry runs in a browser or a webview too. `npm run build` runs
-`check:node-imports`, which walks every built entry through its chunks and fails
-on such an import anywhere but the Node entry, and on React in the Node entry.
+Only `src/agent/acp/node/` and `src/widgets/node/` may import `node:*` builtins,
+`@agentclientprotocol/sdk` or `@modelcontextprotocol/sdk`; every other entry runs
+in a browser or a webview too. `npm run build` runs `check:node-imports`, which
+walks every built entry through its chunks and fails on such an import anywhere
+but the Node entries, and on React in a Node entry.
+
+### Widgets (`baukasten-ui/widgets`)
+
+Agent widgets: small UI programs (renderers) an agent writes in TSX and shows the
+user, in a `Transcript` or on their own, each in a sandboxed frame served from a
+second origin. They speak MCP Apps over postMessage. Lives in
+`packages/baukasten/src/widgets/`.
+
+- `baukasten-ui/widgets/hub` — no React, no Node: `createWidgetHub` (every widget,
+  beside the agent, as plain data changed only by `widgetHubReducer`), the renderer
+  stores, the relay (`serveWidgetHub`/`connectToWidgetHub`), `widgetTools` (the
+  agent's MCP tools as an SDK-free `McpToolSet`), `attachWidgetHub` (joins a hub to
+  an agent session) and `createMockWidgetHub`
+- `baukasten-ui/widgets` — the view: `WidgetProvider`, `WidgetFrame`,
+  `widgetEntryRenderer`/`isWidgetEntry` for a `Transcript`, and the host bridge
+- `baukasten-ui/widgets/node` — `serveWidgetRuntime`, `createFileRendererStore`,
+  `serveTools` (any `McpToolSet` to an ACP agent, over MCP-over-ACP or loopback
+  HTTP; the HTTP side loads `@modelcontextprotocol/sdk`, an optional peer) and
+  `proxyFetchAction`
+- `baukasten-ui/widgets/runtime/index.html` — the runtime page, built from
+  `src/widgets/runtime/` by `npm run build:widget-runtime`, which `npm run build`
+  runs right after `vite build` (a `vite build` alone empties `dist` of it)
+
+The agent layer knows nothing of widgets; they use its generic hooks, which must
+stay generic: `addPromptContext` (a `PromptContextProvider` adds attachments to the
+next prompt), `send(prompt, attachments, { source })` (a message sent on someone's
+behalf), `agent/custom` entries, and `Transcript`'s `keepMounted`.
+
+`check:session-entry` holds `widgets-hub` to the same rule as `agent-session`.
+The runtime is tested in Chromium (`runtime.browser.test.ts`,
+`WidgetFrame.browser.test.tsx`), against a runtime and libraries that
+`vitest.browser.global.ts` serves from a second origin. Storybook serves them from
+`.widget-assets/` (`npm run build:widget-assets`, run by `npm run storybook`), and
+its stories load the runtime from `127.0.0.1` while Storybook is on `localhost`.
+
+What agents are taught (the server's instructions, the guide resource) is generated
+in `src/widgets/instructions.ts` from what the application registered.
+`skills/agent-widgets/SKILL.md` is generated from the same source: edit
+`instructions.ts`, then run `npm run generate:widget-skill`;
+`instructions.test.ts` fails when the committed skill is stale, or when the
+teaching names a CSS variable the frame is not given.
 
 ## Key Technical Details
 
@@ -354,13 +396,14 @@ on such an import anywhere but the Node entry, and on React in the Node entry.
 
 ### Package Exports
 
-Main package (`baukasten-ui`) provides ten entry points:
+Main package (`baukasten-ui`) provides thirteen entry points, and the widget runtime's page:
 
 - `baukasten-ui` (`.`) — All components and types (re-exports core + extra; **not** DataTable)
 - `baukasten-ui/core` (`./core`) — Fundamental primitives (Button, Input, Icon, Typography, etc.)
 - `baukasten-ui/extra` (`./extra`) — Higher-level compositions (Tabs, Menu, Tree, etc.)
 - `baukasten-ui/data-table` (`./data-table`) — DataTable and its helpers/types
 - `baukasten-ui/agent`, `/agent/session`, `/agent/mcp`, `/agent/acp`, `/agent/acp/node`, `/agent/testing` — see [Agent](#agent-baukasten-uiagent)
+- `baukasten-ui/widgets`, `/widgets/hub`, `/widgets/node`, `/widgets/runtime/index.html` — see [Widgets](#widgets-baukasten-uiwidgets)
 
 Each entry ships ESM (`.mjs`) and CommonJS (`.cjs`) with `.d.ts`/`.d.cts`
 declarations. `npm run build` runs `check:package-types`, which fails if any
