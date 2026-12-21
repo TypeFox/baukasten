@@ -7,6 +7,7 @@ import { VSCodeTheme } from './types';
 export const lightModern: VSCodeTheme = {
     name: 'Light Modern',
     id: 'light-modern',
+    kind: 'light',
     variables: {
         '--vscode-actionBar-toggledBackground': '#dddddd',
         '--vscode-activityBar-activeBorder': '#005fb8',

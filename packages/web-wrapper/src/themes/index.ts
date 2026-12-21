@@ -1,16 +1,14 @@
 /**
  * VSCode Themes
  *
- * Each theme is defined in its own file for better organization.
- * To add a new theme:
- * 1. Create a new file in this directory (e.g., my-theme.ts)
- * 2. Define the theme using the VSCodeTheme interface
- * 3. Import and add it to the themes array below
+ * The built-in themes, each in its own file. Applications add their own
+ * through `VSCodeThemeWrapper`'s `themes` prop, usually extending one of these.
  */
 
-export type { VSCodeTheme } from './types';
+export type { VSCodeTheme, VSCodeThemeKind, ResolvedVSCodeTheme } from './types';
 export { lightModern } from './light-modern';
 export { darkModern } from './dark-modern';
+export { resolveTheme, mergeThemeLists } from './resolve';
 
 import { VSCodeTheme } from './types';
 
@@ -18,15 +16,18 @@ import { lightModern } from './light-modern';
 import { darkModern } from './dark-modern';
 
 /**
- * All available themes
+ * The built-in themes
  */
 export const themes: VSCodeTheme[] = [lightModern, darkModern];
 
 /**
- * Get a theme by its ID
+ * Get a theme by its ID, from the built-in themes or from `registry`
  */
-export const getThemeById = (id: string): VSCodeTheme | undefined => {
-    return themes.find((theme) => theme.id === id);
+export const getThemeById = (
+    id: string,
+    registry: readonly VSCodeTheme[] = themes,
+): VSCodeTheme | undefined => {
+    return registry.find((theme) => theme.id === id);
 };
 
 /**

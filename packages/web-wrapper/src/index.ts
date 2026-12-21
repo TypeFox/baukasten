@@ -1,3 +1,11 @@
 export { VSCodeThemeWrapper } from './VSCodeThemeWrapper';
-export { themes, getThemeById, defaultTheme, lightModern, darkModern } from './themes';
-export type { VSCodeTheme } from './themes';
+export {
+    themes,
+    getThemeById,
+    defaultTheme,
+    lightModern,
+    darkModern,
+    resolveTheme,
+    mergeThemeLists,
+} from './themes';
+export type { VSCodeTheme, VSCodeThemeKind, ResolvedVSCodeTheme } from './themes';

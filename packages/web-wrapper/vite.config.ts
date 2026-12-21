@@ -10,6 +10,7 @@ export default defineConfig({
         }),
         dts({
             insertTypesEntry: true,
+            exclude: ['**/*.test.tsx', '**/*.test.ts'],
         }),
     ],
     build: {
