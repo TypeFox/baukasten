@@ -55,6 +55,10 @@ export default defineConfig({
                 // importing neither.
                 'agent-acp-node': resolve(import.meta.dirname, 'src/agent/acp/node/index.ts'),
                 'agent-testing': resolve(import.meta.dirname, 'src/agent/testing/index.ts'),
+                // The widgets' hub, stores, relay and tools: no React, no CSS, no Node —
+                // `scripts/check-session-entry.ts` holds it to that, as it does the agent's
+                // session entry.
+                'widgets-hub': resolve(import.meta.dirname, 'src/widgets/hub.ts'),
                 /**
                  * DataTable is the only code that touches @tanstack/react-table, and is
                  * deliberately NOT re-exported from `extra` or the root barrel: Rollup
@@ -87,6 +91,10 @@ export default defineConfig({
                 // would swap the builtins for empty shims and inline the SDK.
                 /^node:/,
                 /^@agentclientprotocol\/sdk(\/|$)/,
+                // The widgets' hub: the schema validator is a dependency, sucrase an
+                // optional peer loaded on the first save.
+                /^@cfworker\/json-schema(\/|$)/,
+                /^sucrase(\/|$)/,
             ],
             output: {
                 globals: {

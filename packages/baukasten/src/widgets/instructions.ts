@@ -1,0 +1,277 @@
+/**
+ * What the agent is taught about widgets: short server instructions, and a
+ * full guide served as an MCP resource and shipped as a `SKILL.md`.
+ *
+ * Both are generated from what the application registered — its libraries,
+ * its host actions, its limits and its own guidance — so the agent is never
+ * told about a library it cannot import or an action it cannot call.
+ * `scripts/generate-widget-skill.ts` writes the skill from the same source,
+ * with nothing registered, for agents that load skills.
+ */
+
+import type { HostActionInfo, LibraryDeclaration } from './types';
+
+/** What the teaching text is generated from. */
+export interface WidgetTeachingInput {
+    readonly libraries: readonly LibraryDeclaration[];
+    readonly actions: readonly HostActionInfo[];
+    readonly guidance?: string;
+    readonly limits?: { readonly firstRenderTimeoutMs?: number };
+    /** The URI the guide is served under, which the instructions point to. */
+    readonly guideUri?: string;
+}
+
+export const WIDGET_GUIDE_URI = 'baukasten-widgets://guide';
+
+function libraryList(libraries: readonly LibraryDeclaration[]): string {
+    if (libraries.length === 0) {
+        return 'None. Renderers use the DOM and plain JavaScript only, so only the dom kind works.';
+    }
+    return libraries
+        .map(
+            (library) =>
+                `- \`${library.specifier}\`${library.description ? `: ${library.description}` : ''}`,
+        )
+        .join('\n');
+}
+
+function actionList(actions: readonly HostActionInfo[]): string {
+    if (actions.length === 0) return 'None.';
+    return actions
+        .map((action) => {
+            const schema = action.inputSchema
+                ? ` Arguments: \`${JSON.stringify(action.inputSchema)}\`.`
+                : '';
+            const ask = action.approval === 'ask' ? ' The user is asked before it runs.' : '';
+            return `- \`ctx.actions.${action.name}(args)\`: ${action.description}${schema}${ask}`;
+        })
+        .join('\n');
+}
+
+const hasReact = (libraries: readonly LibraryDeclaration[]) =>
+    libraries.some((library) => library.specifier === 'react') &&
+    libraries.some((library) => library.specifier === 'react-dom/client');
+
+/** The server's instructions: short, and specific to what this application offers. */
+export function widgetInstructions(input: WidgetTeachingInput): string {
+    const react = hasReact(input.libraries);
+    const guide = input.guideUri ?? WIDGET_GUIDE_URI;
+    return `# Widgets
+
+You can show the user interactive widgets: small UI programs (renderers) that you write in TSX, or reuse, and that run sandboxed in the user's view. Use one when a picture, a diagram, a table to explore or a form says more than text.
+
+Tools:
+- list_renderers: the renderers saved so far. Reuse one before writing another.
+- get_renderer: one renderer's manifest and source, to change it.
+- save_renderer: saves a renderer (TSX). Syntax errors and imports that are not available come back as the error; fix and save again.
+- show_widget: shows a widget of a renderer with data. Returns once it rendered, or its error. With await: true it waits until the user submits and returns what they submitted.
+- update_widget: gives a shown widget new data.
+
+A renderer is one ES module with a default export, of one of two kinds:
+- dom: \`export default { render(element, data, ctx) { …; return cleanup }, update?(data) {} }\`.${
+        react
+            ? `
+- react: \`export default function Widget({ data, ctx }) { … }\`. JSX works; import hooks from "react".`
+            : `
+- react: not available here, because this application does not provide react and react-dom/client.`
+    }
+
+Libraries a renderer may import by name (nothing else, and no URLs or relative paths):
+${libraryList(input.libraries)}
+
+Host actions a renderer may call:
+${actionList(input.actions)}
+
+The ctx object: ctx.submit(result) answers an awaiting show_widget (or, after that call ended, reaches you as a new message); ctx.sendMessage(text) sends you a message as the user; ctx.updateContext(value) puts a value in front of you with the user's next message; ctx.setState(value)/ctx.getState() keep view state across reloads; ctx.actions.<name>(args) calls a host action; ctx.openLink(url); ctx.requestDisplayMode('fullscreen').
+
+Rules:
+- No network unless the renderer declares the origins in connectDomains (fetch, WebSocket) or resourceDomains (images, fonts, styles), and the user allows them. Requests carry Origin: null, so only APIs that allow any origin answer.
+- Style with the CSS variables of the host's theme (--bk-color-foreground, --bk-color-background, --bk-color-primary, --bk-font-family, …); the theme can be dark or light.
+- View state saved by an older version of a renderer may come back: check its shape before using it.
+- Errors after the first render reach you with the user's next message.
+- With await: true, if the call ends before the user submits (it was cancelled, or the turn ended), the widget stays, and the submit arrives later as a message.
+
+Read the resource ${guide} for the full API and examples before writing your first renderer.${
+        input.guidance ? `\n\n${input.guidance.trim()}` : ''
+    }
+`;
+}
+
+/** The full guide, as markdown: the MCP resource, and the body of the skill. */
+export function widgetGuide(input: WidgetTeachingInput): string {
+    const react = hasReact(input.libraries);
+    const registered = input.libraries.length > 0 || input.actions.length > 0;
+    return `# Writing widget renderers
+
+A **renderer** is one TSX module, saved with \`save_renderer\` and shown with \`show_widget\`. Every widget you show is an instance of a renderer with its own data. It runs in a sandboxed frame with its own origin: it cannot reach the host page, other widgets, cookies or storage, and the network only as declared.
+
+## Workflow
+
+1. \`list_renderers\` — reuse a renderer that fits; read it with \`get_renderer\` to change it.
+2. \`save_renderer({ id, description, kind, source, dataSchema?, connectDomains?, resourceDomains? })\`
+   - \`id\`: lower-case words joined by dashes, such as \`release-form\`. Saving under an existing id replaces that renderer.
+   - \`description\`: what it shows and what data it takes, for whoever reuses it.
+   - \`dataSchema\`: a JSON Schema for the data. Give one: data is then checked on every show and update, and mistakes come back as errors.
+   - Compile errors and imports that are not available come back as the tool's error, with the line.
+3. \`show_widget({ renderer, data, title?, await? })\` — returns \`{ widgetId, status }\` once the widget rendered, or its error with the line. \`not-displayed\` means no view showed it in time; it will render when one does.
+4. \`update_widget({ widgetId, data })\` to change what a widget shows.
+
+TypeScript types are removed, not checked. Lines in errors are lines of your source.
+
+## The dom kind
+
+\`\`\`tsx
+type Data = { items: { label: string; value: number }[] };
+
+export default {
+    render(element: HTMLElement, data: Data, ctx: WidgetContext) {
+        const list = document.createElement('ul');
+        element.append(list);
+        const draw = (next: Data) => {
+            list.replaceChildren(
+                ...next.items.map((item) => {
+                    const li = document.createElement('li');
+                    li.textContent = \`\${item.label}: \${item.value}\`;
+                    li.onclick = () => ctx.sendMessage(\`Tell me more about \${item.label}.\`);
+                    return li;
+                }),
+            );
+        };
+        draw(data);
+        this.draw = draw;
+        return () => list.remove(); // cleanup, when the widget is torn down
+    },
+    // Optional: new data from update_widget. Without it, render runs again.
+    update(data: Data) {
+        this.draw(data);
+    },
+};
+\`\`\`
+${
+    react
+        ? `
+## The react kind
+
+The default export is a component taking \`{ data, ctx }\`. The runtime mounts it with the application's \`react-dom/client\` and re-renders it with new data.
+
+\`\`\`tsx
+import { useState } from 'react';
+
+type Data = { question: string; options: string[] };
+
+export default function Choice({ data, ctx }: { data: Data; ctx: WidgetContext }) {
+    const [picked, setPicked] = useState<string | undefined>(ctx.getState<string>());
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (picked) ctx.submit({ picked });
+            }}
+        >
+            <p>{data.question}</p>
+            {data.options.map((option) => (
+                <label key={option} style={{ display: 'block' }}>
+                    <input
+                        type="radio"
+                        name="option"
+                        checked={picked === option}
+                        onChange={() => {
+                            setPicked(option);
+                            ctx.setState(option);
+                        }}
+                    />{' '}
+                    {option}
+                </label>
+            ))}
+            <button type="submit" disabled={!picked}>Send</button>
+        </form>
+    );
+}
+\`\`\`
+`
+        : ''
+}
+## ctx
+
+\`\`\`ts
+interface WidgetContext {
+    readonly widgetId: string;
+    /** View state saved earlier, after a reload. May have been written by an older version of the renderer. */
+    getState<T>(): T | undefined;
+    /** Saves view state (JSON). Keep it small: a selection, a zoom level, a draft. */
+    setState(state: unknown): void;
+    /** Answers an awaiting show_widget; otherwise reaches the agent as a message. */
+    submit(result: unknown): Promise<void>;
+    /** Sends the agent a message, as the user. */
+    sendMessage(text: string): Promise<void>;
+    /** Puts a value in front of the agent with the user's next message. The latest wins. */
+    updateContext(context: unknown): void;
+    /** The host actions, by name. Each returns a promise of its result, and rejects with why it failed. */
+    readonly actions: Record<string, (args: unknown) => Promise<unknown>>;
+    openLink(url: string): Promise<void>;
+    requestDisplayMode(mode: 'inline' | 'fullscreen'): Promise<'inline' | 'fullscreen'>;
+    readonly displayMode: 'inline' | 'fullscreen';
+    onDisplayModeChange(listener: (mode: 'inline' | 'fullscreen') => void): () => void;
+    readonly theme: { readonly kind: 'light' | 'dark' | 'high-contrast' };
+    onThemeChange(listener: () => void): () => void;
+    /** Aborted when the widget is torn down. */
+    readonly signal: AbortSignal;
+}
+\`\`\`
+
+## Getting answers back
+
+- **Await**: \`show_widget({ …, await: true })\` returns what \`ctx.submit(result)\` sent. Use it for forms: validate in the widget, submit once. If the call ends first (the user stopped the turn, or a timeout), the widget stays and the submit arrives later as a message that says so.
+- **Messages**: \`ctx.sendMessage(text)\` starts a new turn, as if the user typed it. If you are busy, it waits until your turn ends.
+- **Context**: \`ctx.updateContext(value)\` for what the user is looking at, such as the selected node. You see the latest value with the user's next message, not before.
+
+## Styling
+
+The frame is transparent and sized to its content, up to a height the application sets; beyond it, the frame scrolls. The host's theme is in CSS variables on the root element, and changes with it:
+
+- colours: \`--bk-color-foreground\`, \`--bk-color-background\`, \`--bk-color-primary\`, \`--bk-color-primary-foreground\`, \`--bk-color-border\`, \`--bk-color-secondary\`, \`--bk-color-danger\`, \`--bk-color-success\`, \`--bk-color-warning\`, \`--bk-color-info\`
+- type: \`--bk-font-family\`, \`--bk-font-family-mono\`, \`--bk-font-size-sm\`, \`--bk-font-size-md\`, \`--bk-font-size-lg\`
+- space: \`--bk-padding-sm\`, \`--bk-padding-md\`, \`--bk-gap-sm\`, \`--bk-gap-md\`, \`--bk-radius-sm\`
+
+Never hard-code colours: the user may have a dark or a high-contrast theme. \`ctx.theme.kind\` says which.
+
+## Network
+
+A renderer has no network unless it declares the origins it needs:
+
+- \`connectDomains\`: fetch, XHR, WebSocket — \`["https://api.example.com"]\`
+- \`resourceDomains\`: images, fonts, stylesheets — \`["https://*.example.com"]\`
+
+The user is asked to allow each. Requests from the frame carry \`Origin: null\`, so a direct call works only with an API that answers \`Access-Control-Allow-Origin: *\`. Anything else, and anything that needs credentials, goes through a host action, if the application offers one. Never put secrets in a renderer or its data.
+
+## Errors
+
+- A compile error or an import that is not available is \`save_renderer\`'s error.
+- An error in the first render is \`show_widget\`'s error, with the line in your source.
+- Later errors (in \`update\`, in event handlers, unhandled rejections) reach you with the user's next message. The user sees the widget's error state.
+
+Fix the renderer with \`save_renderer\` and show it again. Widgets already shown keep the version they loaded unless the application reloads them.
+
+## State and versions
+
+A renderer is saved under its id, and the latest version is what new widgets load. View state saved with \`ctx.setState\` may come back to a newer version of the renderer: check its shape and fall back to defaults.
+
+## Performance
+
+- Keep data small: the widget's data travels to every view that shows it.
+- Import only what you use: each library is loaded into the widget's frame.
+- Clean up timers and listeners in the cleanup function, or listen to \`ctx.signal\`.
+${
+    registered
+        ? `
+## This application
+
+Libraries:
+${libraryList(input.libraries)}
+
+Host actions:
+${actionList(input.actions)}
+`
+        : ''
+}${input.guidance ? `\n${input.guidance.trim()}\n` : ''}`;
+}

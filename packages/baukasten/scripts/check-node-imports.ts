@@ -22,6 +22,7 @@ import { existsSync, readFileSync } from 'fs';
 import { builtinModules } from 'module';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import { moduleImports } from './module-imports';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -39,9 +40,6 @@ const pkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8')) as {
 const entries = JSON.stringify(pkg.exports)
     .match(/"\.\/dist\/[^"]+\.(?:mjs|cjs)"/g)!
     .map((target) => target.slice('"./dist/'.length, -1));
-
-/** Static imports, re-exports, side-effect imports, dynamic imports and requires. */
-const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
 
 const builtins = new Set(builtinModules);
 
@@ -77,9 +75,7 @@ function graph(entryFile: string): { problems: string[]; files: Map<string, stri
             files.set(file, []);
             continue;
         }
-        const specifiers = [...readFileSync(path, 'utf8').matchAll(SPECIFIER)].map(
-            (match) => match[1],
-        );
+        const specifiers = moduleImports(readFileSync(path, 'utf8'), file);
         files.set(file, specifiers);
         for (const specifier of specifiers) {
             if (specifier.startsWith('./')) queue.push([specifier.slice(2), file]);
