@@ -15,7 +15,7 @@ export { useWidget, useWidgetContext, useWidgetHubState } from './widgetContext'
 export type { WidgetContextValue, WidgetDisplayMode } from './widgetContext';
 export { isWidgetEntry, widgetEntryRenderer } from './transcript';
 
-export { attachWidgetBridge, defaultOpenLink } from './hostBridge';
+export { WIDGET_SANDBOX, attachWidgetBridge, defaultOpenLink } from './hostBridge';
 export type {
     ViewActionContext,
     ViewActionHandler,

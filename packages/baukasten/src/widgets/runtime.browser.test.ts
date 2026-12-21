@@ -6,7 +6,12 @@
 
 import { afterEach, describe, expect, inject, test } from 'vitest';
 import type { WidgetHub } from './createWidgetHub';
-import { attachWidgetBridge, type ViewActionHandler, type WidgetLibraries } from './hostBridge';
+import {
+    WIDGET_SANDBOX,
+    attachWidgetBridge,
+    type ViewActionHandler,
+    type WidgetLibraries,
+} from './hostBridge';
 import { findWidget } from './hubState';
 import './runtime.browser.context';
 import { createMockWidgetHub, type MockRenderer } from './testing';
@@ -84,7 +89,7 @@ async function show(
     const id = await ready;
 
     const frame = document.createElement('iframe');
-    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('sandbox', WIDGET_SANDBOX);
     frame.style.cssText = 'width: 400px; height: 200px; border: 0';
     const heights: number[] = [];
     const bridge = attachWidgetBridge({
@@ -312,7 +317,7 @@ export default function Form({ data, ctx }) {
         await new Promise((resolve) => setTimeout(resolve, 0));
         const id = hub.state.widgets[0].id;
         const frame = document.createElement('iframe');
-        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.setAttribute('sandbox', WIDGET_SANDBOX);
         const bridge = attachWidgetBridge({
             iframe: frame,
             hub,

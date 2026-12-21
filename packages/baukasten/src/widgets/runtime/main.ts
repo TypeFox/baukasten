@@ -1,7 +1,7 @@
 /**
  * The widget runtime: the static page inside every widget's frame.
  *
- * Served from a second origin and framed with `sandbox="allow-scripts"`, so
+ * Served from a second origin and framed with `sandbox="allow-scripts allow-forms"`, so
  * each widget has an opaque origin of its own and reaches nothing but its
  * parent's messages. It speaks MCP Apps to the view:
  *

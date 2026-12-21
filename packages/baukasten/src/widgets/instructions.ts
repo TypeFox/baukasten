@@ -243,6 +243,12 @@ interface WidgetContext {
 - **Messages**: \`ctx.sendMessage(text)\` starts a new turn, as if the user typed it. If you are busy, it waits until your turn ends.
 - **Context**: \`ctx.updateContext(value)\` for what the user is looking at, such as the selected node. You see the latest value with the user's next message, not before.
 
+## Forms and focus
+
+Forms work as in any page: \`required\`, \`pattern\` and the other constraints are checked on submit, and the \`submit\` event fires once they pass. Handle it, call \`event.preventDefault()\`, and pass what was entered to \`ctx.submit\`. A form never navigates anywhere, so its \`action\` is ignored.
+
+A widget cannot take the focus before the user clicks into it: \`autofocus\` and an early \`focus()\` do nothing, and the user may be typing in the chat.
+
 ## Styling
 
 The frame is transparent and sized to its content, up to a height the application sets; beyond it, the frame scrolls. The body already has the host's font, font size and text colour. The host's theme is in CSS variables on the root element, and changes with it:

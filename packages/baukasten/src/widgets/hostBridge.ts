@@ -181,6 +181,15 @@ function keyParams(params: unknown): WidgetKeyParams | undefined {
     };
 }
 
+/**
+ * The sandbox every widget's frame gets. `allow-scripts` without
+ * `allow-same-origin` gives the frame an opaque origin of its own.
+ * `allow-forms` is there because without it a form never fires its `submit`
+ * event, nor checks `required` or `pattern`: the runtime's `form-action
+ * 'none'` keeps any form from sending anything anywhere.
+ */
+export const WIDGET_SANDBOX = 'allow-scripts allow-forms';
+
 /** Opens http and https links in a new window, without an opener or a referrer. */
 export function defaultOpenLink(url: string): void {
     const parsed = new URL(url);

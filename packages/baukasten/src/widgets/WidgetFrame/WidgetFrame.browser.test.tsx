@@ -250,6 +250,60 @@ describe('WidgetFrame', () => {
         expect(findWidget(hub.state, id)?.error).toMatchObject({ phase: 'runtime' });
     });
 
+    test('a form checks its fields and fires its submit event', async () => {
+        const { hub, id, shown } = await mount({
+            id: 'form',
+            kind: 'dom',
+            code: `export default {
+    render(element, data, ctx) {
+        element.innerHTML = '<form><input name="version" required pattern="\\\\d+\\\\.\\\\d+\\\\.\\\\d+"><button>Send</button></form>';
+        const form = element.querySelector('form');
+        const input = form.elements.version;
+        const seen = [];
+        input.addEventListener('invalid', () => seen.push('invalid:' + input.value));
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            seen.push('submit:' + input.value);
+            ctx.setState({ seen });
+        });
+        form.requestSubmit();
+        input.value = 'soon';
+        form.requestSubmit();
+        input.value = '2.4.0';
+        form.requestSubmit();
+    },
+};`,
+        });
+        await shown;
+        const widget = await until(hub, id, (w) => w.viewState !== undefined);
+        expect(widget.viewState).toEqual({
+            seen: ['invalid:', 'invalid:soon', 'submit:2.4.0'],
+        });
+    });
+
+    test('a form left to submit itself goes nowhere', async () => {
+        const { hub, id, shown } = await mount(
+            {
+                id: 'leaky-form',
+                kind: 'dom',
+                code: `export default {
+    render(element, data, ctx) {
+        element.innerHTML = '<form method="get"><input name="leaked" value="1"></form>';
+        const form = element.querySelector('form');
+        form.action = data.away;
+        form.requestSubmit();
+        setTimeout(() => ctx.setState({ stillHere: true }), 300);
+    },
+};`,
+            },
+            { away: server.allowedApi },
+        );
+        await shown;
+        await until(hub, id, (w) => (w.viewState as { stillHere?: boolean })?.stillHere === true);
+        expect(findWidget(hub.state, id)?.error).toBeUndefined();
+        expect(document.querySelector('iframe')).not.toBeNull();
+    });
+
     test('lets the renderer clean up when the widget is closed', async () => {
         const { hub, id, shown } = await mount(STATEFUL, { height: 50 });
         await shown;

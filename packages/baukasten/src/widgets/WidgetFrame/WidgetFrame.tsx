@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { Spinner } from '../../components/Spinner';
 import {
+    WIDGET_SANDBOX,
     attachWidgetBridge,
     defaultOpenLink,
     type ViewActionHandler,
@@ -301,7 +302,7 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
                         ref={frameRef}
                         src={context.runtimeUrl}
                         title={title}
-                        sandbox="allow-scripts"
+                        sandbox={WIDGET_SANDBOX}
                         allow=""
                         referrerPolicy="no-referrer"
                         className={styles.iframe({ waiting: waiting || failed, fill: !inline })}
