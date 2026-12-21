@@ -94,6 +94,13 @@ export interface LibraryDeclaration {
      * this one is given those as well: `baukasten-ui/core` imports `react`.
      */
     readonly imports?: readonly string[];
+    /**
+     * A reference for the agent, in markdown: the exports a renderer uses and
+     * what they take, such as `BAUKASTEN_CORE_REFERENCE` for
+     * `baukasten-ui/core`. It goes into the guide, not the instructions, and
+     * stays out of the hub's state, so views are never sent it.
+     */
+    readonly docs?: string;
 }
 
 /** Where a host action's handler runs. */

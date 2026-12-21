@@ -167,6 +167,7 @@
         "build:widget-runtime": "npx tsx scripts/build-widget-runtime.ts",
         "build:widget-assets": "npx tsx scripts/build-widget-assets.ts",
         "generate:widget-skill": "npx tsx scripts/generate-widget-skill.ts",
+        "generate:core-reference": "npx tsx scripts/generate-core-reference.ts",
         "build:cjs-types": "npx tsx scripts/emit-cjs-types.ts",
         "check:package-types": "npx tsx scripts/check-package-types.ts",
         "check:consumer-types": "tsc -p tsconfig.consumer.json",

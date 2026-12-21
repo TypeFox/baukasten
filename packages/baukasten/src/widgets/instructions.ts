@@ -35,6 +35,14 @@ function libraryList(libraries: readonly LibraryDeclaration[]): string {
         .join('\n');
 }
 
+/** Each library's own reference, where the application gave one. */
+function libraryDocs(libraries: readonly LibraryDeclaration[]): string {
+    return libraries
+        .filter((library) => library.docs)
+        .map((library) => `\n### \`${library.specifier}\`\n\n${library.docs?.trim()}\n`)
+        .join('');
+}
+
 function actionList(actions: readonly HostActionInfo[]): string {
     if (actions.length === 0) return 'None.';
     return actions
@@ -56,23 +64,41 @@ const hasReact = (libraries: readonly LibraryDeclaration[]) =>
         libraries.some((library) => library.specifier === specifier),
     );
 
+/**
+ * How long the server's instructions may be. Claude Code cuts them at 4,096
+ * characters, so what matters comes first, and what an application adds
+ * (its libraries' descriptions and docs, its actions' arguments) goes into
+ * the guide instead. The application's guidance comes last, as the one part
+ * that may be cut: it is in the guide as well.
+ */
+export const INSTRUCTIONS_LIMIT = 4096;
+
+/** Names, for the instructions: what each is and takes is in the guide. */
+const names = (list: readonly string[]) => list.map((name) => `\`${name}\``).join(', ');
+
 /** The server's instructions: short, and specific to what this application offers. */
 export function widgetInstructions(input: WidgetTeachingInput): string {
     const react = hasReact(input.libraries);
     const guide = input.guideUri ?? WIDGET_GUIDE_URI;
+    const documented = input.libraries.filter((library) => library.docs).map((l) => l.specifier);
+    const libraries =
+        input.libraries.length > 0
+            ? `Import only these, by name (no URLs or relative paths): ${names(input.libraries.map((library) => library.specifier))}.`
+            : 'Import nothing: renderers use the DOM and plain JavaScript only.';
+    const actions =
+        input.actions.length > 0
+            ? `\n- Host actions, called as \`ctx.actions.<name>(args)\`: ${names(input.actions.map((action) => action.name))}. What each does and takes is in the guide.`
+            : '';
     return `# Widgets
 
-You can show the user interactive widgets: small UI programs (renderers) that you write in TSX, or reuse, and that run sandboxed in the user's view. Use one when a picture, a diagram, a table to explore or a form says more than text.
+You can show the user interactive widgets: small UI programs (renderers) that you write in TSX, or reuse, and that run sandboxed in the user's view. Use one when a diagram, a chart, a table to explore or a form says more than text.
 
-Tools:
-- list_renderers: the renderers saved so far. Reuse one before writing another.
-- get_renderer: one renderer's manifest and source, to change it.
-- save_renderer: saves a renderer (TSX). Syntax errors and imports that are not available come back as the error; fix and save again.
-- show_widget: shows a widget of a renderer with data and a short title. Returns once it rendered, or its error. With await: true it waits until the user submits and returns what they submitted.
-- update_widget: gives a shown widget new data.
+Before your first renderer, read the resource ${guide}. This is a summary; the guide has what it leaves out: the \`ctx\` type, ${documented.length > 0 ? `the props of ${names(documented)}, ` : ''}the libraries${input.actions.length > 0 ? ' and host actions' : ''} of this application, the theme's CSS variables, and examples.
+
+Tools: list_renderers and get_renderer, to reuse one before writing another; save_renderer, whose error names a compile error or an import that is not available; show_widget, which returns once the widget rendered, or its error, and with await: true waits for the user's submit and returns it; update_widget, for new data.
 
 A renderer is one ES module with a default export, of one of two kinds:
-- dom: \`export default { render(element, data, ctx) { …; return cleanup }, update?(data) {} }\`. Both are called as methods, so \`this\` is the exported object.${
+- dom: \`export default { render(element, data, ctx) { …; return cleanup }, update?(data) {} }\`, called as methods, so \`this\` is the exported object.${
         react
             ? `
 - react: \`export default function Widget({ data, ctx }) { … }\`. JSX works; import hooks from "react".`
@@ -80,22 +106,13 @@ A renderer is one ES module with a default export, of one of two kinds:
 - react: not available here, because this application does not provide react, react-dom/client and react/jsx-runtime.`
     }
 
-Libraries a renderer may import by name (nothing else, and no URLs or relative paths):
-${libraryList(input.libraries)}
-
-Host actions a renderer may call:
-${actionList(input.actions)}
-
-The ctx object: ctx.submit(result) answers an awaiting show_widget (or, after that call ended, reaches you as a new message); ctx.sendMessage(text) sends you a message as the user; ctx.updateContext(value) puts a value in front of you with the user's next message; ctx.setState(value)/ctx.getState() keep view state across reloads; ctx.actions.<name>(args) calls a host action; ctx.openLink(url); ctx.requestDisplayMode('fullscreen').
-
 Rules:
-- No network unless the renderer declares the origins in connectDomains (fetch, WebSocket) or resourceDomains (images, fonts, styles), and the user allows them. Requests carry Origin: null, so only APIs that allow any origin answer.
-- Style with the CSS variables of the host's theme (--bk-color-foreground, --bk-color-primary, --bk-color-border, --bk-padding-md, …), never fixed colours: the theme can be dark, light or high contrast. The body already has the host's font, size and text colour, and the frame is transparent.
-- View state saved by an older version of a renderer may come back: check its shape before using it.
-- Errors after the first render reach you with the user's next message.
-- With await: true, if the call ends before the user submits (it was cancelled, or the turn ended), the widget stays, and the submit arrives later as a message.
-
-Read the resource ${guide} for the full API and examples before writing your first renderer.${
+- ${libraries}${actions}
+- Style with the theme's CSS variables (--bk-color-foreground, --bk-color-primary, --bk-color-border, --bk-padding-md, …), never fixed colours: the theme may be dark, light or high contrast.
+- Send an answer with ctx.submit(result). In a form, handle its submit event and call event.preventDefault().
+- No network unless the renderer declares the origins in connectDomains or resourceDomains and the user allows them.
+- If an awaiting show_widget ends before the user submits, the widget stays, and the submit arrives later as a message.
+- Errors after the first render reach you with the user's next message.${
         input.guidance ? `\n\n${input.guidance.trim()}` : ''
     }
 `;
@@ -293,12 +310,14 @@ ${
         ? `
 ## This application
 
-Libraries:
+### Libraries
+
 ${libraryList(input.libraries)}
 
-Host actions:
+### Host actions
+
 ${actionList(input.actions)}
-`
+${libraryDocs(input.libraries)}`
         : ''
 }${input.guidance ? `\n${input.guidance.trim()}\n` : ''}`;
 }

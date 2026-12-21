@@ -385,6 +385,15 @@ in `src/widgets/instructions.ts` from what the application registered.
 `instructions.test.ts` fails when the committed skill is stale, or when the
 teaching names a CSS variable the frame is not given.
 
+Keep the server's instructions short: Claude Code cuts them at 4,096 characters
+(`INSTRUCTIONS_LIMIT`), so they name libraries and actions only, put the pointer to the
+guide first, and leave descriptions, a library's `docs` and action arguments to the guide.
+`BAUKASTEN_CORE_REFERENCE` (`src/widgets/coreReference.ts`, exported from
+`widgets/hub`) is the props of `baukasten-ui/core`'s components, read from their
+types by `scripts/coreReference.ts`; an application passes it as that library's
+`docs`. Run `npm run generate:core-reference` after changing a core component's
+props; `instructions.test.ts` fails when the committed reference is stale.
+
 ## Key Technical Details
 
 ### Build System

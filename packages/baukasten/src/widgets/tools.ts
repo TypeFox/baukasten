@@ -108,7 +108,7 @@ function renderError(error: WidgetError, source: string | undefined): string {
 
 export function widgetTools(hub: WidgetHub, options: WidgetToolsOptions = {}): McpToolSet {
     const teaching = () => ({
-        libraries: hub.state.libraries,
+        libraries: hub.libraries,
         actions: hub.state.actions,
         guidance: hub.guidance,
         limits: hub.limits,
@@ -221,8 +221,7 @@ export function widgetTools(hub: WidgetHub, options: WidgetToolsOptions = {}): M
             {
                 name: 'save_renderer',
                 title: 'Save a widget renderer',
-                description:
-                    'Saves a widget renderer: a TSX module whose default export renders data. kind "dom": export default { render(element, data, ctx) {…}, update?(data) {} }. kind "react": export default function Widget({ data, ctx }). Compile errors and unavailable imports are returned as errors. Read the widget guide resource before the first one.',
+                description: `Saves a widget renderer: a TSX module whose default export renders data. kind "dom": export default { render(element, data, ctx) {…}, update?(data) {} }. kind "react": export default function Widget({ data, ctx }). Compile errors and unavailable imports are returned as errors. Before the first one, read the resource ${WIDGET_GUIDE_URI}: it has the ctx type and the props of the libraries' components.`,
                 inputSchema: RENDERER_INPUT,
                 annotations: { idempotentHint: true, destructiveHint: false },
             },

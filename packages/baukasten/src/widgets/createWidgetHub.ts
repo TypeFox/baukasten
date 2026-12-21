@@ -161,6 +161,8 @@ export interface ShowWidgetResult {
 }
 
 export interface WidgetHub extends WidgetHubView {
+    /** The libraries as declared, with their `docs`, which the state leaves out. */
+    readonly libraries: readonly LibraryDeclaration[];
     readonly guidance?: string;
     readonly limits: Required<WidgetHubLimits>;
 
@@ -311,7 +313,15 @@ export function createWidgetHub(options: CreateWidgetHubOptions): WidgetHub {
         for (const listener of [...listeners]) listener(update, state);
     };
 
-    apply({ type: 'libraries', libraries });
+    // Their docs are for the agent alone: the state goes to every view.
+    apply({
+        type: 'libraries',
+        libraries: libraries.map((library) => {
+            const viewed = { ...library };
+            delete viewed.docs;
+            return viewed;
+        }),
+    });
     apply({ type: 'actions', actions: actions.map(info) });
 
     const refreshRenderers = async () => {
@@ -432,6 +442,7 @@ export function createWidgetHub(options: CreateWidgetHubOptions): WidgetHub {
         get state() {
             return state;
         },
+        libraries,
         guidance: options.guidance,
         limits,
 

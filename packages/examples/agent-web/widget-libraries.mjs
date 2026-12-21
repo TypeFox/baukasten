@@ -8,6 +8,8 @@
  * React for everything in a frame. `build` is for the bundler alone.
  */
 
+import { BAUKASTEN_CORE_REFERENCE } from 'baukasten-ui/widgets/hub';
+
 /** A frame inherits no stylesheet, so a library that needs one brings it, as a `<style>` it adds on import. */
 export const WIDGET_LIBRARIES = [
     { specifier: 'react', description: 'React 19.' },
@@ -17,7 +19,9 @@ export const WIDGET_LIBRARIES = [
     {
         specifier: 'baukasten-ui/core',
         description:
-            'This page\'s own React components, styled with its theme: Button, IconButton, Input, TextArea, Select, Checkbox, Radio and RadioGroup, Slider, Badge, Tag, Table, Alert, Tooltip, Spinner, ProgressBar, Heading, Text, Paragraph, Code, Link, Divider, Icon (codicons, by name, such as name="file"). Use them for controls and text, so a widget looks like the rest of the page.',
+            "This page's own React components, styled with its theme. Use them for controls and text, so a widget looks like the rest of the page.",
+        // Every component's props, read from its types: in the guide, for the agent.
+        docs: BAUKASTEN_CORE_REFERENCE,
         imports: ['react', 'react-dom', 'react/jsx-runtime'],
         build: { css: 'baukasten-ui/dist/baukasten-base.css' },
     },

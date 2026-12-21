@@ -81,7 +81,13 @@ export type {
     McpToolSet,
 } from './toolSet';
 
-export { WIDGET_GUIDE_URI, widgetGuide, widgetInstructions } from './instructions';
+export {
+    INSTRUCTIONS_LIMIT,
+    WIDGET_GUIDE_URI,
+    widgetGuide,
+    widgetInstructions,
+} from './instructions';
+export { BAUKASTEN_CORE_REFERENCE } from './coreReference';
 export type { WidgetTeachingInput } from './instructions';
 
 export { createMockWidgetHub, mockRenderer } from './testing';

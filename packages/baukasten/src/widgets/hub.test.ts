@@ -654,14 +654,16 @@ describe('the tools', () => {
                 guidance: 'Prefer diagrams.',
             }),
         );
-        expect(tools.instructions).toContain('- `elkjs`: Graph layout.');
-        expect(tools.instructions).toContain(
-            '`ctx.actions.openFile(args)`: Opens a file in the editor.',
-        );
+        // The instructions name them; what each is and takes is in the guide.
+        expect(tools.instructions).toContain('by name (no URLs or relative paths): `elkjs`.');
+        expect(tools.instructions).toContain('`ctx.actions.<name>(args)`: `openFile`.');
+        expect(tools.instructions).not.toContain('Graph layout.');
         expect(tools.instructions).toContain('react: not available here');
         expect(tools.instructions).toContain('Prefer diagrams.');
         const guide = tools.readResource?.('baukasten-widgets://guide');
         expect(guide?.text).toContain('## ctx');
+        expect(guide?.text).toContain('- `elkjs`: Graph layout.');
+        expect(guide?.text).toContain('`ctx.actions.openFile(args)`: Opens a file in the editor.');
         expect(guide?.text).toContain('Prefer diagrams.');
     });
 });
