@@ -18,6 +18,8 @@
  * to those as well would be cargo-culting the rule past its reason.
  */
 
+import type { CodiconName } from '../components/Icon';
+
 /**
  * Widens a string-literal union so unknown members are still assignable,
  * without losing editor autocomplete for the known ones.
@@ -698,6 +700,17 @@ export interface TranscriptEntryBase {
     readonly at?: number;
 }
 
+/**
+ * Who sent a user message on the user's behalf, when it was not the composer:
+ * a widget's follow-up, an automation. Shown on the message, so a prompt the
+ * user did not type is never mistaken for one they did.
+ */
+export interface MessageSource {
+    readonly label: string;
+    /** @default 'send' */
+    readonly icon?: CodiconName;
+}
+
 export interface MessageEntry extends TranscriptEntryBase {
     readonly kind: 'message';
     readonly role: MessageRole;
@@ -717,6 +730,8 @@ export interface MessageEntry extends TranscriptEntryBase {
      * cleared leaves a broken image here. Leave it out to show the kind's icon.
      */
     readonly attachments?: readonly PromptAttachment[];
+    /** Absent for a message the user composed. See {@link MessageSource}. */
+    readonly source?: MessageSource;
     readonly error?: string;
 }
 

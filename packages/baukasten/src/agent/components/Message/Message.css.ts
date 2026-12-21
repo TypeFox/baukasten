@@ -54,6 +54,16 @@ export const body = style({
     gap: 'var(--bk-gap-sm)',
 });
 
+/** Who sent a message on the user's behalf: quieter than the text it introduces. */
+export const source = style({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 'var(--bk-gap-xs)',
+    fontSize: 'var(--bk-font-size-sm)',
+    color: 'var(--bk-color-foreground-muted)',
+    minWidth: 0,
+});
+
 export const attachments = style({
     display: 'flex',
     flexWrap: 'wrap',

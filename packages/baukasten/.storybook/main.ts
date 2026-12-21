@@ -6,6 +6,8 @@ import { resolve } from 'path';
 const config: StorybookConfig = {
     stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
     addons: ['@storybook/addon-links', '@storybook/addon-docs'],
+    // The widget runtime and its libraries: `npm run build:widget-assets`.
+    staticDirs: [{ from: '../.widget-assets', to: '/widget-runtime' }],
     framework: {
         name: '@storybook/react-vite',
         options: {},

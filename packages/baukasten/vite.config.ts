@@ -55,6 +55,8 @@ export default defineConfig({
                 // importing neither.
                 'agent-acp-node': resolve(import.meta.dirname, 'src/agent/acp/node/index.ts'),
                 'agent-testing': resolve(import.meta.dirname, 'src/agent/testing/index.ts'),
+                // The widgets' view: frames, their provider, the transcript's renderer.
+                widgets: resolve(import.meta.dirname, 'src/widgets/index.ts'),
                 // The widgets' hub, stores, relay and tools: no React, no CSS, no Node —
                 // `scripts/check-session-entry.ts` holds it to that, as it does the agent's
                 // session entry.

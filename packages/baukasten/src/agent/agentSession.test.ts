@@ -16,6 +16,7 @@ import { textToPrompt } from './prompt';
 import { createServerStore, createSessionChanges } from './services';
 import type { MockStep } from './testing/createMockAgent';
 import { createMockConnection, type MockConnectionOptions } from './testing/createMockConnection';
+import { isMessageEntry } from './types';
 
 /** Lets every zero-delay step run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -98,6 +99,61 @@ describe('createAgentSession', () => {
             delivery: 'failed',
             error: 'No agent is connected.',
         });
+    });
+
+    it('adds what the prompt-context providers give, and tells them once it was sent', async () => {
+        let refuse = true;
+        const { agent, session } = make({ refuse: () => (refuse ? 'Not now.' : undefined) });
+        const sendPrompt = vi.spyOn(agent, 'sendPrompt');
+        const widget = { id: 'w', kind: 'text', name: 'Chart', contents: { text: '{"zoom":2}' } };
+        const consumed = vi.fn();
+        const remove = session.addPromptContext({ collect: () => [widget], consumed });
+        session.addPromptContext({
+            collect: () => {
+                throw new Error('broken');
+            },
+        });
+
+        // Refused: nothing is consumed, so the next send carries it again.
+        await session.send(textToPrompt('first'), [{ id: 'f', kind: 'file', name: 'a.txt' }]);
+        expect(consumed).not.toHaveBeenCalled();
+
+        refuse = false;
+        await session.send(textToPrompt('second'));
+        expect(sendPrompt).toHaveBeenLastCalledWith(textToPrompt('second'), [widget]);
+        expect(consumed).toHaveBeenCalledWith([widget]);
+        // The message shows it as a chip, without its contents.
+        const second = session.state.transcript.entries.find(
+            (entry) => isMessageEntry(entry) && entry.text === 'second',
+        );
+        expect(second).toMatchObject({
+            attachments: [{ id: 'w', kind: 'text', name: 'Chart' }],
+        });
+        expect(sendPrompt.mock.calls[0][1]).toEqual([
+            { id: 'f', kind: 'file', name: 'a.txt' },
+            widget,
+        ]);
+
+        remove();
+        await session.send(textToPrompt('third'));
+        expect(sendPrompt).toHaveBeenLastCalledWith(textToPrompt('third'), []);
+    });
+
+    it('marks a message sent on the user’s behalf with its source', async () => {
+        const { session } = make();
+        await session.send(textToPrompt('Submitted.'), [], {
+            source: { label: 'From the chart', icon: 'graph' },
+        });
+        expect(session.state.transcript.entries[0]).toMatchObject({
+            text: 'Submitted.',
+            source: { label: 'From the chart', icon: 'graph' },
+        });
+        await session.send(textToPrompt('typed'));
+        const typed = session.state.transcript.entries.find(
+            (entry) => isMessageEntry(entry) && entry.text === 'typed',
+        );
+        expect(typed).toBeDefined();
+        expect(typed).not.toHaveProperty('source');
     });
 
     it('takes the first answer to an approval, and ignores the rest', async () => {

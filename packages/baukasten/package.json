@@ -118,6 +118,16 @@
                 "default": "./dist/agent-testing.cjs"
             }
         },
+        "./widgets": {
+            "import": {
+                "types": "./dist/widgets.d.ts",
+                "default": "./dist/widgets.mjs"
+            },
+            "require": {
+                "types": "./dist/widgets.d.cts",
+                "default": "./dist/widgets.cjs"
+            }
+        },
         "./widgets/hub": {
             "import": {
                 "types": "./dist/widgets-hub.d.ts",
@@ -155,6 +165,7 @@
         "prepare:next": "npm --workspaces-update false --no-git-tag-version version \"$(semver $npm_package_version)-next.$(git rev-parse --short HEAD)\"",
         "build:css": "npx tsx scripts/generate-css.ts",
         "build:widget-runtime": "npx tsx scripts/build-widget-runtime.ts",
+        "build:widget-assets": "npx tsx scripts/build-widget-assets.ts",
         "build:cjs-types": "npx tsx scripts/emit-cjs-types.ts",
         "check:package-types": "npx tsx scripts/check-package-types.ts",
         "check:consumer-types": "tsc -p tsconfig.consumer.json",
@@ -164,8 +175,8 @@
         "check:protocol": "tsc --noEmit -p tsconfig.conformance.json",
         "preview": "vite preview",
         "watch": "vite build --watch --mode development",
-        "storybook": "storybook dev -p 6006",
-        "build-storybook": "storybook build",
+        "storybook": "npm run build:widget-assets && storybook dev -p 6006",
+        "build-storybook": "npm run build:widget-assets && storybook build",
         "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
         "test": "npm run check:protocol && vitest run",
         "test:browser": "vitest run --config vitest.browser.config.ts",

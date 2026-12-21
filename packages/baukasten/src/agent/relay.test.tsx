@@ -84,6 +84,16 @@ function lines(session: AgentSession): string[] {
 afterEach(cleanup);
 
 describe('relay', () => {
+    it('carries the source of a message sent on the user’s behalf', async () => {
+        const { pair, host } = serve();
+        const view = await connectToAgent(pair.view);
+        await view.send(textToPrompt('Done.'), [], { source: { label: 'From a widget' } });
+        expect(host.state.transcript.entries[0]).toMatchObject({
+            text: 'Done.',
+            source: { label: 'From a widget' },
+        });
+    });
+
     it('plays a whole turn across the channel, approval answered from the view', async () => {
         const { pair } = serve({
             reply: [ask, { kind: 'message', text: 'Ran it.', typing: false }],

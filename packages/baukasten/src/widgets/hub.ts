@@ -86,3 +86,18 @@ export type { WidgetTeachingInput } from './instructions';
 
 export { createMockWidgetHub, mockRenderer } from './testing';
 export type { MockRenderer, MockWidgetHubOptions } from './testing';
+
+export { WIDGET_ENTRY_KIND, attachWidgetHub, widgetPermissionQuery } from './attachWidgetHub';
+export type { AttachWidgetHubOptions, WidgetEntryData, WidgetHubSession } from './attachWidgetHub';
+
+export {
+    JSON_RPC_INTERNAL_ERROR,
+    JSON_RPC_INVALID_PARAMS,
+    JSON_RPC_METHOD_NOT_FOUND,
+    MCP_APPS_PROTOCOL_VERSION,
+    SUBMIT_TOOL,
+    WIDGET_ERROR_LOGGER,
+    actionOfTool,
+    actionTool,
+} from './mcpApps';
+export type * from './mcpApps';

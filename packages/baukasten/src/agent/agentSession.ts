@@ -34,6 +34,7 @@ import type {
     CommandItem,
     InputRequest,
     InputResponse,
+    MessageSource,
     PromptAttachment,
     PromptValue,
     SessionChange,
@@ -216,6 +217,29 @@ export function agentSessionReducer(
 
 // ─── Session ────────────────────────────────────────────────────────────────
 
+/** How a prompt is sent, beyond what it says. */
+export interface SendOptions {
+    /** Who sends it on the user's behalf, shown on the message. See {@link MessageSource}. */
+    readonly source?: MessageSource;
+}
+
+/**
+ * Something beside the agent that adds to the next prompt.
+ *
+ * Neither ACP nor MCP lets anything reach the agent between turns, so what a
+ * service learns meanwhile — a widget's latest state, an error it reported —
+ * travels with whatever the user sends next, as attachments the message shows
+ * as chips. The session asks every provider once per send, and tells each
+ * once the prompt carrying its attachments reached the agent; a send that
+ * fails consumes nothing, so the next one carries them again.
+ */
+export interface PromptContextProvider {
+    /** What to attach to the prompt being sent. */
+    collect(): readonly PromptAttachment[];
+    /** The prompt carrying `attachments`, which `collect` gave, reached the agent. */
+    consumed?(attachments: readonly PromptAttachment[]): void;
+}
+
 /** Hears every update, after it is applied, with the state it made. */
 export type AgentSessionStateListener = (
     update: AgentSessionUpdate,
@@ -248,7 +272,11 @@ export interface AgentSession {
      * or `contents`: the bytes are the agent's business, not the
      * transcript's, which every view is sent whole.
      */
-    send(prompt: PromptValue, attachments?: readonly PromptAttachment[]): Promise<boolean>;
+    send(
+        prompt: PromptValue,
+        attachments?: readonly PromptAttachment[],
+        options?: SendOptions,
+    ): Promise<boolean>;
     /** Stops the turn. What is still pending is withdrawn, which closes its cards. */
     cancel(): void;
     /** Asks for a mode; the picker moves when the agent confirms it. */
@@ -300,6 +328,11 @@ export interface LocalAgentSession extends AgentSession {
      * same object, so passing the same ones again changes nothing.
      */
     setServices(services: AgentServices): void;
+    /**
+     * Adds to every prompt sent from now on, until the returned function is
+     * called. See {@link PromptContextProvider}.
+     */
+    addPromptContext(provider: PromptContextProvider): () => void;
     /** Stops listening to the connection and the services. The state stays readable. */
     dispose(): void;
 }
@@ -361,6 +394,17 @@ export function createAgentSession(
     const deciding = new Set<string>();
     // Prefixed so it can never collide with an id the reducer generated.
     let nextUserId = 0;
+    const contextProviders = new Set<PromptContextProvider>();
+
+    /** What each provider adds to this send. One that throws adds nothing. */
+    const collectContext = () =>
+        [...contextProviders].map((provider) => {
+            try {
+                return { provider, attachments: provider.collect() };
+            } catch {
+                return { provider, attachments: [] as readonly PromptAttachment[] };
+            }
+        });
 
     const apply = (update: AgentSessionUpdate) => {
         state = agentSessionReducer(state, update);
@@ -512,9 +556,11 @@ export function createAgentSession(
             };
         },
 
-        async send(prompt, attachments = []) {
+        async send(prompt, attachments = [], options = {}) {
             if (isPromptEmpty(prompt) && attachments.length === 0) return false;
             const id = `u:${nextUserId++}`;
+            const context = collectContext();
+            const all = [...attachments, ...context.flatMap((each) => each.attachments)];
             apply({
                 type: 'transcript',
                 action: {
@@ -522,14 +568,18 @@ export function createAgentSession(
                     id,
                     value: prompt,
                     text: promptToText(prompt).trim(),
-                    attachments: attachments.map(forMessage),
+                    attachments: all.map(forMessage),
+                    ...(options.source && { source: options.source }),
                 },
             });
             apply({ type: 'turn-start' });
             try {
                 if (!current) throw new Error('No agent is connected.');
-                await current.sendPrompt(prompt, attachments);
+                await current.sendPrompt(prompt, all);
                 apply({ type: 'transcript', action: { type: 'user/sent', id } });
+                for (const { provider, attachments: added } of context) {
+                    if (added.length > 0) provider.consumed?.(added);
+                }
                 return true;
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
@@ -597,6 +647,12 @@ export function createAgentSession(
         },
         setConnection,
         setServices,
+        addPromptContext(provider) {
+            contextProviders.add(provider);
+            return () => {
+                contextProviders.delete(provider);
+            };
+        },
         dispose() {
             unsubscribeConnection?.();
             unsubscribeConnection = undefined;

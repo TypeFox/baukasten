@@ -64,6 +64,7 @@ import type {
     InputResponse,
     MentionItem,
     MentionSource,
+    MessageSource,
     PromptAttachment,
     PromptValue,
     ServerId,
@@ -127,6 +128,7 @@ export interface AgentRelayRequests {
             readonly prompt: PromptValue;
             /** Read by {@link toPortableAttachment}: no `File`, no preview URL. */
             readonly attachments: readonly PromptAttachment[];
+            readonly source?: MessageSource;
         };
         readonly result: boolean;
     };
@@ -371,7 +373,11 @@ export function serveAgentSession(session: AgentSession, channel: AgentRelayChan
         const services = session.services;
         switch (request.method) {
             case 'send':
-                return session.send(request.params.prompt, request.params.attachments);
+                return session.send(
+                    request.params.prompt,
+                    request.params.attachments,
+                    request.params.source ? { source: request.params.source } : undefined,
+                );
             case 'cancel':
                 session.cancel();
                 return Promise.resolve(null);
@@ -755,10 +761,14 @@ export function connectToAgent(
                     listeners.delete(listener);
                 };
             },
-            async send(prompt, attachments = []) {
+            async send(prompt, attachments = [], options = {}) {
                 try {
                     const portable = await Promise.all(attachments.map(toPortableAttachment));
-                    return await request('send', { prompt, attachments: portable });
+                    return await request('send', {
+                        prompt,
+                        attachments: portable,
+                        ...(options.source && { source: options.source }),
+                    });
                 } catch {
                     return false;
                 }

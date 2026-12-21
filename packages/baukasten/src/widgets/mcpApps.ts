@@ -206,6 +206,20 @@ export interface McpAppsFrameNotifications {
     readonly 'notifications/message': McpAppsLoggingMessageParams;
     /** Ours: the renderer mounted with its first data. */
     readonly 'baukasten/rendered': { readonly [key: string]: never } | undefined;
+    /** Ours: focus entered or left the frame, which the host cannot see across origins. */
+    readonly 'baukasten/focus': { readonly focused: boolean };
+    /** Ours: a key the widget left alone that may be a host shortcut. */
+    readonly 'baukasten/key': WidgetKeyParams;
+}
+
+export interface WidgetKeyParams {
+    readonly key: string;
+    readonly code: string;
+    readonly ctrlKey: boolean;
+    readonly metaKey: boolean;
+    readonly altKey: boolean;
+    readonly shiftKey: boolean;
+    readonly repeat: boolean;
 }
 
 // ─── View → frame ───────────────────────────────────────────────────────────

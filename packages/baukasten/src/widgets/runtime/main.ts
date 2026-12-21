@@ -191,6 +191,45 @@ function reportSize(): void {
 
 new ResizeObserver(reportSize).observe(root);
 
+// ─── Focus and keys ─────────────────────────────────────────────────────────
+
+// The host hears nothing when focus moves into a frame of another origin, so the frame says.
+window.addEventListener('focus', () => peer.notify('baukasten/focus', { focused: true }));
+window.addEventListener('blur', () => peer.notify('baukasten/focus', { focused: false }));
+
+const EDITING_CHORD = /^[acvxyz]$/i;
+
+function editable(target: EventTarget | null): boolean {
+    return (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+            target instanceof HTMLInputElement ||
+            target instanceof HTMLTextAreaElement)
+    );
+}
+
+/**
+ * A key the widget left alone that could be one of the host's shortcuts — a
+ * chord, Escape, a function key — goes to the host, so its shortcuts work
+ * with focus in a widget. Copy, paste and undo in a field stay the field's.
+ */
+window.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    const command = event.ctrlKey || event.metaKey;
+    const chord = command || event.altKey;
+    if (!chord && !/^(Escape|F\d{1,2})$/.test(event.key)) return;
+    if (command && !event.altKey && EDITING_CHORD.test(event.key) && editable(event.target)) return;
+    peer.notify('baukasten/key', {
+        key: event.key,
+        code: event.code,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        repeat: event.repeat,
+    });
+});
+
 // ─── ctx ────────────────────────────────────────────────────────────────────
 
 function textOf(result: McpAppsCallToolResult): string {

@@ -195,6 +195,32 @@ export const WithFiles: Story = {
 };
 
 /**
+ * A prompt the user did not type.
+ */
+export const SentOnTheirBehalf: Story = {
+    args: { entry: entry() },
+    render: () => (
+        <Stack>
+            <Message
+                entry={entry({
+                    id: '1',
+                    role: 'user',
+                    text: 'Submitted the release checklist: 4 of 5 done, "Changelog" left.',
+                    source: { label: 'From the widget “Release checklist”', icon: 'preview' },
+                })}
+            />
+        </Stack>
+    ),
+    parameters: {
+        docs: {
+            description: {
+                story: "`session.send(prompt, attachments, { source })` marks a message something else sent for the user — a widget's follow-up, an automation — so it is never mistaken for one they typed. `source.icon` defaults to `send`.",
+            },
+        },
+    },
+};
+
+/**
  * The narrow case.
  */
 export const InANarrowPanel: Story = {

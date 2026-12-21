@@ -65,6 +65,8 @@ export type {
     ChangeDecisionRecord,
     CreateAgentSessionOptions,
     LocalAgentSession,
+    PromptContextProvider,
+    SendOptions,
 } from './agentSession';
 
 export {

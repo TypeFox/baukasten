@@ -29,6 +29,7 @@ import {
     type McpAppsSetViewStateParams,
     type McpAppsSizeChangedParams,
     type McpAppsUpdateModelContextParams,
+    type WidgetKeyParams,
     type WidgetLibrarySource,
     type WidgetLoadParams,
 } from './mcpApps';
@@ -79,6 +80,20 @@ export interface WidgetBridgeOptions {
     readonly openLink?: (url: string) => void | Promise<void>;
     /** The renderer's revision, once its code was loaded into the frame. */
     readonly onLoaded?: (revision: string) => void;
+    /** Focus entered or left the frame. */
+    readonly onFocusChange?: (focused: boolean) => void;
+    /**
+     * A key the widget left alone that may be a host shortcut. By default it
+     * is dispatched again, as a `keydown` from the iframe element, so the
+     * host's own key handlers hear it.
+     */
+    readonly onKey?: (key: WidgetKeyParams) => void;
+    /**
+     * The frame loaded a page other than the runtime: the widget navigated
+     * away. Nothing can stop that from inside the sandbox, so the bridge
+     * stops talking to it and says so; the view should remove the frame.
+     */
+    readonly onLeft?: () => void;
 }
 
 export interface WidgetBridge {
@@ -147,7 +162,27 @@ function frameError(data: unknown): WidgetError | undefined {
     };
 }
 
-function defaultOpenLink(url: string): void {
+/** A forwarded key, made safe: only the fields a `KeyboardEvent` takes, of the right types. */
+function keyParams(params: unknown): WidgetKeyParams | undefined {
+    if (typeof params !== 'object' || params === null) return undefined;
+    const { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } = params as Record<
+        string,
+        unknown
+    >;
+    if (typeof key !== 'string' || key.length > 32) return undefined;
+    return {
+        key,
+        code: typeof code === 'string' && code.length <= 32 ? code : '',
+        ctrlKey: ctrlKey === true,
+        metaKey: metaKey === true,
+        altKey: altKey === true,
+        shiftKey: shiftKey === true,
+        repeat: repeat === true,
+    };
+}
+
+/** Opens http and https links in a new window, without an opener or a referrer. */
+export function defaultOpenLink(url: string): void {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
         throw new Error(`Only http and https links open: ${url}`);
@@ -178,6 +213,19 @@ export function attachWidgetBridge(options: WidgetBridgeOptions): WidgetBridge {
     });
 
     const widget = () => findWidget(hub.state, widgetId);
+
+    // The first load is the runtime; any other is the widget navigating away.
+    let loads = 0;
+    const onFrameLoad = () => {
+        if (++loads < 2 || disposed) return;
+        reportError({
+            phase: 'runtime',
+            message: 'The widget navigated away from its page, and was stopped.',
+        });
+        bridge.dispose();
+        options.onLeft?.();
+    };
+    iframe.addEventListener('load', onFrameLoad);
 
     const reportError = (error: WidgetError) => hub.report(widgetId, { type: 'error', error });
 
@@ -283,6 +331,20 @@ export function attachWidgetBridge(options: WidgetBridgeOptions): WidgetBridge {
 
     peer.handle('baukasten/rendered', () => hub.report(widgetId, { type: 'rendered' }));
 
+    peer.handle('baukasten/focus', (params) => {
+        options.onFocusChange?.((params as { focused?: unknown } | undefined)?.focused === true);
+    });
+
+    peer.handle('baukasten/key', (params) => {
+        const key = keyParams(params);
+        if (!key) return;
+        if (options.onKey) options.onKey(key);
+        else
+            iframe.dispatchEvent(
+                new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true }),
+            );
+    });
+
     peer.handle('ui/notifications/size-changed', (params) => {
         const height = (params as McpAppsSizeChangedParams | undefined)?.height;
         if (typeof height !== 'number' || !Number.isFinite(height) || height < 0) return;
@@ -385,7 +447,7 @@ export function attachWidgetBridge(options: WidgetBridgeOptions): WidgetBridge {
         return { mode };
     });
 
-    return {
+    const bridge: WidgetBridge = {
         setHostContext(context) {
             peer.notify('ui/notifications/host-context-changed', context);
         },
@@ -403,7 +465,9 @@ export function attachWidgetBridge(options: WidgetBridgeOptions): WidgetBridge {
             if (disposed) return;
             disposed = true;
             if (heightTimer) clearTimeout(heightTimer);
+            iframe.removeEventListener('load', onFrameLoad);
             peer.dispose();
         },
     };
+    return bridge;
 }

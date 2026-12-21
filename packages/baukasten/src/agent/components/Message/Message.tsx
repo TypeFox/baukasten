@@ -120,6 +120,14 @@ export const Message: React.FC<MessageProps> = ({
             {avatar}
 
             <div className={styles.body}>
+                {/* A prompt the user did not type says who sent it. */}
+                {entry.source && (
+                    <div className={styles.source}>
+                        <Icon name={entry.source.icon ?? 'send'} size="sm" aria-hidden />
+                        <span>{entry.source.label}</span>
+                    </div>
+                )}
+
                 {attachments && <div className={styles.attachments}>{attachments}</div>}
 
                 {/* Read-only: what was sent cannot be unsent from here. */}
