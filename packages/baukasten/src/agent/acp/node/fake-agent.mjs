@@ -10,6 +10,9 @@
 //   session  reports what session/new was asked for
 //   ext      takes MCP over ACP; sends mcp/message to the declared server, and
 //            reports the answer and the notification that came before it
+//   widgets  takes MCP over ACP and drives the widget tools served there:
+//            discovers, lists, saves a renderer, shows it awaiting a submit,
+//            cancels that call after its first progress, and reports it all
 import { Readable, Writable } from 'node:stream';
 import * as path from 'node:path';
 import {
@@ -31,13 +34,103 @@ const say = (conn, sessionId, text) =>
         update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } },
     });
 
+const VERSION = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' };
+
+/** Resolves once `check` holds, looking every few milliseconds. */
+const until = async (check) => {
+    while (!check()) await new Promise((resolve) => setTimeout(resolve, 5));
+};
+
+async function driveWidgets(conn) {
+    const [server] = mcpServers;
+    const { serverId } = server;
+    let next = 0;
+    const mcp = (method, params = {}, meta = {}, requestId = `r${++next}`) =>
+        conn.extMethod('mcp/message', {
+            serverId,
+            requestId,
+            method,
+            params: { ...params, _meta: { ...VERSION, ...meta } },
+        });
+    const call = async (name, args, meta) => {
+        const { result } = await mcp('tools/call', { name, arguments: args }, meta);
+        return { isError: result.isError, text: result.content[0].text };
+    };
+    const code = async (promise) =>
+        promise.then(
+            (answer) => answer.error?.code,
+            (error) => `outer ${error.code}`,
+        );
+
+    const discovered = (await mcp('server/discover')).result;
+    const tools = (await mcp('tools/list')).result.tools.map((tool) => tool.name);
+    const saved = await call('save_renderer', {
+        id: 'counter',
+        description: 'Shows a number.',
+        kind: 'dom',
+        source: 'export default { render(element: HTMLElement, data: { n: number }) { element.textContent = String(data.n); } };',
+    });
+
+    const showing = call(
+        'show_widget',
+        { renderer: 'counter', data: { n: 1 }, await: true },
+        {
+            progressToken: 'show',
+        },
+    );
+    const progressed = () =>
+        notifications.find((note) => note.params.method === 'notifications/progress');
+    await until(progressed);
+    await conn.extNotification('mcp/message', {
+        serverId,
+        requestId: `r${next}`,
+        method: 'notifications/cancelled',
+        params: { requestId: `r${next}`, reason: 'The user moved on.' },
+    });
+    const shown = await showing;
+
+    return {
+        server: server.type,
+        discovered: {
+            versions: discovered.supportedVersions,
+            capabilities: discovered.capabilities,
+            name: discovered._meta['io.modelcontextprotocol/serverInfo'].name,
+            instructions: typeof discovered.instructions === 'string',
+        },
+        tools,
+        saved: { isError: saved.isError, id: JSON.parse(saved.text).saved.id },
+        progress: progressed().params,
+        shown: { isError: shown.isError, ...JSON.parse(shown.text) },
+        guide: (await mcp('resources/read', { uri: 'baukasten-widgets://guide' })).result
+            .contents[0].mimeType,
+        errors: {
+            noVersion: await code(
+                conn.extMethod('mcp/message', { serverId, requestId: 'x', method: 'ping' }),
+            ),
+            oldVersion: await code(
+                mcp('ping', {}, { 'io.modelcontextprotocol/protocolVersion': '2025-06-18' }),
+            ),
+            unknownMethod: await code(mcp('prompts/list')),
+            unknownServer: await code(
+                conn.extMethod('mcp/message', {
+                    serverId: 'nobody',
+                    requestId: 'y',
+                    method: 'ping',
+                }),
+            ),
+            malformed: await code(conn.extMethod('mcp/message', { serverId })),
+        },
+    };
+}
+
 new AgentSideConnection(
     (conn) => ({
         initialize: async () => {
             if (mode === 'hang') return new Promise(() => {});
             return {
                 protocolVersion: PROTOCOL_VERSION,
-                agentCapabilities: mode === 'ext' ? { mcpCapabilities: { acp: true } } : {},
+                agentCapabilities:
+                    mode === 'ext' || mode === 'widgets' ? { mcpCapabilities: { acp: true } } : {},
                 authMethods:
                     mode === 'auth'
                         ? [{ id: 'login', name: 'Log in', description: 'run fake-agent login' }]
@@ -130,6 +223,9 @@ new AgentSideConnection(
                     );
                     return { stopReason: 'end_turn' };
                 }
+                case 'widgets':
+                    await say(conn, sessionId, JSON.stringify(await driveWidgets(conn)));
+                    return { stopReason: 'end_turn' };
             }
             return { stopReason: 'end_turn' };
         },

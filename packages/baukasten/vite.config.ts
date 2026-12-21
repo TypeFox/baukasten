@@ -96,6 +96,8 @@ export default defineConfig({
                 // would swap the builtins for empty shims and inline the SDK.
                 /^node:/,
                 /^@agentclientprotocol\/sdk(\/|$)/,
+                // Only `widgets-node` loads this one, for tools over HTTP.
+                /^@modelcontextprotocol\/sdk(\/|$)/,
                 // The widgets' hub: the schema validator is a dependency, sucrase an
                 // optional peer loaded on the first save.
                 /^@cfworker\/json-schema(\/|$)/,

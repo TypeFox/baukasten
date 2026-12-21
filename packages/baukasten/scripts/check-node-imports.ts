@@ -4,7 +4,8 @@
  * `baukasten-ui/agent/acp/node` spawns the agent's process, so it imports
  * Node's builtins and `@agentclientprotocol/sdk` — an optional peer
  * dependency only that entry needs. `baukasten-ui/widgets/node` serves the
- * widget runtime, so it imports the builtins too. Every other entry runs in a
+ * widget runtime and the agent's tools, so it imports the builtins too, and
+ * `@modelcontextprotocol/sdk`, another optional peer, for tools over HTTP. Every other entry runs in a
  * browser or a webview, and must load without either: one `node:` import
  * shared into a chunk breaks every browser bundle that reaches it, and one SDK
  * import makes the optional peer dependency mandatory for that entry's
@@ -13,7 +14,7 @@
  *
  * So this walks every entry in `exports`, ESM and CommonJS, through every
  * chunk it loads, and fails if
- *   - any entry but the Node ones imports a Node builtin or the SDK,
+ *   - any entry but the Node ones imports a Node builtin or either SDK,
  *   - or a Node entry imports React or react-dom.
  *
  * Run with: npx tsx scripts/check-node-imports.ts (after vite build)
@@ -31,7 +32,8 @@ const rootDir = join(__dirname, '..');
 const distDir = join(rootDir, 'dist');
 
 const NODE_ENTRIES = new Set(['agent-acp-node', 'widgets-node']);
-const SDK = '@agentclientprotocol/sdk';
+/** Optional peers only the Node entries load. */
+const SDKS = ['@agentclientprotocol/sdk', '@modelcontextprotocol/sdk'];
 
 const pkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8')) as {
     exports: Record<string, unknown>;
@@ -52,7 +54,7 @@ function isNodeOnly(specifier: string): boolean {
     return (
         specifier.startsWith('node:') ||
         builtins.has(specifier.split('/')[0]) ||
-        isPackage(specifier, SDK)
+        SDKS.some((sdk) => isPackage(specifier, sdk))
     );
 }
 
@@ -101,12 +103,12 @@ for (const entryFile of entries) {
 
 if (problems.length > 0) {
     console.error(
-        `Only baukasten-ui/agent/acp/node and baukasten-ui/widgets/node may import Node builtins or ${SDK}, and they may not import React:`,
+        `Only baukasten-ui/agent/acp/node and baukasten-ui/widgets/node may import Node builtins or the SDKs (${SDKS.join(', ')}), and they may not import React:`,
     );
     for (const line of problems) console.error(`  ✗ ${line}`);
     process.exit(1);
 }
 
 console.log(
-    `✓ ${entries.length} entry files checked: Node builtins and ${SDK} only in agent/acp/node and widgets/node, React never there`,
+    `✓ ${entries.length} entry files checked: Node builtins and the SDKs only in agent/acp/node and widgets/node, React never there`,
 );

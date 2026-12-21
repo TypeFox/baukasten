@@ -186,6 +186,7 @@
     },
     "peerDependencies": {
         "@agentclientprotocol/sdk": "^1.8.0",
+        "@modelcontextprotocol/sdk": "^1.32.3",
         "@tanstack/react-table": "^8.21.3",
         "react": "^18.0.0 || ^19.0.0",
         "react-dom": "^18.0.0 || ^19.0.0",
@@ -193,6 +194,9 @@
     },
     "peerDependenciesMeta": {
         "@agentclientprotocol/sdk": {
+            "optional": true
+        },
+        "@modelcontextprotocol/sdk": {
             "optional": true
         },
         "@tanstack/react-table": {
