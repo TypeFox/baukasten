@@ -2,11 +2,12 @@ import { VSCodeTheme } from './types';
 
 /**
  * Dark Modern theme
- * The default light theme in VSCode
+ * The default dark theme in VSCode
  */
 export const darkModern: VSCodeTheme = {
     name: 'Dark Modern',
     id: 'dark-modern',
+    kind: 'dark',
     variables: {
         '--vscode-actionBar-toggledBackground': '#383a49',
         '--vscode-activityBar-activeBorder': '#0078d4',
