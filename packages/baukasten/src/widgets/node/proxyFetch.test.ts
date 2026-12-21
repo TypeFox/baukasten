@@ -174,7 +174,11 @@ describe('proxyFetchAction', () => {
         expect(await run({ url: `${base}/api/created`, method: 'POST', body: 'x' })).toMatchObject({
             status: 200,
         });
-        expect(received[received.length - 1]).toMatchObject({ method: 'GET', url: '/api/items', body: '' });
+        expect(received[received.length - 1]).toMatchObject({
+            method: 'GET',
+            url: '/api/items',
+            body: '',
+        });
     });
 
     test('refuses a body over the limit, declared or streamed', async () => {

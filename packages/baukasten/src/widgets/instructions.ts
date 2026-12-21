@@ -48,9 +48,13 @@ function actionList(actions: readonly HostActionInfo[]): string {
         .join('\n');
 }
 
+/** The react kind needs React, its DOM client, and the runtime JSX compiles to. */
+const REACT_SPECIFIERS = ['react', 'react-dom/client', 'react/jsx-runtime'];
+
 const hasReact = (libraries: readonly LibraryDeclaration[]) =>
-    libraries.some((library) => library.specifier === 'react') &&
-    libraries.some((library) => library.specifier === 'react-dom/client');
+    REACT_SPECIFIERS.every((specifier) =>
+        libraries.some((library) => library.specifier === specifier),
+    );
 
 /** The server's instructions: short, and specific to what this application offers. */
 export function widgetInstructions(input: WidgetTeachingInput): string {
@@ -64,16 +68,16 @@ Tools:
 - list_renderers: the renderers saved so far. Reuse one before writing another.
 - get_renderer: one renderer's manifest and source, to change it.
 - save_renderer: saves a renderer (TSX). Syntax errors and imports that are not available come back as the error; fix and save again.
-- show_widget: shows a widget of a renderer with data. Returns once it rendered, or its error. With await: true it waits until the user submits and returns what they submitted.
+- show_widget: shows a widget of a renderer with data and a short title. Returns once it rendered, or its error. With await: true it waits until the user submits and returns what they submitted.
 - update_widget: gives a shown widget new data.
 
 A renderer is one ES module with a default export, of one of two kinds:
-- dom: \`export default { render(element, data, ctx) { …; return cleanup }, update?(data) {} }\`.${
+- dom: \`export default { render(element, data, ctx) { …; return cleanup }, update?(data) {} }\`. Both are called as methods, so \`this\` is the exported object.${
         react
             ? `
 - react: \`export default function Widget({ data, ctx }) { … }\`. JSX works; import hooks from "react".`
             : `
-- react: not available here, because this application does not provide react and react-dom/client.`
+- react: not available here, because this application does not provide react, react-dom/client and react/jsx-runtime.`
     }
 
 Libraries a renderer may import by name (nothing else, and no URLs or relative paths):
@@ -86,7 +90,7 @@ The ctx object: ctx.submit(result) answers an awaiting show_widget (or, after th
 
 Rules:
 - No network unless the renderer declares the origins in connectDomains (fetch, WebSocket) or resourceDomains (images, fonts, styles), and the user allows them. Requests carry Origin: null, so only APIs that allow any origin answer.
-- Style with the CSS variables of the host's theme (--bk-color-foreground, --bk-color-background, --bk-color-primary, --bk-font-family, …); the theme can be dark or light.
+- Style with the CSS variables of the host's theme (--bk-color-foreground, --bk-color-primary, --bk-color-border, --bk-padding-md, …), never fixed colours: the theme can be dark, light or high contrast. The body already has the host's font, size and text colour, and the frame is transparent.
 - View state saved by an older version of a renderer may come back: check its shape before using it.
 - Errors after the first render reach you with the user's next message.
 - With await: true, if the call ends before the user submits (it was cancelled, or the turn ended), the widget stays, and the submit arrives later as a message.
@@ -99,7 +103,11 @@ Read the resource ${guide} for the full API and examples before writing your fir
 
 /** The full guide, as markdown: the MCP resource, and the body of the skill. */
 export function widgetGuide(input: WidgetTeachingInput): string {
-    const react = hasReact(input.libraries);
+    return guide(input, hasReact(input.libraries) ? 'available' : 'absent');
+}
+
+/** The guide; `react` says whether, and how, to teach the react kind. */
+function guide(input: WidgetTeachingInput, react: 'available' | 'absent' | 'maybe'): string {
     const registered = input.libraries.length > 0 || input.actions.length > 0;
     return `# Writing widget renderers
 
@@ -109,16 +117,18 @@ A **renderer** is one TSX module, saved with \`save_renderer\` and shown with \`
 
 1. \`list_renderers\` — reuse a renderer that fits; read it with \`get_renderer\` to change it.
 2. \`save_renderer({ id, description, kind, source, dataSchema?, connectDomains?, resourceDomains? })\`
-   - \`id\`: lower-case words joined by dashes, such as \`release-form\`. Saving under an existing id replaces that renderer.
-   - \`description\`: what it shows and what data it takes, for whoever reuses it.
-   - \`dataSchema\`: a JSON Schema for the data. Give one: data is then checked on every show and update, and mistakes come back as errors.
-   - Compile errors and imports that are not available come back as the tool's error, with the line.
+    - \`id\`: lower-case words joined by dashes, such as \`release-form\`. Saving under an existing id replaces that renderer.
+    - \`description\`: what it shows and what data it takes, for whoever reuses it.
+    - \`dataSchema\`: a JSON Schema for the data. Give one: data is then checked on every show and update, and mistakes come back as errors.
+    - Compile errors and imports that are not available come back as the tool's error, with the line.
 3. \`show_widget({ renderer, data, title?, await? })\` — returns \`{ widgetId, status }\` once the widget rendered, or its error with the line. \`not-displayed\` means no view showed it in time; it will render when one does.
 4. \`update_widget({ widgetId, data })\` to change what a widget shows.
 
-TypeScript types are removed, not checked. Lines in errors are lines of your source.
+TypeScript types are removed, not checked: \`WidgetContext\` in the examples needs no import. Lines in errors are lines of your source.
 
 ## The dom kind
+
+\`render\` gets an empty element to fill. \`render\` and \`update\` are called as methods of the default export, so \`this\` is that object: keep what \`update\` needs on it.
 
 \`\`\`tsx
 type Data = { items: { label: string; value: number }[] };
@@ -148,10 +158,16 @@ export default {
 };
 \`\`\`
 ${
-    react
+    react !== 'absent'
         ? `
 ## The react kind
-
+${
+    react === 'maybe'
+        ? `
+Only where the application provides \`react\`, \`react-dom/client\` and \`react/jsx-runtime\`; its instructions say whether it does.
+`
+        : ''
+}
 The default export is a component taking \`{ data, ctx }\`. The runtime mounts it with the application's \`react-dom/client\` and re-renders it with new data.
 
 \`\`\`tsx
@@ -183,7 +199,9 @@ export default function Choice({ data, ctx }: { data: Data; ctx: WidgetContext }
                     {option}
                 </label>
             ))}
-            <button type="submit" disabled={!picked}>Send</button>
+            <button type="submit" disabled={!picked}>
+                Send
+            </button>
         </form>
     );
 }
@@ -227,10 +245,13 @@ interface WidgetContext {
 
 ## Styling
 
-The frame is transparent and sized to its content, up to a height the application sets; beyond it, the frame scrolls. The host's theme is in CSS variables on the root element, and changes with it:
+The frame is transparent and sized to its content, up to a height the application sets; beyond it, the frame scrolls. The body already has the host's font, font size and text colour. The host's theme is in CSS variables on the root element, and changes with it:
 
-- colours: \`--bk-color-foreground\`, \`--bk-color-background\`, \`--bk-color-primary\`, \`--bk-color-primary-foreground\`, \`--bk-color-border\`, \`--bk-color-secondary\`, \`--bk-color-danger\`, \`--bk-color-success\`, \`--bk-color-warning\`, \`--bk-color-info\`
-- type: \`--bk-font-family\`, \`--bk-font-family-mono\`, \`--bk-font-size-sm\`, \`--bk-font-size-md\`, \`--bk-font-size-lg\`
+- text: \`--bk-color-foreground\`, \`--bk-color-foreground-muted\`, \`--bk-color-link\`
+- surfaces: \`--bk-color-background\`, \`--bk-color-background-secondary\`, \`--bk-color-border\`, \`--bk-color-hover\`, \`--bk-color-focus\` (focus outlines)
+- buttons: \`--bk-color-primary\` with \`--bk-color-primary-foreground\` on it, \`--bk-color-primary-hover\`; \`--bk-color-secondary\` with \`--bk-color-secondary-foreground\`
+- status: \`--bk-color-danger\`, \`--bk-color-success\`, \`--bk-color-warning\`, \`--bk-color-info\`; as text on the background, their \`-text\` variants (\`--bk-color-danger-text\`); as a tinted area, their \`-fill\` variants
+- type: \`--bk-font-family-sans\`, \`--bk-font-family-mono\`, \`--bk-font-size-sm\`, \`--bk-font-size-md\`, \`--bk-font-size-lg\`, \`--bk-font-weight-semibold\`
 - space: \`--bk-padding-sm\`, \`--bk-padding-md\`, \`--bk-gap-sm\`, \`--bk-gap-md\`, \`--bk-radius-sm\`
 
 Never hard-code colours: the user may have a dark or a high-contrast theme. \`ctx.theme.kind\` says which.
@@ -274,4 +295,35 @@ ${actionList(input.actions)}
 `
         : ''
 }${input.guidance ? `\n${input.guidance.trim()}\n` : ''}`;
+}
+
+/** Where the generated skill lives, from the repository's root. */
+export const WIDGET_SKILL_PATH = 'skills/agent-widgets/SKILL.md';
+
+/**
+ * The guide as a skill, for agents that load skills: what to do with the
+ * widget tools before the server's instructions are in front of them. It
+ * knows no application, so it sends the agent to the instructions and the
+ * guide resource for what this one registered.
+ * `scripts/generate-widget-skill.ts` writes it to {@link WIDGET_SKILL_PATH}.
+ */
+export function widgetSkill(): string {
+    const body = guide({ libraries: [], actions: [] }, 'maybe').replace(/^# .*\n\n/, '');
+    return `---
+name: agent-widgets
+description: Use when the save_renderer and show_widget tools are available (an MCP server, usually named widgets, from a Baukasten application) and a picture, diagram, chart, table to explore or form would say more than text. TRIGGER when the user asks to visualise, diagram, chart, compare, explore or pick something, or when you need structured input from them. DO NOT TRIGGER when those tools are not available.
+license: MIT
+---
+
+<!-- Generated by packages/baukasten/scripts/generate-widget-skill.ts from src/widgets/instructions.ts. Do not edit. -->
+
+# Agent widgets
+
+Widgets are small interactive UI programs you write in TSX and show the user in their view: a diagram of what you found, a chart of numbers, a table they can sort, a form whose answer comes back to you. They run sandboxed, in a frame of their own, and you reuse them across conversations.
+
+Show a widget when it says more than text would, or when you need an answer with structure. Don't show one for a short answer, or for something the user will only read once.
+
+What each application provides differs: the libraries a renderer may import, and host actions it may call. They are in the widgets server's instructions, and in its guide resource \`${WIDGET_GUIDE_URI}\`, which is this guide with them added. Read that resource before your first renderer, where you can.
+
+${body}`;
 }
